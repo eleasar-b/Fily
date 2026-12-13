@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Data;
 using System.Security.Cryptography;
 using System.Text;
 using EByte.Fily.Contracts.Coordination;
@@ -11,6 +12,15 @@ namespace EByte.Fily.Plugins.PostgreSql.Leases;
 /// uploads do not use up the database's connections. Closing the connection, or the death of the
 /// pod, ends the session and so frees every lock of the pod.
 /// </summary>
+/// <remarks>
+/// A keepalive query and TCP keepalives notice a dead connection within about 15 seconds and then
+/// cancel <see cref="ILease.Lost"/> of every lease on it. PostgreSQL must take longer to drop a
+/// silent client (tcp_keepalives_idle, _interval and _count; the Helm chart's database uses 10, 5
+/// and 3), so a holder stops writing before another pod can take its lease.
+/// shortcut: tested for a session the server ends and for killed pods, not for a network partition
+/// (unacknowledged data can delay detection beyond the server's limit); add a partition test before
+/// production.
+/// </remarks>
 internal sealed class PostgreSqlLeaseProvider : ILeaseProvider, IDisposable, IAsyncDisposable
 {
     private readonly NpgsqlDataSource _npgsqlDataSource;
@@ -23,16 +33,26 @@ internal sealed class PostgreSqlLeaseProvider : ILeaseProvider, IDisposable, IAs
     private readonly Dictionary<long, PostgreSqlLease> _holders = [];
     private NpgsqlConnection? _npgsqlConnection;
 
+    // Canceled when the current connection breaks; every lease taken on it carries its token.
+    private CancellationTokenSource _connectionLost = new();
+
     /// <summary>Creates the provider.</summary>
     /// <param name="connectionString">The PostgreSQL connection string; pooling is turned off for the lock connection.</param>
     public PostgreSqlLeaseProvider(string connectionString)
     {
-        var npgsqlConnectionStringBuilder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false };
+        var npgsqlConnectionStringBuilder = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Pooling = false,
+            KeepAlive = 5,
+            TcpKeepAlive = true,
+            TcpKeepAliveTime = 5,
+            TcpKeepAliveInterval = 1,
+        };
         _npgsqlDataSource = NpgsqlDataSource.Create(npgsqlConnectionStringBuilder);
     }
 
     /// <inheritdoc />
-    public async Task<IAsyncDisposable?> TryAcquireAsync(string name, CancellationToken cancellationToken)
+    public async Task<ILease?> TryAcquireAsync(string name, CancellationToken cancellationToken)
     {
         var key = LockKey(name);
         await _semaphoreSlim.WaitAsync(cancellationToken);
@@ -48,7 +68,7 @@ internal sealed class PostgreSqlLeaseProvider : ILeaseProvider, IDisposable, IAs
                 return null;
             }
 
-            var postgreSqlLease = new PostgreSqlLease(this, key);
+            var postgreSqlLease = new PostgreSqlLease(this, key, _connectionLost.Token);
             _holders.Add(key, postgreSqlLease);
             return postgreSqlLease;
         }
@@ -84,6 +104,7 @@ internal sealed class PostgreSqlLeaseProvider : ILeaseProvider, IDisposable, IAs
     {
         _npgsqlConnection?.Dispose();
         _npgsqlDataSource.Dispose();
+        _connectionLost.Dispose();
         _semaphoreSlim.Dispose();
     }
 
@@ -96,6 +117,7 @@ internal sealed class PostgreSqlLeaseProvider : ILeaseProvider, IDisposable, IAs
         }
 
         await _npgsqlDataSource.DisposeAsync();
+        _connectionLost.Dispose();
         _semaphoreSlim.Dispose();
     }
 
@@ -103,9 +125,23 @@ internal sealed class PostgreSqlLeaseProvider : ILeaseProvider, IDisposable, IAs
     {
         try
         {
+            if (_npgsqlConnection is { State: not ConnectionState.Open })
+            {
+                // It broke while idle; its leases were told when it did.
+                await ResetAsync();
+            }
+
             if (_npgsqlConnection is null)
             {
                 _npgsqlConnection = await _npgsqlDataSource.OpenConnectionAsync(cancellationToken);
+                var connectionLost = _connectionLost;
+                _npgsqlConnection.StateChange += (_, e) =>
+                {
+                    if (e.CurrentState != ConnectionState.Open)
+                    {
+                        connectionLost.Cancel();
+                    }
+                };
             }
 
             await using var npgsqlCommand = new NpgsqlCommand(sql, _npgsqlConnection);
@@ -114,17 +150,23 @@ internal sealed class PostgreSqlLeaseProvider : ILeaseProvider, IDisposable, IAs
         }
         catch (NpgsqlException)
         {
-            // shortcut: a broken connection frees all locks of this pod on the server, but holders here
-            // are not told and may keep writing; add a lost-lease signal before running uploads at scale.
-            if (_npgsqlConnection is not null)
-            {
-                await _npgsqlConnection.DisposeAsync();
-                _npgsqlConnection = null;
-            }
-
-            _holders.Clear();
+            await ResetAsync();
             throw;
         }
+    }
+
+    // A broken connection lost every lock of this pod on the server: tell the holders, start over.
+    private async Task ResetAsync()
+    {
+        await _connectionLost.CancelAsync();
+        _connectionLost = new CancellationTokenSource();
+        if (_npgsqlConnection is not null)
+        {
+            await _npgsqlConnection.DisposeAsync();
+            _npgsqlConnection = null;
+        }
+
+        _holders.Clear();
     }
 
     private static long LockKey(string name)

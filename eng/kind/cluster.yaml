@@ -1,0 +1,15 @@
+# The kind cluster for eng/kind/test.sh.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+# Only for hosts still on cgroup v1 (some CI sandboxes); harmless on cgroup v2.
+kubeadmConfigPatches:
+- |
+  kind: KubeletConfiguration
+  failCgroupV1: false
+- |
+  kind: KubeProxyConfiguration
+  oomScoreAdj: 0
+containerdConfigPatches:
+- |-
+  [plugins."io.containerd.cri.v1.runtime"]
+    restrict_oom_score_adj = true

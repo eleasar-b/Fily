@@ -46,6 +46,9 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets the fake metadata store, so a test can make it fail.</summary>
     public InMemoryMetadataStore MetadataStore { get; } = new();
 
+    /// <summary>Gets the fake blob store, so a test can step in while it writes.</summary>
+    public InMemoryBlobStore BlobStore { get; } = new();
+
     /// <summary>Gets the fake lease provider, so a test can hold a lease.</summary>
     public InMemoryLeaseProvider LeaseProvider { get; } = new();
 
@@ -78,7 +81,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
 
             if (_fakeBlobs)
             {
-                services.AddSingleton<IBlobStore>(new InMemoryBlobStore());
+                services.AddSingleton<IBlobStore>(BlobStore);
             }
         });
     }

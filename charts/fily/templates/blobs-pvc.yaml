@@ -1,0 +1,18 @@
+{{- if not .Values.blobs.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "fily.fullname" . }}-blobs
+  labels:
+    {{- include "fily.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ .Values.blobs.accessMode }}]
+  {{- with .Values.blobs.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.blobs.size }}
+{{- end }}

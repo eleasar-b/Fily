@@ -16,6 +16,9 @@ Status: early development.
 | `plugins/EByte.Fily.Plugins.PostgreSql` | Metadata store (EF Core, migrations applied at start) and leases (advisory locks) on PostgreSQL |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
+| `Dockerfile` | The image: host plus built-in plug-ins in `/app/plugins` |
+| `charts/fily` | Helm chart |
+| `eng/kind` | End-to-end test on a kind cluster |
 
 ## Run it
 
@@ -35,6 +38,30 @@ Without `FILY_TEST_POSTGRES` the tests that need PostgreSQL are skipped.
 Every plug-in copies itself into `artifacts/plugins` when it is built. The host loads every plug-in
 folder below `Fily:PluginDirectory` (default: `plugins` next to the app; in Development
 `artifacts/plugins`). Without that folder it starts with no plug-ins.
+
+## Kubernetes
+
+```sh
+docker build -t fily .
+helm install fily charts/fily --set image.repository=fily --set image.tag=latest
+```
+
+The chart runs two Fily pods behind one service, with startup, liveness and readiness probes
+(`/healthz/live`, `/healthz/ready`) and a disruption budget that keeps one pod up during node
+drains. Every pod can serve every request, including the next part of an upload another pod
+started. What the pods share:
+
+- **PostgreSQL** for metadata and leases. By default the chart runs a single PostgreSQL pod, fine
+  for development and trials. In production give a connection string in a secret
+  (`database.existingSecret`, key `connectionString`, and `postgresql.enabled=false`), and set
+  `tcp_keepalives_idle=10`, `tcp_keepalives_interval=5` and `tcp_keepalives_count=3` on the server,
+  so the leases of a pod on a lost node free up within about 25 seconds.
+- **A blob volume** mounted by every pod (`blobs.*`). With more than one node it must be
+  ReadWriteMany (NFS, CephFS, a cloud file share).
+
+`eng/kind/test.sh` builds the image, installs the chart on a kind cluster, starts a tus upload,
+kills every pod while a part is on the wire, finishes the upload on the new pods and compares the
+file. CI runs it for every pull request.
 
 ## Database migrations
 

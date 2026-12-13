@@ -9,6 +9,14 @@ internal sealed class InMemoryBlobStore : IBlobStore
     private readonly ConcurrentDictionary<string, MemoryStream> _uploads = new();
     private readonly ConcurrentDictionary<string, byte[]> _blobs = new();
 
+    private Action? _afterFirstPart;
+
+    /// <summary>Sets an action that runs once, after the first part of a write is stored.</summary>
+    public Action? AfterFirstPart
+    {
+        set => _afterFirstPart = value;
+    }
+
     public Task<string> StartUploadAsync(CancellationToken cancellationToken)
     {
         var uploadId = Guid.NewGuid().ToString("N");
@@ -32,6 +40,7 @@ internal sealed class InMemoryBlobStore : IBlobStore
             var allowed = (int)Math.Min(read, maxLength - appended);
             memoryStream.Write(buffer, 0, allowed);
             appended += allowed;
+            Interlocked.Exchange(ref _afterFirstPart, null)?.Invoke();
             if (allowed < read)
             {
                 throw new InvalidDataException("The upload is longer than announced.");

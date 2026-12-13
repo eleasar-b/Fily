@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fily.fullname" . }}
+  labels:
+    {{- include "fily.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "fily.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fily.selectorLabels" . | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1654
+      # Spread the pods over nodes, so one node going down leaves the others serving
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "fily.selectorLabels" . | nindent 14 }}
+      containers:
+        - name: fily
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: Fily__PostgreSql__ConnectionString
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fily.databaseSecret" . }}
+                  key: connectionString
+            - name: Fily__FileSystemBlobs__RootPath
+              value: /data/blobs
+          startupProbe:
+            httpGet:
+              path: /healthz/live
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /healthz/live
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: http
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: blobs
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: blobs
+          persistentVolumeClaim:
+            claimName: {{ .Values.blobs.existingClaim | default (printf "%s-blobs" (include "fily.fullname" .)) }}
+        - name: tmp
+          emptyDir: {}

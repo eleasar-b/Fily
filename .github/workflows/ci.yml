@@ -48,3 +48,19 @@ jobs:
         run: dotnet test -c Release
         env:
           FILY_TEST_POSTGRES: Host=localhost;Username=fily;Password=fily;Database=fily
+
+  kind:
+    name: Kubernetes (kind)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install kind
+        run: |
+          curl -fsSLo kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          sudo install kind /usr/local/bin/kind && rm kind
+
+      - name: Kill pods during an upload
+        run: eng/kind/test.sh

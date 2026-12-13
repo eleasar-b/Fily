@@ -1,0 +1,14 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+# Node drains and cluster upgrades take down at most one pod at a time
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "fily.fullname" . }}
+  labels:
+    {{- include "fily.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "fily.selectorLabels" . | nindent 6 }}
+{{- end }}
