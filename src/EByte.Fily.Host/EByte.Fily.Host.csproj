@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="EByte.Splicer.AspNetCore" Version="$(SplicerVersion)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EByte.Fily.Host/EByte.Fily.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EByte.Fily.Host.Tests/EByte.Fily.Host.Tests.csproj" />
+  </Folder>
+</Solution>
