@@ -1,15 +1,18 @@
 using System.Text.Json.Serialization;
 using EByte.Fily.Contracts;
 using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Identity;
 using EByte.Fily.Host.Uploads;
 using EByte.Splicer;
 using EByte.Splicer.AspNetCore;
+using Microsoft.AspNetCore.DataProtection;
 
 var webApplicationBuilder = WebApplication.CreateBuilder(args);
 var services = webApplicationBuilder.Services;
 services.AddSplicer(splicerOptions => splicerOptions
         .ExposeHostService<IConfiguration>()
         .ExposeHostService<IFilyStores>()
+        .ExposeHostService<IDataProtectionProvider>()
         .SharedAssemblies.Add("EByte.Fily.Contracts"))
     .AddPluginControllers();
 services.AddHealthChecks();
@@ -19,15 +22,20 @@ services.AddSingleton<FilyStores>();
 services.AddSingleton<IFilyStores>(serviceProvider => serviceProvider.GetRequiredService<FilyStores>());
 services.AddSingleton<FilyTusStore>();
 services.AddSingleton<LeaseFileLockProvider>();
+services.AddFilyIdentity();
 
 var webApplication = webApplicationBuilder.Build();
 webApplication.Services.GetRequiredService<PluginHost>().LoadPluginsFrom(
     PluginDirectory.Resolve(webApplication.Configuration, webApplication.Environment), webApplication.Logger);
 
+// The shell's own files are public: they hold no data, and the browser needs them before sign-in finishes.
 webApplication.UseStaticFiles();
+webApplication.UseAuthentication();
+webApplication.UseAuthorization();
 webApplication.MapPluginControllers();
 webApplication.MapPluginStaticFiles();
 webApplication.MapFilyHealthChecks();
 webApplication.MapUploads();
+webApplication.MapIdentity();
 webApplication.MapShell();
 webApplication.Run();

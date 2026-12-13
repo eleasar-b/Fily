@@ -16,7 +16,7 @@ internal static class HealthCheckEndpointRouteBuilderExtensions
     /// <param name="endpoints">The application's endpoint route builder.</param>
     public static void MapFilyHealthChecks(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapHealthChecks("/healthz/live", new HealthCheckOptions { Predicate = _ => false });
-        endpoints.MapHealthChecks("/healthz/ready", new HealthCheckOptions { Predicate = healthCheckRegistration => healthCheckRegistration.Tags.Contains(ReadyTag) });
+        endpoints.MapHealthChecks("/healthz/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+        endpoints.MapHealthChecks("/healthz/ready", new HealthCheckOptions { Predicate = healthCheckRegistration => healthCheckRegistration.Tags.Contains(ReadyTag) }).AllowAnonymous();
     }
 }

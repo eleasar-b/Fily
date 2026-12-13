@@ -1,0 +1,127 @@
+{{- if .Values.keycloak.enabled }}
+{{- $name := printf "%s-keycloak" (include "fily.fullname" .) }}
+{{- $secret := lookup "v1" "Secret" .Release.Namespace $name }}
+{{- $adminPassword := $secret | dig "data" "adminPassword" "" | b64dec | default (randAlphaNum 24) }}
+{{- $clientSecret := $secret | dig "data" "clientSecret" "" | b64dec | default (randAlphaNum 32) }}
+{{- $demoPassword := .Values.keycloak.demoUser.password | default ($secret | dig "data" "demoPassword" "" | b64dec) | default (randAlphaNum 16) }}
+{{- $filyUrl := required "Set url to the URL people open Fily at, such as https://files.example.com" .Values.url | trimSuffix "/" }}
+{{- $realm := dict
+  "realm" "fily"
+  "enabled" true
+  "clients" (list (dict
+    "clientId" "fily"
+    "name" "Fily"
+    "protocol" "openid-connect"
+    "publicClient" false
+    "secret" $clientSecret
+    "standardFlowEnabled" true
+    "directAccessGrantsEnabled" false
+    "redirectUris" (list (printf "%s/signin-oidc" $filyUrl))
+    "attributes" (dict
+      "pkce.code.challenge.method" "S256"
+      "post.logout.redirect.uris" (printf "%s/signout-callback-oidc" $filyUrl))))
+  "users" (list (dict
+    "username" .Values.keycloak.demoUser.username
+    "enabled" true
+    "email" (printf "%s@example.com" .Values.keycloak.demoUser.username)
+    "emailVerified" true
+    "firstName" "Demo"
+    "lastName" "User"
+    "credentials" (list (dict "type" "password" "value" $demoPassword "temporary" false)))) }}
+# A Keycloak for development and trials: dev mode, in-memory database, a realm "fily" with the
+# client for Fily and one demo user, imported at every start. Production uses its own identity
+# provider through oidc.*.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fily.labels" . | nindent 4 }}
+stringData:
+  adminPassword: {{ $adminPassword | quote }}
+  clientSecret: {{ $clientSecret | quote }}
+  demoPassword: {{ $demoPassword | quote }}
+  fily-realm.json: {{ $realm | toJson | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fily.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.keycloak.service.type }}
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      {{- with .Values.keycloak.service.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fily.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: keycloak
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: keycloak
+      annotations:
+        # A changed realm (new URL, demo password) restarts Keycloak, which imports it again
+        checksum/realm: {{ $realm | toJson | sha256sum }}
+    spec:
+      containers:
+        - name: keycloak
+          image: {{ .Values.keycloak.image }}
+          args: ["start-dev", "--import-realm"]
+          env:
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: admin
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $name }}
+                  key: adminPassword
+            # Browsers reach Keycloak at this URL, and it is the tokens' issuer. Fily's pods talk to
+            # the service instead; the back-channel endpoints follow the URL of the request.
+            - name: KC_HOSTNAME
+              value: {{ required "Set keycloak.url to the URL browsers reach Keycloak at" .Values.keycloak.url | trimSuffix "/" | quote }}
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "true"
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 5
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+      volumes:
+        - name: realm
+          secret:
+            secretName: {{ $name }}
+            items:
+              - key: fily-realm.json
+                path: fily-realm.json
+{{- end }}

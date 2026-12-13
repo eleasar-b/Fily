@@ -1,0 +1,44 @@
+using EByte.Fily.Contracts.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
+
+namespace EByte.Fily.Host.Tests.Fakes;
+
+/// <summary>A sign-in provider that redirects to a made-up identity provider and answers <see cref="CallbackPath"/>.</summary>
+internal sealed class FakeSignInProvider : ISignInProvider
+{
+    /// <summary>The made-up identity provider's sign-in page.</summary>
+    public const string SignInUrl = "https://idp.example.com/sign-in";
+
+    /// <summary>The made-up identity provider's sign-out page.</summary>
+    public const string SignOutUrl = "https://idp.example.com/sign-out";
+
+    /// <summary>The path the provider answers itself.</summary>
+    public const string CallbackPath = "/signin-fake";
+
+    /// <inheritdoc />
+    public Task ChallengeAsync(HttpContext httpContext, AuthenticationProperties authenticationProperties)
+    {
+        httpContext.Response.Redirect(SignInUrl + "?returnUrl=" + Uri.EscapeDataString(authenticationProperties.RedirectUri ?? ""));
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> HandleRequestAsync(HttpContext httpContext)
+    {
+        if (httpContext.Request.Path != CallbackPath)
+        {
+            return false;
+        }
+
+        await httpContext.Response.WriteAsync("callback");
+        return true;
+    }
+
+    /// <inheritdoc />
+    public Task SignOutAsync(HttpContext httpContext, AuthenticationProperties authenticationProperties)
+    {
+        httpContext.Response.Redirect(SignOutUrl);
+        return Task.CompletedTask;
+    }
+}

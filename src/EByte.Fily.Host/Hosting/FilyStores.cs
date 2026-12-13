@@ -1,9 +1,11 @@
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Splicer;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 
 namespace EByte.Fily.Host.Hosting;
 
@@ -38,12 +40,31 @@ internal sealed class FilyStores : IFilyStores
     /// <summary>Gets the handler that turns finished uploads into files.</summary>
     public IUploadHandler UploadHandler => Require<IUploadHandler>();
 
+    /// <summary>Gets the store of the Data Protection keys that all pods share.</summary>
+    public IXmlRepository DataProtectionKeys => Require<IXmlRepository>();
+
+    /// <summary>Gets the plug-in that signs people in.</summary>
+    public ISignInProvider SignInProvider => Require<ISignInProvider>();
+
+    /// <summary>Returns the plug-in that signs people in, if one is loaded.</summary>
+    /// <returns>The sign-in provider, or <see langword="null"/>.</returns>
+    public ISignInProvider? FindSignInProvider()
+    {
+        // shortcut: the first provider wins; several identity providers at once need a picker page.
+        return Find<ISignInProvider>();
+    }
+
+    private TService? Find<TService>()
+        where TService : class
+    {
+        return _serviceProvider.GetService<TService>() ?? _pluginHost.GetService<TService>();
+    }
+
     private TService Require<TService>()
         where TService : class
     {
-        return _serviceProvider.GetService<TService>()
-            ?? _pluginHost.GetService<TService>()
+        return Find<TService>()
             ?? throw new InvalidOperationException(
-                $"No plug-in provides {typeof(TService).Name}. Install one that does, such as EByte.Fily.Plugins.Files, EByte.Fily.Plugins.PostgreSql or EByte.Fily.Plugins.FileSystemBlobs.");
+                $"No plug-in provides {typeof(TService).Name}. Install one that does, such as EByte.Fily.Plugins.Files, EByte.Fily.Plugins.PostgreSql, EByte.Fily.Plugins.FileSystemBlobs or EByte.Fily.Plugins.Oidc.");
     }
 }

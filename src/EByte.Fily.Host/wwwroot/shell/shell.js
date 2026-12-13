@@ -13,11 +13,21 @@ applyTheme();
 
 // The design system's classes as a stylesheet that plug-ins adopt in their shadow roots.
 const styles = new CSSStyleSheet();
-styles.replaceSync(await (await fetch("/shell/fily.css")).text());
+const [css, user] = await Promise.all([
+  fetch("/shell/fily.css").then(response => response.text()),
+  fetch("/api/me").then(response => response.json()),
+]);
+styles.replaceSync(css);
+
+document.getElementById("user-name").textContent = user.name;
+document.getElementById("user-initials").textContent = user.name.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
 
 window.fily = Object.freeze({
   /** The design system's fy-* classes; add it to a shadow root's adoptedStyleSheets. */
   styles,
+
+  /** The signed-in person: { subject, name, email }. */
+  user: Object.freeze(user),
 
   /**
    * Adds an entry to the navigation.

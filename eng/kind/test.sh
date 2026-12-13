@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Installs Fily with two replicas on a kind cluster, starts a tus upload, kills the pods while a
-# part of the file is on the wire, finishes the upload on the new pods and checks the file.
+# Installs Fily with two replicas and the bundled Keycloak on a kind cluster, signs in through
+# Keycloak's login form, starts a tus upload, kills the pods while a part of the file is on the
+# wire, finishes the upload on the new pods with the same session and checks the file. Signs out.
 # Needs docker, kind, kubectl and helm. Usage: eng/kind/test.sh [--keep] (keep the cluster).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -20,15 +21,33 @@ docker tag "$repository" "$repository:$tag"
 docker save "$repository:$tag" -o "$work/image.tar"
 kind load image-archive "$work/image.tar" --name "$cluster"
 
+node=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cluster-control-plane")
+base="http://$node:30080"
 helm upgrade --install fily charts/fily --wait --timeout 5m \
   --set image.repository="$repository" --set image.tag="$tag" \
-  --set service.type=NodePort --set blobs.accessMode=ReadWriteOnce
+  --set service.type=NodePort --set service.nodePort=30080 --set blobs.accessMode=ReadWriteOnce \
+  --set url="$base" --set keycloak.enabled=true --set keycloak.url="http://$node:30081" \
+  --set keycloak.service.type=NodePort --set keycloak.service.nodePort=30081
 kubectl rollout status statefulset/fily-postgresql --timeout 3m
+kubectl rollout status deployment/fily-keycloak --timeout 5m
 kubectl rollout status deployment/fily --timeout 3m
 
-node=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cluster-control-plane")
-base="http://$node:$(kubectl get svc fily -o jsonpath='{.spec.ports[0].nodePort}')"
-curl() { command curl --noproxy '*' -sS "$@"; }
+# Every request carries the session, like a browser would
+jar="$work/cookies"
+curl() { command curl --noproxy '*' -sS -b "$jar" -c "$jar" "$@"; }
+
+status=$(curl --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null -w '%{http_code}' "$base/api/files/folders/root")
+[[ "$status" == 401 ]] || { echo "Without a session the API answered $status, not 401"; exit 1; }
+
+# A page sends the browser to Keycloak; its form posts the password and Keycloak sends the browser
+# back to Fily, which may land on another pod than the one that started the sign-in.
+password=$(kubectl get secret fily-keycloak -o jsonpath='{.data.demoPassword}' | base64 -d)
+form=$(curl -L --retry 10 --retry-all-errors --retry-delay 2 "$base/files")
+action=$(grep -o 'id="kc-form-login"[^>]*action="[^"]*"' <<< "$form" | sed -E 's/.*action="([^"]*)"/\1/; s/&amp;/\&/g')
+[[ -n "$action" ]] || { echo "No Keycloak login form"; echo "$form" | head -40; exit 1; }
+page=$(curl -L --data-urlencode username=demo --data-urlencode "password=$password" "$action")
+grep -q "/shell/shell.js" <<< "$page" || { echo "Sign-in did not end on the Fily shell"; echo "$page" | head -40; exit 1; }
+curl -f "$base/api/me"; echo
 
 echo "Upload through $base"
 head -c $((48 * 1024 * 1024)) /dev/urandom > "$work/file"
@@ -78,3 +97,10 @@ file=$(curl "$base/api/files/folders/$root/children" | tr '{' '\n' | grep "\"nam
 curl "$base/api/files/$file/content" -o "$work/download"
 cmp "$work/file" "$work/download"
 echo "OK: the upload survived killed pods and the file is intact"
+
+# Sign out at Fily and Keycloak: the session is gone, and Keycloak asks for the password again
+page=$(curl -L -d "" "$base/auth/sign-out")
+grep -q 'id="kc-form-login"' <<< "$page" || { echo "Sign-out did not end on Keycloak's login form"; echo "$page" | head -40; exit 1; }
+status=$(curl -o /dev/null -w '%{http_code}' "$base/api/me")
+[[ "$status" == 401 ]] || { echo "After sign-out the API answered $status, not 401"; exit 1; }
+echo "OK: signed out"

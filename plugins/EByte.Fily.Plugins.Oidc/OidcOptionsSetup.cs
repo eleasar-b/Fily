@@ -1,0 +1,52 @@
+using EByte.Fily.Contracts.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+
+namespace EByte.Fily.Plugins.Oidc;
+
+/// <summary>Turns the plug-in's configuration into the options of the OpenID Connect handler.</summary>
+internal static class OidcOptionsSetup
+{
+    /// <summary>Configures the handler: authorization code flow with PKCE, signing in to the host's session.</summary>
+    /// <param name="openIdConnectOptions">The options to set.</param>
+    /// <param name="configuration">The application's configuration.</param>
+    public static void Configure(OpenIdConnectOptions openIdConnectOptions, IConfiguration configuration)
+    {
+        openIdConnectOptions.Authority = configuration[OidcSettings.Authority];
+        openIdConnectOptions.ClientId = configuration[OidcSettings.ClientId];
+        openIdConnectOptions.ClientSecret = configuration[OidcSettings.ClientSecret];
+        openIdConnectOptions.RequireHttpsMetadata = configuration.GetValue(OidcSettings.RequireHttpsMetadata, true);
+        openIdConnectOptions.SignInScheme = IdentityDefaults.SessionScheme;
+        openIdConnectOptions.SignOutScheme = IdentityDefaults.SessionScheme;
+        openIdConnectOptions.ResponseType = "code";
+        openIdConnectOptions.Scope.Add("email");
+        openIdConnectOptions.MapInboundClaims = false;
+        openIdConnectOptions.TokenValidationParameters.NameClaimType = "name";
+        openIdConnectOptions.GetClaimsFromUserInfoEndpoint = true;
+
+        // The code comes back in the query of a top-level GET, so SameSite=Lax cookies are enough and
+        // plain HTTP works in development; form_post would need SameSite=None, which needs HTTPS.
+        openIdConnectOptions.ResponseMode = "query";
+        openIdConnectOptions.CorrelationCookie.SameSite = SameSiteMode.Lax;
+        openIdConnectOptions.CorrelationCookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        openIdConnectOptions.NonceCookie.SameSite = SameSiteMode.Lax;
+        openIdConnectOptions.NonceCookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+
+        // Keep only the id token, which sign-out sends to the identity provider: a smaller cookie.
+        openIdConnectOptions.SaveTokens = true;
+        openIdConnectOptions.Events.OnTicketReceived = ticketReceivedContext =>
+        {
+            ticketReceivedContext.Properties?.StoreTokens(ticketReceivedContext.Properties.GetTokens().Where(t => t.Name == "id_token").ToList());
+            return Task.CompletedTask;
+        };
+        openIdConnectOptions.Events.OnRemoteFailure = remoteFailureContext =>
+        {
+            // For example when the person cancels at the identity provider; details are logged by the handler.
+            remoteFailureContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            remoteFailureContext.HandleResponse();
+            return remoteFailureContext.Response.WriteAsync("Sign-in failed. Reload Fily to try again.");
+        };
+    }
+}

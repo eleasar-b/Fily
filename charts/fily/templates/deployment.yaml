@@ -47,6 +47,34 @@ spec:
                   key: connectionString
             - name: Fily__FileSystemBlobs__RootPath
               value: /data/blobs
+            {{- if .Values.keycloak.enabled }}
+            - name: Fily__Oidc__Authority
+              value: "http://{{ include "fily.fullname" . }}-keycloak:8080/realms/fily"
+            - name: Fily__Oidc__ClientId
+              value: fily
+            - name: Fily__Oidc__RequireHttpsMetadata
+              value: "false"
+            - name: Fily__Oidc__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fily.fullname" . }}-keycloak
+                  key: clientSecret
+            {{- else }}
+            - name: Fily__Oidc__Authority
+              value: {{ required "Set oidc.authority to your identity provider's issuer URL, or keycloak.enabled=true" .Values.oidc.authority | quote }}
+            - name: Fily__Oidc__ClientId
+              value: {{ .Values.oidc.clientId | quote }}
+            - name: Fily__Oidc__RequireHttpsMetadata
+              value: {{ .Values.oidc.requireHttpsMetadata | quote }}
+            - name: Fily__Oidc__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set oidc.existingSecret to a secret with the key clientSecret" .Values.oidc.existingSecret }}
+                  key: clientSecret
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           startupProbe:
             httpGet:
               path: /healthz/live

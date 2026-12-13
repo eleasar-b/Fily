@@ -98,6 +98,8 @@
 .fy-shell__brand b { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: var(--primary); color: var(--on-primary); font-size: 15px; }
 .fy-shell__top { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-6); border-bottom: 1px solid var(--border); }
 .fy-shell__search { flex: 1; max-width: 420px; }
+.fy-shell__user { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.fy-shell__user form { margin: 0; }
 .fy-shell__nav { background: var(--surface-50); border-right: 1px solid var(--border); padding: var(--space-3); display: flex; flex-direction: column; gap: 2px; }
 .fy-shell__nav a { display: flex; align-items: center; gap: var(--space-2); padding: 8px var(--space-3); border-radius: var(--radius-md); color: var(--ink); text-decoration: none; }
 .fy-shell__nav a:hover { background: var(--surface-100); }

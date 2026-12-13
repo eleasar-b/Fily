@@ -2,19 +2,24 @@ using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.PostgreSql;
 using EByte.Fily.Plugins.PostgreSql.Data;
+using EByte.Fily.Plugins.PostgreSql.DataProtection;
 using EByte.Fily.Plugins.PostgreSql.Leases;
 using EByte.Fily.Plugins.PostgreSql.Metadata;
 using EByte.Splicer;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
-[assembly: SplicerPlugin("b8e2a6d4-3c1f-4e7a-9b5d-0f6c8a2e4d17", "Fily.PostgreSql", DisplayName = "PostgreSQL metadata store and leases")]
+[assembly: SplicerPlugin("b8e2a6d4-3c1f-4e7a-9b5d-0f6c8a2e4d17", "Fily.PostgreSql", DisplayName = "PostgreSQL metadata store, leases and Data Protection keys")]
 
 namespace EByte.Fily.Plugins.PostgreSql;
 
-/// <summary>Keeps the file tree and the unfinished uploads in PostgreSQL, and hands out leases as advisory locks.</summary>
+/// <summary>
+/// Keeps the file tree, the unfinished uploads and the Data Protection keys in PostgreSQL, and hands
+/// out leases as advisory locks.
+/// </summary>
 public sealed class PostgreSqlPlugin : IPlugin
 {
     /// <summary>The configuration key of the connection string.</summary>
@@ -34,6 +39,7 @@ public sealed class PostgreSqlPlugin : IPlugin
             dbContextOptionsBuilder.UseNpgsql(serviceProvider.GetRequiredService<NpgsqlDataSource>());
         });
         services.AddSingleton<IMetadataStore, PostgreSqlMetadataStore>();
+        services.AddSingleton<IXmlRepository, PostgreSqlXmlRepository>();
         services.AddSingleton<ILeaseProvider>(serviceProvider =>
         {
             return new PostgreSqlLeaseProvider(ReadConnectionString(serviceProvider.GetRequiredService<IConfiguration>()));
