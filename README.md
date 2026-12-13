@@ -11,20 +11,21 @@ Status: early development.
 | Path | What |
 | --- | --- |
 | `src/EByte.Fily.Contracts` | Interfaces between the host and the plug-ins: metadata store, blob store, leases, upload handler |
-| `src/EByte.Fily.Host` | The ASP.NET Core host: loads plug-ins, tus uploads, health probes |
-| `plugins/EByte.Fily.Plugins.Files` | Folders and files: the file tree, its HTTP API, turning finished uploads into files |
+| `src/EByte.Fily.Host` | The ASP.NET Core host: loads plug-ins, tus uploads, health probes, the web UI shell (`wwwroot`) |
+| `plugins/EByte.Fily.Plugins.Files` | Folders and files: the file tree, its HTTP API, turning finished uploads into files, the Files app (`ui`, Lit and tus-js-client) |
 | `plugins/EByte.Fily.Plugins.PostgreSql` | Metadata store (EF Core, migrations applied at start) and leases (advisory locks) on PostgreSQL |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
 
 ## Run it
 
-Needs the .NET 11 SDK and, for the PostgreSQL tests and local runs, a PostgreSQL database
+Needs the .NET 11 SDK, Node.js 22 (the build runs `npm install` and `vite build` for plug-in frontends) and, for the PostgreSQL tests and local runs, a PostgreSQL database
 (`Host=localhost;Username=fily;Password=fily;Database=fily` in `appsettings.Development.json`).
 
 ```sh
 FILY_TEST_POSTGRES="Host=localhost;Username=fily;Password=fily;Database=fily" dotnet test
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/EByte.Fily.Host
+# web UI: http://localhost:5000/
 curl localhost:5000/healthz/ready
 curl localhost:5000/api/files/folders/root
 ```
@@ -45,6 +46,28 @@ dotnet tool install -g dotnet-ef
 eng/add-migration.sh <MigrationName>
 ```
 
+## Web UI
+
+The host serves a small shell (`src/EByte.Fily.Host/wwwroot`): top bar, navigation, the design
+tokens and the `fy-*` component styles. Every plug-in with a frontend brings its own app as a
+JavaScript module; the shell finds them through `GET /api/shell/apps` and imports each one. The
+browser paths of the shell are client routes: the host answers them with `index.html`.
+
+A plug-in gets a frontend like the Files plug-in does:
+
+1. `<SplicerNpmBuild>true</SplicerNpmBuild>` in the project: the build runs `npm run build`, which
+   writes the module into `wwwroot`. Splicer serves that folder at `/apps/{plug-in key in lower case}/`.
+2. `[assembly: SplicerWebPlugin(FrontendEntry = "index.js")]` names the module.
+3. The module registers itself with the shell through `window.fily`:
+
+| Member | What |
+| --- | --- |
+| `fily.styles` | A `CSSStyleSheet` with the design system; add it to a shadow root (`adoptedStyleSheets`) so the app looks like the rest |
+| `fily.registerNavigation({path, label, icon, element})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path |
+| `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
+
+The other extension points (file actions, New menu, file viewers) come later.
+
 ## HTTP API (development, no authentication yet)
 
 | Method and path | What |
@@ -53,6 +76,7 @@ eng/add-migration.sh <MigrationName>
 | `GET /api/files/folders/{id}/children` | A folder's folders and files |
 | `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder |
 | `GET /api/files/{id}/content` | Downloads a file |
+| `GET /api/shell/apps` | The plug-in frontends for the web UI |
 | `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint of the host. The files plug-in checks and completes uploads: metadata `filename` (required), `parentId` (default: root). A taken name gets a number: `report (2).pdf`. |
 
 Any pod can continue any upload: the upload's state lives in PostgreSQL and the blob store, and a

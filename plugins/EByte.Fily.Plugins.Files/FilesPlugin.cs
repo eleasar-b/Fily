@@ -2,9 +2,11 @@ using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.Files;
 using EByte.Fily.Plugins.Files.Uploads;
 using EByte.Splicer;
+using EByte.Splicer.AspNetCore;
 using Microsoft.Extensions.DependencyInjection;
 
 [assembly: SplicerPlugin("3e9a7c51-0d2b-4f86-b4e1-6a8c2d5f9b03", "Files", DisplayName = "Files")]
+[assembly: SplicerWebPlugin(FrontendEntry = "index.js")]
 
 namespace EByte.Fily.Plugins.Files;
 

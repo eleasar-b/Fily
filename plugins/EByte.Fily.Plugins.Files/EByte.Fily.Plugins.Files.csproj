@@ -1,6 +1,11 @@
 <Project Sdk="EByte.Splicer.Sdk">
+  <PropertyGroup>
+    <!-- Builds the web UI in ui/ into wwwroot with Vite before each build -->
+    <SplicerNpmBuild>true</SplicerNpmBuild>
+  </PropertyGroup>
   <ItemGroup>
     <!-- ASP.NET Core comes from the host's shared framework -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="EByte.Splicer.AspNetCore.Abstractions" Version="$(SplicerVersion)" SplicerShared="true" />
   </ItemGroup>
 </Project>

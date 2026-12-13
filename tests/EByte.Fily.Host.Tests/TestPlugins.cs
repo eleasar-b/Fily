@@ -27,10 +27,12 @@ internal static class TestPlugins
         foreach (var pluginName in pluginNames)
         {
             var source = Path.Combine(repositoryRoot.FullName, "artifacts", "plugins", pluginName);
-            var target = Directory.CreateDirectory(Path.Combine(pluginDirectory, pluginName)).FullName;
-            foreach (var file in Directory.GetFiles(source))
+            var target = Path.Combine(pluginDirectory, pluginName);
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
             {
-                File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
+                var targetFile = Path.Combine(target, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(targetFile)!);
+                File.Copy(file, targetFile, overwrite: true);
             }
         }
 

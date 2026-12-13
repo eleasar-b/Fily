@@ -1,0 +1,109 @@
+/* Fily design system: component classes (fy-*). Fonts come from the system; no external requests. */
+
+/* Fily component styles. Every value comes from a token; plug-ins use these classes, never their own colours or fonts. */
+.fy { font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--ink); background: var(--surface-0); -webkit-font-smoothing: antialiased; }
+.fy *, .fy *::before, .fy *::after { box-sizing: border-box; }
+.fy :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fy-row { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.fy-stack { display: flex; flex-direction: column; gap: var(--space-3); }
+.fy-muted { color: var(--ink-muted); }
+.fy-icon { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Button */
+.fy-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--control-height); padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.fy-btn--primary { background: var(--primary); color: var(--on-primary); }
+.fy-btn--primary:hover { background: var(--primary-hover); }
+.fy-btn--secondary { background: var(--surface-0); color: var(--ink); border-color: var(--border-strong); }
+.fy-btn--secondary:hover { background: var(--surface-100); }
+.fy-btn--ghost { background: transparent; color: var(--ink); }
+.fy-btn--ghost:hover { background: var(--surface-100); }
+.fy-btn--danger { background: var(--surface-0); color: var(--danger); border-color: var(--danger); }
+.fy-btn--sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.fy-btn--icon { width: var(--control-height); padding: 0; }
+.fy-btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+/* Text field */
+.fy-field { display: flex; flex-direction: column; gap: 6px; }
+.fy-label { font-weight: 600; }
+.fy-input { height: var(--control-height); padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface-0); color: var(--ink); font: inherit; width: 100%; }
+.fy-input::placeholder { color: var(--ink-muted); }
+.fy-input--mono { font-family: var(--font-mono); font-size: 13px; }
+.fy-help { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.fy-field--error .fy-input { border-color: var(--danger); }
+.fy-field--error .fy-help { color: var(--danger); }
+
+/* Badge */
+.fy-badge { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px 8px; border-radius: var(--radius-sm); font-size: 12px; line-height: 16px; font-weight: 500; border: 1px solid currentColor; }
+.fy-badge--shared { color: var(--accent); }
+.fy-badge--success { color: var(--success); }
+.fy-badge--warning { color: var(--warning); }
+.fy-badge--danger { color: var(--danger); }
+.fy-badge--neutral { color: var(--ink-muted); }
+
+/* Breadcrumbs */
+.fy-crumbs { display: flex; align-items: center; gap: var(--space-1); font-size: 16px; line-height: 24px; }
+.fy-crumbs a { color: var(--ink-muted); text-decoration: none; padding: 2px 6px; border-radius: var(--radius-md); }
+.fy-crumbs a:hover { background: var(--surface-100); color: var(--ink); }
+.fy-crumbs [aria-current] { font-weight: 600; color: var(--ink); padding: 2px 6px; }
+.fy-crumbs .fy-sep { color: var(--ink-muted); }
+
+/* File list */
+.fy-files { width: 100%; border-collapse: collapse; }
+.fy-files th { text-align: left; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); padding: 8px var(--space-3); border-bottom: 1px solid var(--border); }
+.fy-files td { height: var(--row-height); padding: 0 var(--space-3); border-bottom: 1px solid var(--border); font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
+.fy-files td.fy-name { font-size: 14px; color: var(--ink); width: 100%; }
+.fy-files .fy-name span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.fy-files tr:hover td { background: var(--surface-50); }
+.fy-files tr[aria-selected="true"] td { background: var(--primary-subtle); }
+.fy-files .fy-folder { color: var(--primary); }
+.fy-files .fy-check { width: 16px; height: 16px; accent-color: var(--primary); }
+
+/* Upload progress (tus) */
+.fy-upload { display: grid; grid-template-columns: 20px 1fr auto; gap: 2px var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+.fy-upload:last-child { border-bottom: 0; }
+.fy-upload > .fy-icon { grid-column: 1; grid-row: 1; }
+.fy-upload__name { grid-column: 2; grid-row: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fy-upload__meta { grid-column: 2; grid-row: 3; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.fy-upload__bar { grid-column: 2; grid-row: 2; height: 6px; border-radius: var(--radius-full); background: var(--surface-100); overflow: hidden; }
+.fy-upload__bar > i { display: block; height: 100%; background: var(--primary); border-radius: var(--radius-full); }
+.fy-upload__actions { grid-column: 3; grid-row: 1 / span 3; display: flex; gap: var(--space-1); }
+.fy-upload--paused .fy-upload__bar > i { background: var(--warning); }
+.fy-upload--failed .fy-upload__bar > i { background: var(--danger); }
+.fy-upload--done .fy-upload__bar > i { background: var(--success); }
+.fy-upload--paused .fy-upload__state { color: var(--warning); }
+.fy-upload--failed .fy-upload__state { color: var(--danger); }
+.fy-upload--done .fy-upload__state { color: var(--success); }
+.fy-panel { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-0); overflow: hidden; }
+.fy-panel__head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); background: var(--surface-50); border-bottom: 1px solid var(--border); font-weight: 600; }
+
+/* Dialog */
+.fy-dialog { width: 480px; max-width: 100%; background: var(--surface-0); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); }
+.fy-dialog__head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-4) var(--space-6) 0; }
+.fy-dialog__title { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0; }
+.fy-dialog__body { padding: var(--space-4) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+.fy-dialog__foot { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); }
+.fy-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.fy-toggle { appearance: none; width: 36px; height: 20px; border-radius: var(--radius-full); background: var(--border-strong); position: relative; cursor: pointer; flex: none; }
+.fy-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: var(--radius-full); background: var(--surface-0); transition: left .15s; }
+.fy-toggle:checked { background: var(--primary); }
+.fy-toggle:checked::after { left: 18px; }
+.fy-seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--border-strong); border-radius: var(--radius-md); overflow: hidden; }
+.fy-seg button { font: inherit; border: 0; background: var(--surface-0); color: var(--ink); padding: 6px var(--space-3); cursor: pointer; }
+.fy-seg button + button { border-left: 1px solid var(--border-strong); }
+.fy-seg button[aria-pressed="true"] { background: var(--primary-subtle); color: var(--ink); font-weight: 600; }
+
+/* App shell */
+.fy-shell { display: grid; grid-template-columns: var(--sidebar-width) 1fr; grid-template-rows: var(--topbar-height) 1fr; height: 100%; min-height: 480px; }
+.fy-shell__brand { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); background: var(--surface-50); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); font-weight: 600; font-size: 16px; }
+.fy-shell__brand b { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: var(--primary); color: var(--on-primary); font-size: 15px; }
+.fy-shell__top { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-6); border-bottom: 1px solid var(--border); }
+.fy-shell__search { flex: 1; max-width: 420px; }
+.fy-shell__nav { background: var(--surface-50); border-right: 1px solid var(--border); padding: var(--space-3); display: flex; flex-direction: column; gap: 2px; }
+.fy-shell__nav a { display: flex; align-items: center; gap: var(--space-2); padding: 8px var(--space-3); border-radius: var(--radius-md); color: var(--ink); text-decoration: none; }
+.fy-shell__nav a:hover { background: var(--surface-100); }
+.fy-shell__nav a[aria-current="page"] { background: var(--primary-subtle); font-weight: 600; }
+.fy-shell__navlabel { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); padding: var(--space-4) var(--space-3) var(--space-1); }
+.fy-shell__main { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); overflow: auto; }
+.fy-shell__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.fy-avatar { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--surface-100); color: var(--ink); font-size: 12px; font-weight: 600; }
+.fy-plugin-slot { border: 1px dashed var(--border-strong); border-radius: var(--radius-md); }
