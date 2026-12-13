@@ -1,0 +1,64 @@
+using System.Collections.Concurrent;
+using EByte.Fily.Contracts.Storage;
+
+namespace EByte.Fily.Host.Tests.Fakes;
+
+/// <summary>A blob store in memory, for tests. It keeps the bytes read before a failure, as the contract asks.</summary>
+internal sealed class InMemoryBlobStore : IBlobStore
+{
+    private readonly ConcurrentDictionary<string, MemoryStream> _uploads = new();
+    private readonly ConcurrentDictionary<string, byte[]> _blobs = new();
+
+    public Task<string> StartUploadAsync(CancellationToken cancellationToken)
+    {
+        var uploadId = Guid.NewGuid().ToString("N");
+        _uploads[uploadId] = new MemoryStream();
+        return Task.FromResult(uploadId);
+    }
+
+    public Task<long> GetUploadedLengthAsync(string uploadId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(_uploads[uploadId].Length);
+    }
+
+    public async Task<long> AppendAsync(string uploadId, Stream content, long maxLength, CancellationToken cancellationToken)
+    {
+        var memoryStream = _uploads[uploadId];
+        var buffer = new byte[8192];
+        long appended = 0;
+        int read;
+        while ((read = await content.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            var allowed = (int)Math.Min(read, maxLength - appended);
+            memoryStream.Write(buffer, 0, allowed);
+            appended += allowed;
+            if (allowed < read)
+            {
+                throw new InvalidDataException("The upload is longer than announced.");
+            }
+        }
+
+        return appended;
+    }
+
+    public Task<string> CompleteUploadAsync(string uploadId, CancellationToken cancellationToken)
+    {
+        _uploads.TryRemove(uploadId, out var memoryStream);
+        var blobId = Guid.NewGuid().ToString("N");
+        _blobs[blobId] = memoryStream!.ToArray();
+        return Task.FromResult(blobId);
+    }
+
+    public Task AbortUploadAsync(string uploadId, CancellationToken cancellationToken)
+    {
+        _uploads.TryRemove(uploadId, out _);
+        return Task.CompletedTask;
+    }
+
+    public Task<Stream> OpenReadAsync(string blobId, CancellationToken cancellationToken)
+    {
+        return _blobs.TryGetValue(blobId, out var bytes)
+            ? Task.FromResult<Stream>(new MemoryStream(bytes, writable: false))
+            : throw new FileNotFoundException(blobId);
+    }
+}

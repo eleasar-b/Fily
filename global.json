@@ -3,5 +3,8 @@
     "version": "11.0.100",
     "rollForward": "latestFeature",
     "allowPrerelease": false
+  },
+  "msbuild-sdks": {
+    "EByte.Splicer.Sdk": "0.4.0"
   }
 }

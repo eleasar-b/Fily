@@ -1,0 +1,13 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- Every plug-in copies itself into artifacts/plugins after each build; the host loads it from there in Development -->
+  <PropertyGroup>
+    <SplicerDeployDirectory>$(MSBuildThisFileDirectory)../artifacts/plugins</SplicerDeployDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The host provides the contracts: compile against them, do not copy them -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/EByte.Fily.Contracts/EByte.Fily.Contracts.csproj" SplicerShared="true" />
+  </ItemGroup>
+</Project>

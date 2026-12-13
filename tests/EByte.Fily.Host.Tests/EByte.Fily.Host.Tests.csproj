@@ -7,5 +7,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/EByte.Fily.Host/EByte.Fily.Host.csproj" />
+    <!-- Built first so PluginTests find them in artifacts/plugins -->
+    <ProjectReference Include="../../plugins/EByte.Fily.Plugins.FileSystemBlobs/EByte.Fily.Plugins.FileSystemBlobs.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../plugins/EByte.Fily.Plugins.PostgreSql/EByte.Fily.Plugins.PostgreSql.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

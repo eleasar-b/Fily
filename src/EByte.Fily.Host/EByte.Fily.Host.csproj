@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <PackageReference Include="EByte.Splicer.AspNetCore" Version="$(SplicerVersion)" />
+    <PackageReference Include="tusdotnet" Version="2.13.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\EByte.Fily.Contracts\EByte.Fily.Contracts.csproj" />
   </ItemGroup>
 </Project>

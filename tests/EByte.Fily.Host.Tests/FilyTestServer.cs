@@ -1,0 +1,65 @@
+using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Storage;
+using EByte.Fily.Host.Tests.Fakes;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace EByte.Fily.Host.Tests;
+
+/// <summary>A test server, by default without plug-ins and with fake stores in memory.</summary>
+internal sealed class FilyTestServer : WebApplicationFactory<Program>
+{
+    private readonly string _pluginDirectory;
+    private readonly IReadOnlyDictionary<string, string> _settings;
+    private readonly bool _fakeMetadataAndLeases;
+    private readonly bool _fakeBlobs;
+
+    /// <summary>Creates a server without plug-ins whose stores are all fakes.</summary>
+    public FilyTestServer()
+        : this(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), new Dictionary<string, string>(), true, true)
+    {
+    }
+
+    /// <summary>Creates a server that loads plug-ins.</summary>
+    /// <param name="pluginDirectory">The folder to load plug-ins from.</param>
+    /// <param name="settings">Configuration settings for the plug-ins.</param>
+    /// <param name="fakeMetadataAndLeases">Whether to use fakes for the metadata store and the leases instead of a plug-in.</param>
+    /// <param name="fakeBlobs">Whether to use a fake blob store instead of a plug-in.</param>
+    public FilyTestServer(string pluginDirectory, IReadOnlyDictionary<string, string> settings, bool fakeMetadataAndLeases, bool fakeBlobs)
+    {
+        _pluginDirectory = pluginDirectory;
+        _settings = settings;
+        _fakeMetadataAndLeases = fakeMetadataAndLeases;
+        _fakeBlobs = fakeBlobs;
+    }
+
+    /// <summary>Gets the fake lease provider, so a test can hold a lease.</summary>
+    public InMemoryLeaseProvider LeaseProvider { get; } = new();
+
+    /// <inheritdoc />
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("Fily:PluginDirectory", _pluginDirectory);
+        foreach (var (key, value) in _settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
+        builder.ConfigureTestServices(services =>
+        {
+            if (_fakeMetadataAndLeases)
+            {
+                services.AddSingleton<IMetadataStore>(new InMemoryMetadataStore());
+                services.AddSingleton<ILeaseProvider>(LeaseProvider);
+            }
+
+            if (_fakeBlobs)
+            {
+                services.AddSingleton<IBlobStore>(new InMemoryBlobStore());
+            }
+        });
+    }
+}

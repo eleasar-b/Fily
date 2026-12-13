@@ -1,0 +1,44 @@
+using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Storage;
+using EByte.Splicer;
+
+namespace EByte.Fily.Host.Files;
+
+/// <summary>
+/// Finds the stores that plug-ins provide. It looks them up on every call and never keeps them, so
+/// a plug-in can be unloaded and replaced while the host runs. A service registered in the host's
+/// own container wins, which tests use to put in fakes.
+/// </summary>
+internal sealed class FilyStores
+{
+    private readonly IServiceProvider _serviceProvider;
+    private readonly PluginHost _pluginHost;
+
+    /// <summary>Creates the lookup.</summary>
+    /// <param name="serviceProvider">The host's services.</param>
+    /// <param name="pluginHost">The plug-in host.</param>
+    public FilyStores(IServiceProvider serviceProvider, PluginHost pluginHost)
+    {
+        _serviceProvider = serviceProvider;
+        _pluginHost = pluginHost;
+    }
+
+    /// <summary>Gets the metadata store.</summary>
+    public IMetadataStore Metadata => Require<IMetadataStore>();
+
+    /// <summary>Gets the blob store.</summary>
+    public IBlobStore Blobs => Require<IBlobStore>();
+
+    /// <summary>Gets the lease provider.</summary>
+    public ILeaseProvider Leases => Require<ILeaseProvider>();
+
+    private TService Require<TService>()
+        where TService : class
+    {
+        return _serviceProvider.GetService<TService>()
+            ?? _pluginHost.GetService<TService>()
+            ?? throw new InvalidOperationException(
+                $"No plug-in provides {typeof(TService).Name}. Install one that does, such as EByte.Fily.Plugins.PostgreSql or EByte.Fily.Plugins.FileSystemBlobs.");
+    }
+}

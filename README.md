@@ -10,17 +10,39 @@ Status: early development.
 
 | Path | What |
 | --- | --- |
-| `src/EByte.Fily.Host` | The ASP.NET Core host: loads plug-ins, serves their APIs and UI files, health probes |
-| `tests/EByte.Fily.Host.Tests` | Tests of the host |
+| `src/EByte.Fily.Contracts` | Interfaces between the host and the plug-ins: metadata store, blob store, leases |
+| `src/EByte.Fily.Host` | The ASP.NET Core host: loads plug-ins, folder and file API, tus uploads, health probes |
+| `plugins/EByte.Fily.Plugins.PostgreSql` | Metadata store and leases (advisory locks) on PostgreSQL |
+| `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
+| `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
 
 ## Run it
 
+Needs the .NET 11 SDK and, for the PostgreSQL tests and local runs, a PostgreSQL database
+(`Host=localhost;Username=fily;Password=fily;Database=fily` in `appsettings.Development.json`).
+
 ```sh
-dotnet test                                   # .NET 11 SDK
-dotnet run --project src/EByte.Fily.Host
-curl localhost:5000/healthz/live              # liveness probe
-curl localhost:5000/healthz/ready             # readiness probe
+FILY_TEST_POSTGRES="Host=localhost;Username=fily;Password=fily;Database=fily" dotnet test
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/EByte.Fily.Host
+curl localhost:5000/healthz/ready
+curl localhost:5000/api/folders/root
 ```
 
-The host loads every plug-in folder below `Fily:PluginDirectory` (default: `plugins` next to the
-app). Without that folder it starts with no plug-ins.
+Without `FILY_TEST_POSTGRES` the tests that need PostgreSQL are skipped.
+
+Every plug-in copies itself into `artifacts/plugins` when it is built. The host loads every plug-in
+folder below `Fily:PluginDirectory` (default: `plugins` next to the app; in Development
+`artifacts/plugins`). Without that folder it starts with no plug-ins.
+
+## HTTP API (development, no authentication yet)
+
+| Method and path | What |
+| --- | --- |
+| `GET /api/folders/root` | The root folder |
+| `GET /api/folders/{id}/children` | A folder's folders and files |
+| `POST /api/folders/{id}/children` `{"name": "..."}` | Creates a folder |
+| `GET /api/files/{id}/content` | Downloads a file |
+| `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint. Metadata: `filename` (required), `parentId` (default: root). A taken name gets a number: `report (2).pdf`. |
+
+Any pod can continue any upload: the upload's state lives in PostgreSQL and the blob store, and a
+lease (a PostgreSQL advisory lock) makes sure only one pod writes to an upload at a time.

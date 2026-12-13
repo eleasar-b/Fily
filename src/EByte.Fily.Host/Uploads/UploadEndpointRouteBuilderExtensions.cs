@@ -1,0 +1,36 @@
+using tusdotnet;
+using tusdotnet.Models;
+using tusdotnet.Models.Configuration;
+
+namespace EByte.Fily.Host.Uploads;
+
+/// <summary>Maps the tus endpoint for resumable uploads.</summary>
+internal static class UploadEndpointRouteBuilderExtensions
+{
+    /// <summary>The path of the tus endpoint.</summary>
+    public const string UploadPath = "/api/uploads";
+
+    /// <summary>Maps the tus endpoint at <see cref="UploadPath"/>.</summary>
+    /// <param name="endpoints">The endpoint builder.</param>
+    /// <returns>The mapped endpoint.</returns>
+    public static IEndpointConventionBuilder MapUploads(this IEndpointRouteBuilder endpoints)
+    {
+        return endpoints.MapTus(UploadPath, httpContext =>
+        {
+            var serviceProvider = httpContext.RequestServices;
+            var filyTusStore = serviceProvider.GetRequiredService<FilyTusStore>();
+            return Task.FromResult(new DefaultTusConfiguration
+            {
+                Store = filyTusStore,
+                FileLockProvider = serviceProvider.GetRequiredService<LeaseFileLockProvider>(),
+                Events = new Events
+                {
+                    OnFileCompleteAsync = async fileCompleteContext =>
+                    {
+                        await filyTusStore.CompleteAsync(fileCompleteContext.FileId, fileCompleteContext.CancellationToken);
+                    },
+                },
+            });
+        });
+    }
+}
