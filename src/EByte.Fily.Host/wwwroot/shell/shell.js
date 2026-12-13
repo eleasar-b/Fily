@@ -71,7 +71,7 @@ document.addEventListener("click", e => {
   const link = e.composedPath().find(n => n instanceof HTMLAnchorElement);
   if (!link || link.origin !== location.origin || link.hasAttribute("download") || link.target
       || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
-      || link.pathname.startsWith("/api/")) {
+      || link.pathname.startsWith("/api/") || link.pathname.startsWith("/apps/")) {
     return;
   }
   e.preventDefault();

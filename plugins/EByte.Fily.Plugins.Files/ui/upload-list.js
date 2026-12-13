@@ -51,11 +51,14 @@ class UploadList extends LitElement {
   }
 
   async _start(item) {
-    const previous = await item.upload.findPreviousUploads();
-    if (previous.length > 0) {
-      item.upload.resumeFromPreviousUpload(previous[0]);
+    // Only resume an upload of the same file into the same folder; the target is fixed when it is created.
+    const previous = (await item.upload.findPreviousUploads()).find(p => p.metadata.parentId === item.upload.options.metadata.parentId);
+    if (previous) {
+      item.upload.resumeFromPreviousUpload(previous);
     }
-    item.upload.start();
+    if (item.state === "uploading") {
+      item.upload.start();
+    }
   }
 
   _pause(item) {

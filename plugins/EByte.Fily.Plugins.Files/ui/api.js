@@ -34,6 +34,7 @@ export function contentUrl(fileId) {
 }
 
 /** The folder and its parents up to the root, root first. */
+// shortcut: one request per level, replace with a path endpoint (recursive CTE) when folders get deep.
 export async function getPath(folder) {
   const path = [folder];
   while (path[0].parentId) {

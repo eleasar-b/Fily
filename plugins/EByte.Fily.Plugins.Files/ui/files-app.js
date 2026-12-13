@@ -40,13 +40,19 @@ class FilesApp extends LitElement {
   }
 
   async _load() {
+    const route = this.route;
     try {
-      const folderId = this.route.split("/")[1];
+      const folderId = route.split("/")[1];
       const folder = folderId ? await getFolder(folderId) : await getRoot();
-      [this._path, this._children] = await Promise.all([getPath(folder), getChildren(folder.id)]);
-      this._error = null;
+      const [path, children] = await Promise.all([getPath(folder), getChildren(folder.id)]);
+      // A later navigation won the race: its load shows its own folder.
+      if (route === this.route) {
+        [this._path, this._children, this._error] = [path, children, null];
+      }
     } catch (error) {
-      this._error = error.message;
+      if (route === this.route) {
+        this._error = error.message;
+      }
     }
   }
 
