@@ -11,7 +11,7 @@ public interface IBlobStore
     /// <returns>The upload's id.</returns>
     Task<string> StartUploadAsync(CancellationToken cancellationToken);
 
-    /// <summary>Returns how many bytes of an upload are stored durably.</summary>
+    /// <summary>Returns how many bytes of an upload are stored durably, also after it was completed.</summary>
     /// <param name="uploadId">The upload's id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The number of bytes stored so far.</returns>
@@ -29,10 +29,13 @@ public interface IBlobStore
     /// <exception cref="InvalidDataException"><paramref name="content"/> holds more than <paramref name="maxLength"/> bytes; the bytes up to the limit stay stored.</exception>
     Task<long> AppendAsync(string uploadId, Stream content, long maxLength, CancellationToken cancellationToken);
 
-    /// <summary>Turns a finished upload into a blob.</summary>
+    /// <summary>
+    /// Turns a finished upload into a blob. Calling it again for the same upload, for example after
+    /// a pod died right after the first call, returns the same blob id and changes nothing.
+    /// </summary>
     /// <param name="uploadId">The upload's id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The new blob's id.</returns>
+    /// <returns>The blob's id.</returns>
     Task<string> CompleteUploadAsync(string uploadId, CancellationToken cancellationToken);
 
     /// <summary>Discards an unfinished upload and its bytes. Aborting an unknown upload does nothing.</summary>

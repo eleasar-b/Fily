@@ -1,3 +1,4 @@
+using EByte.Fily.Contracts.Coordination;
 using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http.Json;
@@ -49,6 +50,27 @@ public sealed class PluginTests : IDisposable
         var file = Assert.Single((await firstClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.Id}/children"))!);
         Assert.Equal(("data.bin", content.Length), (file.Name, file.Size));
         Assert.Equal(content, await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+    }
+
+    /// <summary>A lease is exclusive within a pod and across pods, and free again once disposed.</summary>
+    [PostgreSqlFact]
+    public async Task LeasesAreExclusiveAcrossPods()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        await using var firstPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        await using var secondPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        var firstLeases = firstPod.Services.GetRequiredService<PluginHost>().GetService<ILeaseProvider>()!;
+        var secondLeases = secondPod.Services.GetRequiredService<PluginHost>().GetService<ILeaseProvider>()!;
+        var name = "test:" + Guid.NewGuid().ToString("N");
+
+        var lease = await firstLeases.TryAcquireAsync(name, CancellationToken.None);
+        Assert.NotNull(lease);
+        Assert.Null(await firstLeases.TryAcquireAsync(name, CancellationToken.None));
+        Assert.Null(await secondLeases.TryAcquireAsync(name, CancellationToken.None));
+
+        await lease.DisposeAsync();
+        await using var secondLease = await secondLeases.TryAcquireAsync(name, CancellationToken.None);
+        Assert.NotNull(secondLease);
     }
 
     /// <summary>The PostgreSQL plug-in (EF Core, Npgsql) can be unloaded completely after it served requests.</summary>

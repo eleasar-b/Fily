@@ -18,7 +18,7 @@ internal sealed class InMemoryBlobStore : IBlobStore
 
     public Task<long> GetUploadedLengthAsync(string uploadId, CancellationToken cancellationToken)
     {
-        return Task.FromResult(_uploads[uploadId].Length);
+        return Task.FromResult(_uploads.TryGetValue(uploadId, out var memoryStream) ? memoryStream.Length : _blobs[uploadId].LongLength);
     }
 
     public async Task<long> AppendAsync(string uploadId, Stream content, long maxLength, CancellationToken cancellationToken)
@@ -43,10 +43,12 @@ internal sealed class InMemoryBlobStore : IBlobStore
 
     public Task<string> CompleteUploadAsync(string uploadId, CancellationToken cancellationToken)
     {
-        _uploads.TryRemove(uploadId, out var memoryStream);
-        var blobId = Guid.NewGuid().ToString("N");
-        _blobs[blobId] = memoryStream!.ToArray();
-        return Task.FromResult(blobId);
+        if (_uploads.TryRemove(uploadId, out var memoryStream))
+        {
+            _blobs[uploadId] = memoryStream.ToArray();
+        }
+
+        return Task.FromResult(uploadId);
     }
 
     public Task AbortUploadAsync(string uploadId, CancellationToken cancellationToken)

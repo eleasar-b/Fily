@@ -32,7 +32,8 @@ internal sealed class FileSystemBlobStore : IBlobStore
     /// <inheritdoc />
     public Task<long> GetUploadedLengthAsync(string uploadId, CancellationToken cancellationToken)
     {
-        return Task.FromResult(new FileInfo(UploadPath(uploadId)).Length);
+        var uploadPath = UploadPath(uploadId);
+        return Task.FromResult(new FileInfo(File.Exists(uploadPath) ? uploadPath : BlobPath(uploadId)).Length);
     }
 
     /// <inheritdoc />
@@ -60,9 +61,14 @@ internal sealed class FileSystemBlobStore : IBlobStore
     /// <inheritdoc />
     public Task<string> CompleteUploadAsync(string uploadId, CancellationToken cancellationToken)
     {
-        var blobId = Guid.NewGuid().ToString("N");
-        File.Move(UploadPath(uploadId), BlobPath(blobId));
-        return Task.FromResult(blobId);
+        // The blob keeps the upload's id, so a second call finds the blob already in place.
+        var uploadPath = UploadPath(uploadId);
+        if (File.Exists(uploadPath))
+        {
+            File.Move(uploadPath, BlobPath(uploadId), overwrite: true);
+        }
+
+        return Task.FromResult(uploadId);
     }
 
     /// <inheritdoc />

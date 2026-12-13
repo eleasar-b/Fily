@@ -13,7 +13,6 @@ services.AddSplicer(splicerOptions => splicerOptions
         .SharedAssemblies.Add("EByte.Fily.Contracts"))
     .AddPluginControllers();
 services.AddHealthChecks();
-services.AddProblemDetails();
 services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(jsonOptions => jsonOptions.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 services.AddSingleton(TimeProvider.System);
 services.AddSingleton<FilyStores>();

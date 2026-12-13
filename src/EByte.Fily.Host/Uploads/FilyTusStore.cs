@@ -56,7 +56,20 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
     public async Task<long> GetUploadOffsetAsync(string fileId, CancellationToken cancellationToken)
     {
         var uploadSession = await FindAsync(fileId, cancellationToken);
-        return uploadSession is null ? 0 : await _filyStores.Blobs.GetUploadedLengthAsync(uploadSession.BlobUploadId, cancellationToken);
+        if (uploadSession is null)
+        {
+            return 0;
+        }
+
+        var offset = await _filyStores.Blobs.GetUploadedLengthAsync(uploadSession.BlobUploadId, cancellationToken);
+        if (offset == uploadSession.Length)
+        {
+            // All bytes are there but the upload is not finished: an earlier completion was cut off
+            // (pod died, database gone). Finish it now; a client checks the offset before it resumes.
+            await CompleteAsync(fileId, CancellationToken.None);
+        }
+
+        return offset;
     }
 
     /// <inheritdoc />
@@ -89,13 +102,21 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
         await _filyStores.Blobs.AbortUploadAsync(uploadSession.BlobUploadId, cancellationToken);
     }
 
-    /// <summary>Hands a finished upload to the upload handler.</summary>
+    /// <summary>
+    /// Hands a finished upload to the upload handler. Safe to call again: an upload that is already
+    /// finished has no session any more and is left alone.
+    /// </summary>
     /// <param name="fileId">The tus file id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the upload is done.</returns>
     public async Task CompleteAsync(string fileId, CancellationToken cancellationToken)
     {
-        var uploadSession = await RequireAsync(fileId, cancellationToken);
+        var uploadSession = await FindAsync(fileId, cancellationToken);
+        if (uploadSession is null)
+        {
+            return;
+        }
+
         var blobId = await _filyStores.Blobs.CompleteUploadAsync(uploadSession.BlobUploadId, cancellationToken);
         await _filyStores.UploadHandler.CompleteAsync(uploadSession, Decode(uploadSession.Metadata), blobId, cancellationToken);
     }

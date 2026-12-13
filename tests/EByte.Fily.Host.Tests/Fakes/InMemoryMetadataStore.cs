@@ -10,6 +10,9 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
     private readonly Dictionary<Guid, Node> _nodes = [];
     private readonly Dictionary<Guid, UploadSession> _uploadSessions = [];
 
+    /// <summary>Gets or sets whether the next <see cref="TryCompleteUploadAsync"/> fails, as if the database were gone.</summary>
+    public bool FailNextCompletion { get; set; }
+
     public Task<Node> GetOrCreateRootAsync(CancellationToken cancellationToken)
     {
         lock (_lock)
@@ -79,6 +82,12 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
     {
         lock (_lock)
         {
+            if (FailNextCompletion)
+            {
+                FailNextCompletion = false;
+                throw new IOException("The database is gone.");
+            }
+
             if (!TryAdd(fileNode))
             {
                 return Task.FromResult(false);

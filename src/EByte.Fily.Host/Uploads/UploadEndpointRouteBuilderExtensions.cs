@@ -27,7 +27,8 @@ internal static class UploadEndpointRouteBuilderExtensions
                 {
                     OnFileCompleteAsync = async fileCompleteContext =>
                     {
-                        await filyTusStore.CompleteAsync(fileCompleteContext.FileId, fileCompleteContext.CancellationToken);
+                        // Not the request's token: a client that leaves after its last byte must not cut the completion short.
+                        await filyTusStore.CompleteAsync(fileCompleteContext.FileId, CancellationToken.None);
                     },
                 },
             });

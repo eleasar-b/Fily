@@ -27,6 +27,29 @@ public sealed class UploadTests
         Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
     }
 
+    /// <summary>
+    /// The completion fails after the last byte (as if the pod died or the database was gone). The
+    /// next offset check of the client finishes the upload, and the file appears.
+    /// </summary>
+    [Fact]
+    public async Task FinishesAnUploadWhoseCompletionFailed()
+    {
+        using var filyTestServer = new FilyTestServer();
+        using var httpClient = filyTestServer.CreateClient();
+        var location = await TusTestClient.CreateUploadAsync(httpClient, "a.txt", 3);
+        filyTestServer.MetadataStore.FailNextCompletion = true;
+
+        using (var httpResponseMessage = await TusTestClient.SendPatchAsync(httpClient, location, 0, "abc"u8.ToArray()))
+        {
+            Assert.False(httpResponseMessage.IsSuccessStatusCode);
+        }
+
+        Assert.Empty(await TusTestClient.GetRootChildrenAsync(httpClient));
+        Assert.Equal(3, await TusTestClient.HeadOffsetAsync(httpClient, location));
+        var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
+        Assert.Equal("abc"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+    }
+
     /// <summary>A second upload with a taken name gets a number instead of failing.</summary>
     [Fact]
     public async Task RenamesWhenTheNameIsTaken()
