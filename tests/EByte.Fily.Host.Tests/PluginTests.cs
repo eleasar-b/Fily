@@ -1,0 +1,112 @@
+using EByte.Fily.Contracts.Coordination;
+using EByte.Splicer;
+using Microsoft.Extensions.DependencyInjection;
+using System.Net.Http.Json;
+using Xunit;
+
+namespace EByte.Fily.Host.Tests;
+
+/// <summary>Uploads through the real plug-ins, loaded by Splicer from <c>artifacts/plugins</c>.</summary>
+public sealed class PluginTests : IDisposable
+{
+    private readonly string _workDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
+
+    /// <summary>The file system blob store keeps the parts of an upload and serves the finished file.</summary>
+    [Fact]
+    public async Task UploadsWithTheFileSystemBlobStore()
+    {
+        using var filyTestServer = new FilyTestServer(PluginDirectory(TestPlugins.FileSystemBlobs), Settings(), fakeMetadataAndLeases: true, fakeBlobs: false);
+        using var httpClient = filyTestServer.CreateClient();
+        var content = TusTestClient.RandomBytes(300_000);
+
+        var location = await TusTestClient.CreateUploadAsync(httpClient, "video.mp4", content.Length);
+        await TusTestClient.PatchAsync(httpClient, location, 0, content[..100_000]);
+        await TusTestClient.PatchAsync(httpClient, location, 100_000, content[100_000..]);
+
+        var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
+        Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+    }
+
+    /// <summary>
+    /// Two pods share PostgreSQL and the blob folder: an upload started on one finishes on the other,
+    /// and both see the file.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task ContinuesAnUploadOnAnotherPod()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        using var firstPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        using var secondPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        using var firstClient = firstPod.CreateClient();
+        using var secondClient = secondPod.CreateClient();
+        var content = TusTestClient.RandomBytes(200_000);
+        var folder = await TusTestClient.CreateFolderInRootAsync(firstClient, "test-" + Guid.NewGuid().ToString("N"));
+
+        var location = await TusTestClient.CreateUploadAsync(firstClient, "data.bin", content.Length, folder.Id);
+        await TusTestClient.PatchAsync(firstClient, location, 0, content[..50_000]);
+        Assert.Equal(50_000, await TusTestClient.HeadOffsetAsync(secondClient, location));
+        await TusTestClient.PatchAsync(secondClient, location, 50_000, content[50_000..]);
+
+        var file = Assert.Single((await firstClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.Id}/children"))!);
+        Assert.Equal(("data.bin", content.Length), (file.Name, file.Size));
+        Assert.Equal(content, await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+    }
+
+    /// <summary>A lease is exclusive within a pod and across pods, and free again once disposed.</summary>
+    [PostgreSqlFact]
+    public async Task LeasesAreExclusiveAcrossPods()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        await using var firstPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        await using var secondPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        var firstLeases = firstPod.Services.GetRequiredService<PluginHost>().GetService<ILeaseProvider>()!;
+        var secondLeases = secondPod.Services.GetRequiredService<PluginHost>().GetService<ILeaseProvider>()!;
+        var name = "test:" + Guid.NewGuid().ToString("N");
+
+        var lease = await firstLeases.TryAcquireAsync(name, CancellationToken.None);
+        Assert.NotNull(lease);
+        Assert.Null(await firstLeases.TryAcquireAsync(name, CancellationToken.None));
+        Assert.Null(await secondLeases.TryAcquireAsync(name, CancellationToken.None));
+
+        await lease.DisposeAsync();
+        await using var secondLease = await secondLeases.TryAcquireAsync(name, CancellationToken.None);
+        Assert.NotNull(secondLease);
+    }
+
+    /// <summary>The PostgreSQL plug-in (EF Core, Npgsql) can be unloaded completely after it served requests.</summary>
+    [PostgreSqlFact]
+    public async Task UnloadsThePostgreSqlPluginAfterUse()
+    {
+        await using var filyTestServer = new FilyTestServer(PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql), Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        using var httpClient = filyTestServer.CreateClient();
+        var folder = await TusTestClient.CreateFolderInRootAsync(httpClient, "test-" + Guid.NewGuid().ToString("N"));
+        var location = await TusTestClient.CreateUploadAsync(httpClient, "a.txt", 3, folder.Id);
+        await TusTestClient.PatchAsync(httpClient, location, 0, "abc"u8.ToArray());
+
+        // Leave the stack frames of the last request, which the test server ran on this thread.
+        await Task.Yield();
+        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Fily.PostgreSql");
+
+        Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Directory.Delete(_workDirectory, recursive: true);
+    }
+
+    private Dictionary<string, string> Settings()
+    {
+        return new Dictionary<string, string>
+        {
+            ["Fily:FileSystemBlobs:RootPath"] = Path.Combine(_workDirectory, "blobs"),
+            ["Fily:PostgreSql:ConnectionString"] = PostgreSqlFactAttribute.ConnectionString ?? string.Empty,
+        };
+    }
+
+    private string PluginDirectory(params string[] pluginNames)
+    {
+        return TestPlugins.CopyTo(Path.Combine(_workDirectory, "plugins"), [TestPlugins.Files, .. pluginNames]);
+    }
+}

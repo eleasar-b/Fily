@@ -1,0 +1,9 @@
+<Project Sdk="EByte.Splicer.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+  </ItemGroup>
+  <!-- Only for eng/add-migration.sh, which builds the configuration EfDesign; never part of the plug-in -->
+  <ItemGroup Condition="'$(Configuration)' == 'EfDesign'">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

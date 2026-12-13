@@ -21,6 +21,20 @@ jobs:
   test:
     name: Build and test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fily
+          POSTGRES_PASSWORD: fily
+          POSTGRES_DB: fily
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fily"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,3 +46,5 @@ jobs:
 
       - name: Build and test
         run: dotnet test -c Release
+        env:
+          FILY_TEST_POSTGRES: Host=localhost;Username=fily;Password=fily;Database=fily

@@ -1,0 +1,39 @@
+namespace EByte.Fily.Host.Tests;
+
+/// <summary>Copies built plug-ins out of <c>artifacts/plugins</c>, where every plug-in deploys itself.</summary>
+internal static class TestPlugins
+{
+    /// <summary>The files plug-in.</summary>
+    public const string Files = "EByte.Fily.Plugins.Files";
+
+    /// <summary>The file system blob store.</summary>
+    public const string FileSystemBlobs = "EByte.Fily.Plugins.FileSystemBlobs";
+
+    /// <summary>The PostgreSQL metadata store and leases.</summary>
+    public const string PostgreSql = "EByte.Fily.Plugins.PostgreSql";
+
+    /// <summary>Copies plug-ins into a plug-in folder.</summary>
+    /// <param name="pluginDirectory">The folder to copy them into; it is created if needed.</param>
+    /// <param name="pluginNames">The plug-ins' folder names.</param>
+    /// <returns><paramref name="pluginDirectory"/>.</returns>
+    public static string CopyTo(string pluginDirectory, params string[] pluginNames)
+    {
+        var repositoryRoot = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(repositoryRoot.FullName, "Fily.slnx")))
+        {
+            repositoryRoot = repositoryRoot.Parent!;
+        }
+
+        foreach (var pluginName in pluginNames)
+        {
+            var source = Path.Combine(repositoryRoot.FullName, "artifacts", "plugins", pluginName);
+            var target = Directory.CreateDirectory(Path.Combine(pluginDirectory, pluginName)).FullName;
+            foreach (var file in Directory.GetFiles(source))
+            {
+                File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
+            }
+        }
+
+        return pluginDirectory;
+    }
+}

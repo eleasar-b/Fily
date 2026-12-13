@@ -1,0 +1,14 @@
+namespace EByte.Fily.Contracts.Uploads;
+
+/// <summary>An upload that has started and not finished yet.</summary>
+/// <param name="Id">The upload's id; it is part of the upload URL.</param>
+/// <param name="Length">The upload's total length in bytes.</param>
+/// <param name="BlobUploadId">The id of the unfinished upload in the blob store.</param>
+/// <param name="Metadata">The upload's metadata as the client sent it (the tus <c>Upload-Metadata</c> header).</param>
+/// <param name="Created">When the upload started.</param>
+public sealed record UploadSession(
+    Guid Id,
+    long Length,
+    string BlobUploadId,
+    string Metadata,
+    DateTimeOffset Created);

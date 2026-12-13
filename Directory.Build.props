@@ -11,7 +11,7 @@
     <!-- A fixed level: a newer SDK must not add warnings, which are errors here -->
     <AnalysisLevel>10.0-recommended</AnalysisLevel>
     <IsPackable>false</IsPackable>
-    <SplicerVersion>0.4.0</SplicerVersion>
+    <SplicerVersion>0.5.0</SplicerVersion>
     <AspNetCoreVersion>11.0.1</AspNetCoreVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">

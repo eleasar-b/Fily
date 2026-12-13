@@ -1,0 +1,58 @@
+using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Plugins.PostgreSql;
+using EByte.Fily.Plugins.PostgreSql.Data;
+using EByte.Fily.Plugins.PostgreSql.Leases;
+using EByte.Fily.Plugins.PostgreSql.Metadata;
+using EByte.Splicer;
+using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+[assembly: SplicerPlugin("b8e2a6d4-3c1f-4e7a-9b5d-0f6c8a2e4d17", "Fily.PostgreSql", DisplayName = "PostgreSQL metadata store and leases")]
+
+namespace EByte.Fily.Plugins.PostgreSql;
+
+/// <summary>Keeps the file tree and the unfinished uploads in PostgreSQL, and hands out leases as advisory locks.</summary>
+public sealed class PostgreSqlPlugin : IPlugin
+{
+    /// <summary>The configuration key of the connection string.</summary>
+    public const string ConnectionStringKey = "Fily:PostgreSql:ConnectionString";
+
+    /// <inheritdoc />
+    public void ConfigureServices(IServiceCollection services)
+    {
+        // The plug-in owns the data source, so unloading disposes it with its pool and pruning timer.
+        // A connection string passed to UseNpgsql would create one that nothing disposes.
+        services.AddSingleton(serviceProvider =>
+        {
+            return NpgsqlDataSource.Create(ReadConnectionString(serviceProvider.GetRequiredService<IConfiguration>()));
+        });
+        services.AddDbContextFactory<FilyDbContext>((serviceProvider, dbContextOptionsBuilder) =>
+        {
+            dbContextOptionsBuilder.UseNpgsql(serviceProvider.GetRequiredService<NpgsqlDataSource>());
+        });
+        services.AddSingleton<IMetadataStore, PostgreSqlMetadataStore>();
+        services.AddSingleton<ILeaseProvider>(serviceProvider =>
+        {
+            return new PostgreSqlLeaseProvider(ReadConnectionString(serviceProvider.GetRequiredService<IConfiguration>()));
+        });
+    }
+
+    /// <inheritdoc />
+    public void OnStarted(IServiceProvider serviceProvider)
+    {
+        // EF Core takes a database lock while it migrates, so pods that start together do not race.
+        using var filyDbContext = serviceProvider.GetRequiredService<IDbContextFactory<FilyDbContext>>().CreateDbContext();
+        filyDbContext.Database.Migrate();
+    }
+
+    private static string ReadConnectionString(IConfiguration configuration)
+    {
+        var connectionString = configuration[ConnectionStringKey];
+        return string.IsNullOrWhiteSpace(connectionString)
+            ? throw new InvalidOperationException($"Set {ConnectionStringKey} to the PostgreSQL connection string.")
+            : connectionString;
+    }
+}
