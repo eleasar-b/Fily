@@ -44,7 +44,9 @@ public sealed class OidcPluginTests : IDisposable
     [Fact]
     public async Task RefusesToStartWithoutConfiguration()
     {
-        await using var filyTestServer = new FilyTestServer(TestPlugins.CopyTo(_workDirectory, TestPlugins.Oidc), new Dictionary<string, string>(), true, true)
+        // Empty values hide the settings of appsettings.Development.json, the test server's environment.
+        var settings = new Dictionary<string, string> { ["Fily:Oidc:Authority"] = "", ["Fily:Oidc:ClientId"] = "" };
+        await using var filyTestServer = new FilyTestServer(TestPlugins.CopyTo(_workDirectory, TestPlugins.Oidc), settings, true, true)
         {
             FakeSignIn = false,
         };
