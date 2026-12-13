@@ -1,8 +1,12 @@
 name: CI
 
+# Pushes to main publish the image as :main and :sha-<commit>. A version tag (v1.2.3 or
+# v1.2.3-rc.1) publishes the image as :1.2.3 and :1.2 (:latest without a pre-release suffix) and
+# the Helm chart to oci://ghcr.io/eleasar-b/charts/fily. Releasing: README.md.
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -18,6 +22,52 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
+  lint:
+    name: Lint and scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+
+      # Formatting and code style (.editorconfig); the build checks the analyzers too
+      - name: dotnet format
+        run: dotnet format Fily.slnx --verify-no-changes
+
+      - name: ESLint
+        working-directory: plugins/EByte.Fily.Plugins.Files
+        run: npm ci --ignore-scripts && npm run lint
+
+      # Pinned by checksum: Dependabot does not update these two, bump them by hand
+      - name: Install Trivy and kubeconform
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          curl -fsSLO https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          sha256sum -c - <<'SUMS'
+          c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy_0.77.0_Linux-64bit.tar.gz
+          9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  kubeconform-linux-amd64.tar.gz
+          SUMS
+          tar -xzf trivy_0.77.0_Linux-64bit.tar.gz trivy
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+          sudo install trivy kubeconform /usr/local/bin/
+
+      - name: Helm lint and kubeconform
+        run: |
+          helm lint charts/fily --strict
+          # The default values and a production-like setup with an external database
+          helm template fily charts/fily | kubeconform -strict -summary
+          helm template fily charts/fily --set postgresql.enabled=false --set database.existingSecret=fily-db \
+            --set imagePullSecrets[0].name=ghcr | kubeconform -strict -summary
+
+      # The npm dependencies; the NuGet ones are scanned in the image (deps.json files)
+      - name: Trivy (dependencies)
+        run: trivy fs --exit-code 1 --severity CRITICAL --ignore-unfixed --skip-dirs '**/node_modules' .
+
   test:
     name: Build and test
     runs-on: ubuntu-latest
@@ -45,9 +95,19 @@ jobs:
           dotnet-version: 11.0.x
 
       - name: Build and test
-        run: dotnet test -c Release
+        run: dotnet test -c Release --collect:"XPlat Code Coverage" --results-directory coverage
         env:
           FILY_TEST_POSTGRES: Host=localhost;Username=fily;Password=fily;Database=fily
+
+      # Coverage of the host and the contracts (plug-ins load from artifacts/plugins and are not
+      # instrumented), shown on the run's summary page
+      - name: Coverage report
+        if: success() || failure()
+        run: |
+          dotnet tool restore
+          dotnet reportgenerator -reports:"coverage/**/coverage.cobertura.xml" -targetdir:coverage/report \
+            -reporttypes:MarkdownSummaryGithub
+          cat coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
 
   kind:
     name: Kubernetes (kind)
@@ -64,3 +124,117 @@ jobs:
 
       - name: Kill pods during an upload
         run: eng/kind/test.sh
+
+  image:
+    name: Image
+    # Published only once the tests and the kind test passed; pull requests only build it
+    needs: [lint, test, kind]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless signing with cosign
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: eng/check-release-tag.sh "$GITHUB_REF_NAME"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The amd64 image, for the scan below; the multi-platform build after it reuses the cache
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: fily:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trivy (image)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy_0.77.0_Linux-64bit.tar.gz" | sha256sum -c -
+          tar -xzf trivy_0.77.0_Linux-64bit.tar.gz trivy
+          # The full table for the log; only critical findings with a fix fail the build
+          ./trivy image --severity HIGH,CRITICAL --ignore-unfixed fily:scan
+          ./trivy image --quiet --exit-code 1 --severity CRITICAL --ignore-unfixed fily:scan
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/eleasar-b/fily
+          tags: |
+            type=raw,value=main,enable={{is_default_branch}}
+            type=sha,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=pr
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: github.event_name == 'push'
+
+      # Keyless: the signature names this workflow and commit (GitHub OIDC, Sigstore). Verify with
+      # cosign verify ghcr.io/eleasar-b/fily:<tag> --certificate-identity-regexp
+      # '^https://github.com/eleasar-b/Fily/' --certificate-oidc-issuer https://token.actions.githubusercontent.com
+      - name: Sign the image
+        if: github.event_name == 'push'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/eleasar-b/fily@$DIGEST"
+
+  chart:
+    name: Helm chart
+    needs: image
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless signing with cosign
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Package, push and sign the chart
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The chart's appVersion is the image tag the chart installs by default
+          version="${GITHUB_REF_NAME#v}"
+          helm package charts/fily --version "$version" --app-version "$version" --destination dist
+          echo "$TOKEN" | helm registry login ghcr.io --username "$ACTOR" --password-stdin
+          echo "$TOKEN" | cosign login ghcr.io --username "$ACTOR" --password-stdin
+          helm push "dist/fily-$version.tgz" oci://ghcr.io/eleasar-b/charts 2>&1 | tee push.log
+          digest=$(grep -oE 'sha256:[0-9a-f]{64}' push.log | head -1)
+          [[ -n "$digest" ]] || { echo "::error::helm push printed no digest"; exit 1; }
+          cosign sign --yes "ghcr.io/eleasar-b/charts/fily@$digest"

@@ -19,6 +19,7 @@ Status: early development.
 | `Dockerfile` | The image: host plus built-in plug-ins in `/app/plugins` |
 | `charts/fily` | Helm chart |
 | `eng/kind` | End-to-end test on a kind cluster |
+| `.github` | CI (build, tests, kind test, image and chart publishing) and Dependabot |
 
 ## Run it
 
@@ -62,6 +63,50 @@ started. What the pods share:
 `eng/kind/test.sh` builds the image, installs the chart on a kind cluster, starts a tus upload,
 kills every pod while a part is on the wire, finishes the upload on the new pods and compares the
 file. CI runs it for every pull request.
+
+## CI
+
+Every pull request runs these jobs. Make them required checks for `main` in a branch ruleset (for a
+private repository this needs GitHub Pro):
+
+| Job | What it checks |
+| --- | --- |
+| Lint and scan | `dotnet format --verify-no-changes`, ESLint on the Files app (`npm run lint`), `helm lint` and kubeconform on the rendered chart, Trivy on the npm dependencies |
+| Build and test | `dotnet test` against PostgreSQL, with a coverage report on the run's summary page |
+| Kubernetes (kind) | `eng/kind/test.sh` |
+| Image | Builds the image for `linux/amd64` and `linux/arm64`; Trivy on the image, including the NuGet packages of the host and the plug-ins |
+
+Trivy fails a build on critical findings that have a fix; the log lists the high ones too.
+
+## Images and releases
+
+Once all jobs pass, CI publishes the image to `ghcr.io/eleasar-b/fily`, with an SBOM and a build
+provenance attestation, signed keylessly with cosign:
+
+| Trigger | Image tags | Helm chart |
+| --- | --- | --- |
+| Push to `main` | `main`, `sha-<commit>` | not published |
+| Tag `v1.2.3` | `1.2.3`, `1.2`, `latest` | `oci://ghcr.io/eleasar-b/charts/fily`, version `1.2.3` |
+| Tag `v1.2.3-rc.1` | `1.2.3-rc.1` | version `1.2.3-rc.1` |
+
+To release, set `version` in `charts/fily/Chart.yaml` to the new version on `main`, then push the
+tag (`git tag v1.2.3 && git push origin v1.2.3`). CI refuses a tag that does not match the chart's
+version. The published chart's `appVersion` is the tag's version, so it installs the matching image:
+
+```sh
+helm install fily oci://ghcr.io/eleasar-b/charts/fily --version 1.2.3
+```
+
+The chart is signed the same way. To check a signature:
+
+```sh
+cosign verify ghcr.io/eleasar-b/fily:1.2.3 \
+  --certificate-identity-regexp '^https://github.com/eleasar-b/Fily/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+While the repository is private, its packages are private too: give the cluster an image pull
+secret for `ghcr.io` (`imagePullSecrets`), or make the packages public in their settings.
 
 ## Database migrations
 

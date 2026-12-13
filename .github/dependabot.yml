@@ -1,0 +1,38 @@
+# Keeps the dependencies up to date with one pull request per ecosystem and week: minor and patch
+# updates are grouped, major updates come one by one. The actions are pinned by commit SHA (with
+# the version as a comment), which Dependabot updates too.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  # Also updates the version properties in Directory.Build.props (SplicerVersion,
+  # AspNetCoreVersion) and the Splicer SDK in global.json
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /plugins/EByte.Fily.Plugins.Files
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  # The .NET base images in the Dockerfile
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
