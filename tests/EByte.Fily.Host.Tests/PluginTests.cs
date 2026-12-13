@@ -1,6 +1,7 @@
 using EByte.Fily.Contracts.Coordination;
 using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using System.Net.Http.Json;
 using Xunit;
 
@@ -69,6 +70,38 @@ public sealed class PluginTests : IDisposable
         Assert.Null(await secondLeases.TryAcquireAsync(name, CancellationToken.None));
 
         await lease.DisposeAsync();
+        await using var secondLease = await secondLeases.TryAcquireAsync(name, CancellationToken.None);
+        Assert.NotNull(secondLease);
+    }
+
+    /// <summary>
+    /// When the database ends the session that holds a lease, the holder is told within seconds and
+    /// another pod can take the lease.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task TellsTheHolderWhenALeaseIsLost()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        await using var firstPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        await using var secondPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        var firstLeases = firstPod.Services.GetRequiredService<PluginHost>().GetService<ILeaseProvider>()!;
+        var secondLeases = secondPod.Services.GetRequiredService<PluginHost>().GetService<ILeaseProvider>()!;
+        var name = "test:" + Guid.NewGuid().ToString("N");
+        await using var lease = await firstLeases.TryAcquireAsync(name, CancellationToken.None);
+        Assert.NotNull(lease);
+        var lost = new TaskCompletionSource();
+        lease.Lost.Register(lost.SetResult);
+
+        await using (var npgsqlConnection = new NpgsqlConnection(PostgreSqlFactAttribute.ConnectionString))
+        {
+            await npgsqlConnection.OpenAsync();
+            // Ends the first pod's lock connection, the only session of this test that holds advisory locks
+            await using var npgsqlCommand = new NpgsqlCommand(
+                "select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid()", npgsqlConnection);
+            await npgsqlCommand.ExecuteNonQueryAsync();
+        }
+
+        await lost.Task.WaitAsync(TimeSpan.FromSeconds(30));
         await using var secondLease = await secondLeases.TryAcquireAsync(name, CancellationToken.None);
         Assert.NotNull(secondLease);
     }

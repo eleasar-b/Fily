@@ -1,0 +1,31 @@
+# Pods that serve Fily. Any pod can serve any request, including the next part of an upload
+# another pod started, so more replicas only need a shared database and a shared blob store.
+replicaCount: 2
+
+image:
+  repository: ghcr.io/eleasar-b/fily
+  tag: ""          # default: the chart's appVersion
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources: {}
+
+# The metadata store and leases. Give an existing secret with the key "connectionString", or
+# let the chart run a small PostgreSQL (development and trials only: one pod, no backups).
+database:
+  existingSecret: ""
+postgresql:
+  enabled: true
+  image: postgres:17
+  storage: 1Gi
+
+# The blob store of the file system plug-in: a volume every Fily pod mounts. With more than one
+# node it must be ReadWriteMany (NFS, CephFS, a cloud file share).
+blobs:
+  existingClaim: ""
+  accessMode: ReadWriteMany
+  storageClass: ""
+  size: 10Gi

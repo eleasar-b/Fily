@@ -1,0 +1,93 @@
+{{- if .Values.postgresql.enabled }}
+{{- $name := printf "%s-postgresql" (include "fily.fullname" .) }}
+{{- $secret := lookup "v1" "Secret" .Release.Namespace $name }}
+{{- $password := $secret | dig "data" "password" "" | b64dec | default (randAlphaNum 24) }}
+# A single PostgreSQL for development and trials. Production uses a managed or operator-run
+# database through database.existingSecret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fily.labels" . | nindent 4 }}
+stringData:
+  password: {{ $password | quote }}
+---
+{{- if not .Values.database.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "fily.databaseSecret" . }}
+  labels:
+    {{- include "fily.labels" . | nindent 4 }}
+stringData:
+  connectionString: "Host={{ $name }};Username=fily;Password={{ $password }};Database=fily"
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fily.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: postgresql
+  ports:
+    - port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fily.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: postgresql
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: postgresql
+    spec:
+      containers:
+        - name: postgresql
+          image: {{ .Values.postgresql.image }}
+          # Drop a silent client (a pod on a lost node) after about 25 s, so its leases free up.
+          # Fily notices a dead lease connection sooner, so a holder stops writing first.
+          args: ["-c", "tcp_keepalives_idle=10", "-c", "tcp_keepalives_interval=5", "-c", "tcp_keepalives_count=3"]
+          env:
+            - name: POSTGRES_USER
+              value: fily
+            - name: POSTGRES_DB
+              value: fily
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $name }}
+                  key: password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "fily"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .Values.postgresql.storage }}
+{{- end }}

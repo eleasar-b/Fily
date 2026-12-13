@@ -84,6 +84,29 @@ public sealed class UploadTests
         Assert.Equal(0, await TusTestClient.HeadOffsetAsync(httpClient, location));
     }
 
+    /// <summary>
+    /// When the lease of an upload is lost while a write is in progress, the write stops with 409
+    /// Conflict, and the client resumes from what was stored.
+    /// </summary>
+    [Fact]
+    public async Task StopsAWriteWhenTheLeaseIsLost()
+    {
+        using var filyTestServer = new FilyTestServer();
+        using var httpClient = filyTestServer.CreateClient();
+        var content = TusTestClient.RandomBytes(100_000);
+        var location = await TusTestClient.CreateUploadAsync(httpClient, "a.bin", content.Length);
+        filyTestServer.BlobStore.AfterFirstPart = () => filyTestServer.LeaseProvider.Find("upload:" + location.Split('/')[^1])!.Lose();
+
+        using var httpResponseMessage = await TusTestClient.SendPatchAsync(httpClient, location, 0, content);
+
+        Assert.Equal(HttpStatusCode.Conflict, httpResponseMessage.StatusCode);
+        var offset = await TusTestClient.HeadOffsetAsync(httpClient, location);
+        Assert.InRange(offset, 1, content.Length - 1);
+        await TusTestClient.PatchAsync(httpClient, location, offset, content[(int)offset..]);
+        var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
+        Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+    }
+
     /// <summary>An upload without a file name is refused.</summary>
     [Fact]
     public async Task RefusesUploadsWithoutAName()

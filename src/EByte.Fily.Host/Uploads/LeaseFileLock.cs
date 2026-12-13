@@ -3,12 +3,16 @@ using tusdotnet.Interfaces;
 
 namespace EByte.Fily.Host.Uploads;
 
-/// <summary>The lock on one upload, held as a deployment-wide lease so only one pod writes to it.</summary>
-internal sealed class LeaseFileLock : ITusFileLock
+/// <summary>
+/// The lock on one upload, held as a deployment-wide lease so only one pod writes to it. If the
+/// lease is lost during a write, tusdotnet stops reading the request and answers 409 Conflict; the
+/// client then resumes on whichever pod holds the lease.
+/// </summary>
+internal sealed class LeaseFileLock : ITusLeasedFileLock
 {
     private readonly ILeaseProvider _leaseProvider;
     private readonly string _leaseName;
-    private IAsyncDisposable? _lease;
+    private ILease? _lease;
 
     /// <summary>Creates the lock; it is not taken yet.</summary>
     /// <param name="leaseProvider">Hands out the lease.</param>
@@ -18,6 +22,9 @@ internal sealed class LeaseFileLock : ITusFileLock
         _leaseProvider = leaseProvider;
         _leaseName = "upload:" + fileId;
     }
+
+    /// <inheritdoc />
+    public CancellationToken LockLostToken => _lease?.Lost ?? CancellationToken.None;
 
     /// <inheritdoc />
     public async Task<bool> Lock()
@@ -33,6 +40,7 @@ internal sealed class LeaseFileLock : ITusFileLock
         _lease = null;
         if (lease is not null)
         {
+            // A lost lease frees nothing here: the provider releases only what this lease still holds.
             await lease.DisposeAsync();
         }
     }
