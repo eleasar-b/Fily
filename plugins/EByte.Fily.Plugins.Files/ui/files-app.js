@@ -1,0 +1,135 @@
+import { LitElement, html } from "lit";
+import { formatSize } from "./format.js";
+import { contentUrl, createFolder, getChildren, getFolder, getPath, getRoot } from "./api.js";
+import { icons } from "./icons.js";
+import { icon } from "./svg-icon.js";
+import "./upload-list.js";
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** The Files app: a folder with its files, breadcrumbs, a new-folder form and uploads. Route: "" or "/{folderId}". */
+class FilesApp extends LitElement {
+  static properties = {
+    route: {},
+    _path: { state: true },
+    _children: { state: true },
+    _error: { state: true },
+    _creating: { state: true },
+    _loadedRoute: { state: true },
+  };
+
+  constructor() {
+    super();
+    this.route = "";
+    this._path = [];
+    this._children = [];
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.shadowRoot.adoptedStyleSheets = [window.fily.styles];
+  }
+
+  willUpdate(changed) {
+    if (changed.has("route")) {
+      this._load();
+    }
+  }
+
+  /** The shown folder, or undefined while another one loads, so nothing goes into the wrong folder. */
+  get _folder() {
+    return this._loadedRoute === this.route ? this._path.at(-1) : undefined;
+  }
+
+  async _load() {
+    const route = this.route;
+    try {
+      const folderId = route.split("/")[1];
+      const folder = folderId ? await getFolder(folderId) : await getRoot();
+      const [path, children] = await Promise.all([getPath(folder), getChildren(folder.id)]);
+      // A later navigation won the race: its load shows its own folder.
+      if (route === this.route) {
+        [this._path, this._children, this._error, this._loadedRoute] = [path, children, null, route];
+      }
+    } catch (error) {
+      if (route === this.route) {
+        this._error = error.message;
+      }
+    }
+  }
+
+  async _startCreating() {
+    this._creating = true;
+    await this.updateComplete;
+    this.renderRoot.querySelector("input[name=name]").focus();
+  }
+
+  async _createFolder(e) {
+    e.preventDefault();
+    const input = e.target.elements.name;
+    try {
+      await createFolder(this._folder.id, input.value.trim());
+      this._creating = false;
+      await this._load();
+    } catch (error) {
+      this._error = error.message;
+    }
+  }
+
+  _pickFiles() {
+    this.renderRoot.querySelector("input[type=file]").click();
+  }
+
+  _filesPicked(e) {
+    this.renderRoot.querySelector("fily-upload-list").add([...e.target.files], this._folder.id);
+    e.target.value = "";
+  }
+
+  render() {
+    return html`
+      <div class="fy fy-stack">
+        <div class="fy-shell__bar">
+          <nav class="fy-crumbs" aria-label="Folder path">
+            ${this._path.map((folder, i) => i === this._path.length - 1
+              ? html`<span aria-current="page">${folder.parentId ? folder.name : "Files"}</span>`
+              : html`<a href="/files/${folder.id}">${folder.parentId ? folder.name : "Files"}</a><span class="fy-sep">/</span>`)}
+          </nav>
+          <div class="fy-row">
+            <button class="fy-btn fy-btn--secondary" @click=${this._startCreating} ?disabled=${!this._folder}>
+              ${icon(icons.plus)}New folder
+            </button>
+            <button class="fy-btn fy-btn--primary" @click=${this._pickFiles} ?disabled=${!this._folder}>
+              ${icon(icons.upload)}Upload
+            </button>
+            <input type="file" multiple hidden @change=${this._filesPicked}>
+          </div>
+        </div>
+        ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
+        ${this._creating ? html`
+          <form class="fy-row" @submit=${this._createFolder}>
+            <input class="fy-input" style="max-width: 320px" name="name" aria-label="Folder name" placeholder="Folder name" required>
+            <button class="fy-btn fy-btn--primary" ?disabled=${!this._folder}>Create</button>
+            <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
+          </form>` : null}
+        <fily-upload-list @uploaded=${this._load}></fily-upload-list>
+        <table class="fy-files">
+          <thead><tr><th>Name</th><th>Size</th><th>Modified</th></tr></thead>
+          <tbody>
+            ${this._children.map(node => html`
+              <tr>
+                <td class="fy-name">
+                  ${node.kind === "Folder"
+                    ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="/files/${node.id}" style="color: inherit">${node.name}</a></span>`
+                    : html`<span>${icon(icons.file)}<a href=${contentUrl(node.id)} download=${node.name} style="color: inherit">${node.name}</a></span>`}
+                </td>
+                <td>${node.kind === "Folder" ? "" : formatSize(node.size)}</td>
+                <td>${dateFormat.format(new Date(node.modified))}</td>
+              </tr>`)}
+          </tbody>
+        </table>
+        ${this._folder && this._children.length === 0 ? html`<p class="fy-muted">This folder is empty.</p>` : null}
+      </div>`;
+  }
+}
+
+customElements.define("fily-files-app", FilesApp);
