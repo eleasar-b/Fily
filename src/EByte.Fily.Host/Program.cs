@@ -1,6 +1,6 @@
 using EByte.Fily.Host.Hosting;
-using Splicer;
-using Splicer.AspNetCore;
+using EByte.Splicer;
+using EByte.Splicer.AspNetCore;
 
 var webApplicationBuilder = WebApplication.CreateBuilder(args);
 webApplicationBuilder.Services.AddSplicer().AddPluginControllers();
