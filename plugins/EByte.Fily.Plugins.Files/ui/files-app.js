@@ -15,6 +15,7 @@ class FilesApp extends LitElement {
     _children: { state: true },
     _error: { state: true },
     _creating: { state: true },
+    _loadedRoute: { state: true },
   };
 
   constructor() {
@@ -35,8 +36,9 @@ class FilesApp extends LitElement {
     }
   }
 
+  /** The shown folder, or undefined while another one loads, so nothing goes into the wrong folder. */
   get _folder() {
-    return this._path.at(-1);
+    return this._loadedRoute === this.route ? this._path.at(-1) : undefined;
   }
 
   async _load() {
@@ -47,7 +49,7 @@ class FilesApp extends LitElement {
       const [path, children] = await Promise.all([getPath(folder), getChildren(folder.id)]);
       // A later navigation won the race: its load shows its own folder.
       if (route === this.route) {
-        [this._path, this._children, this._error] = [path, children, null];
+        [this._path, this._children, this._error, this._loadedRoute] = [path, children, null, route];
       }
     } catch (error) {
       if (route === this.route) {
@@ -106,7 +108,7 @@ class FilesApp extends LitElement {
         ${this._creating ? html`
           <form class="fy-row" @submit=${this._createFolder}>
             <input class="fy-input" style="max-width: 320px" name="name" aria-label="Folder name" placeholder="Folder name" required>
-            <button class="fy-btn fy-btn--primary">Create</button>
+            <button class="fy-btn fy-btn--primary" ?disabled=${!this._folder}>Create</button>
             <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
           </form>` : null}
         <fily-upload-list @uploaded=${this._load}></fily-upload-list>
