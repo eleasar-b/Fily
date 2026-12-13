@@ -488,3 +488,6 @@ tests/PackageSmoke/Smoke.Greeter/wwwroot/gen.js
 
 # Built by Vite from ui/ (SplicerNpmBuild)
 plugins/EByte.Fily.Plugins.Files/wwwroot/
+
+# Test coverage (CI)
+coverage/

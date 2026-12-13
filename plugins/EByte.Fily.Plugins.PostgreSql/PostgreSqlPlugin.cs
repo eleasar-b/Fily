@@ -5,8 +5,8 @@ using EByte.Fily.Plugins.PostgreSql.Data;
 using EByte.Fily.Plugins.PostgreSql.Leases;
 using EByte.Fily.Plugins.PostgreSql.Metadata;
 using EByte.Splicer;
-using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
