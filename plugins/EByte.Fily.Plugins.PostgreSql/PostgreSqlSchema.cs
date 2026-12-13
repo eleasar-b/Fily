@@ -22,8 +22,6 @@ internal static class PostgreSqlSchema
         create unique index if not exists fily_nodes_single_root on fily_nodes ((parent_id is null)) where parent_id is null;
         create table if not exists fily_upload_sessions (
             id uuid primary key,
-            parent_id uuid not null references fily_nodes (id),
-            file_name text not null,
             length bigint not null,
             blob_upload_id text not null,
             metadata text not null,

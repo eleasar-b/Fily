@@ -1,0 +1,21 @@
+using EByte.Fily.Contracts.Uploads;
+using EByte.Fily.Plugins.Files;
+using EByte.Fily.Plugins.Files.Uploads;
+using EByte.Splicer;
+using Microsoft.Extensions.DependencyInjection;
+
+[assembly: SplicerPlugin("3e9a7c51-0d2b-4f86-b4e1-6a8c2d5f9b03", "Files", DisplayName = "Files")]
+
+namespace EByte.Fily.Plugins.Files;
+
+/// <summary>The file tree: folders, files, their HTTP API below <c>/api/files</c>, and the files that uploads become.</summary>
+public sealed class FilesPlugin : IPlugin
+{
+    /// <inheritdoc />
+    public void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<FileService>();
+        services.AddSingleton<IUploadHandler, FileUploadHandler>();
+    }
+}

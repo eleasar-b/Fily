@@ -1,3 +1,5 @@
+using EByte.Fily.Contracts.Uploads;
+
 namespace EByte.Fily.Contracts.Metadata;
 
 /// <summary>

@@ -10,8 +10,9 @@ Status: early development.
 
 | Path | What |
 | --- | --- |
-| `src/EByte.Fily.Contracts` | Interfaces between the host and the plug-ins: metadata store, blob store, leases |
-| `src/EByte.Fily.Host` | The ASP.NET Core host: loads plug-ins, folder and file API, tus uploads, health probes |
+| `src/EByte.Fily.Contracts` | Interfaces between the host and the plug-ins: metadata store, blob store, leases, upload handler |
+| `src/EByte.Fily.Host` | The ASP.NET Core host: loads plug-ins, tus uploads, health probes |
+| `plugins/EByte.Fily.Plugins.Files` | Folders and files: the file tree, its HTTP API, turning finished uploads into files |
 | `plugins/EByte.Fily.Plugins.PostgreSql` | Metadata store and leases (advisory locks) on PostgreSQL |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
@@ -25,7 +26,7 @@ Needs the .NET 11 SDK and, for the PostgreSQL tests and local runs, a PostgreSQL
 FILY_TEST_POSTGRES="Host=localhost;Username=fily;Password=fily;Database=fily" dotnet test
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/EByte.Fily.Host
 curl localhost:5000/healthz/ready
-curl localhost:5000/api/folders/root
+curl localhost:5000/api/files/folders/root
 ```
 
 Without `FILY_TEST_POSTGRES` the tests that need PostgreSQL are skipped.
@@ -38,11 +39,11 @@ folder below `Fily:PluginDirectory` (default: `plugins` next to the app; in Deve
 
 | Method and path | What |
 | --- | --- |
-| `GET /api/folders/root` | The root folder |
-| `GET /api/folders/{id}/children` | A folder's folders and files |
-| `POST /api/folders/{id}/children` `{"name": "..."}` | Creates a folder |
+| `GET /api/files/folders/root` | The root folder |
+| `GET /api/files/folders/{id}/children` | A folder's folders and files |
+| `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder |
 | `GET /api/files/{id}/content` | Downloads a file |
-| `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint. Metadata: `filename` (required), `parentId` (default: root). A taken name gets a number: `report (2).pdf`. |
+| `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint of the host. The files plug-in checks and completes uploads: metadata `filename` (required), `parentId` (default: root). A taken name gets a number: `report (2).pdf`. |
 
 Any pod can continue any upload: the upload's state lives in PostgreSQL and the blob store, and a
 lease (a PostgreSQL advisory lock) makes sure only one pod writes to an upload at a time.

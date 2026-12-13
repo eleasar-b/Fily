@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Uploads;
 using Npgsql;
 
 namespace EByte.Fily.Plugins.PostgreSql.Metadata;
@@ -57,10 +58,8 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     public async Task AddUploadSessionAsync(UploadSession uploadSession, CancellationToken cancellationToken)
     {
         await using var npgsqlCommand = _npgsqlDataSource.CreateCommand(
-            "insert into fily_upload_sessions (id, parent_id, file_name, length, blob_upload_id, metadata, created) values ($1, $2, $3, $4, $5, $6, $7)");
+            "insert into fily_upload_sessions (id, length, blob_upload_id, metadata, created) values ($1, $2, $3, $4, $5)");
         npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.Id });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.ParentId });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.FileName });
         npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.Length });
         npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.BlobUploadId });
         npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.Metadata });
@@ -72,7 +71,7 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     public async Task<UploadSession?> GetUploadSessionAsync(Guid uploadSessionId, CancellationToken cancellationToken)
     {
         await using var npgsqlCommand = _npgsqlDataSource.CreateCommand(
-            "select id, parent_id, file_name, length, blob_upload_id, metadata, created from fily_upload_sessions where id = $1");
+            "select id, length, blob_upload_id, metadata, created from fily_upload_sessions where id = $1");
         npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSessionId });
         await using var npgsqlDataReader = await npgsqlCommand.ExecuteReaderAsync(cancellationToken);
         if (!await npgsqlDataReader.ReadAsync(cancellationToken))
@@ -82,12 +81,10 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
 
         return new UploadSession(
             npgsqlDataReader.GetGuid(0),
-            npgsqlDataReader.GetGuid(1),
+            npgsqlDataReader.GetInt64(1),
             npgsqlDataReader.GetString(2),
-            npgsqlDataReader.GetInt64(3),
-            npgsqlDataReader.GetString(4),
-            npgsqlDataReader.GetString(5),
-            npgsqlDataReader.GetFieldValue<DateTimeOffset>(6));
+            npgsqlDataReader.GetString(3),
+            npgsqlDataReader.GetFieldValue<DateTimeOffset>(4));
     }
 
     /// <inheritdoc />

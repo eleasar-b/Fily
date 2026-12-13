@@ -65,14 +65,14 @@ internal static class TusTestClient
 
     public static async Task<NodeDto[]> GetRootChildrenAsync(HttpClient httpClient)
     {
-        var root = await httpClient.GetFromJsonAsync<NodeDto>("/api/folders/root");
-        return (await httpClient.GetFromJsonAsync<NodeDto[]>($"/api/folders/{root!.Id}/children"))!;
+        var root = await httpClient.GetFromJsonAsync<NodeDto>("/api/files/folders/root");
+        return (await httpClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{root!.Id}/children"))!;
     }
 
     public static async Task<NodeDto> CreateFolderInRootAsync(HttpClient httpClient, string name)
     {
-        var root = await httpClient.GetFromJsonAsync<NodeDto>("/api/folders/root");
-        using var httpResponseMessage = await httpClient.PostAsJsonAsync($"/api/folders/{root!.Id}/children", new { name });
+        var root = await httpClient.GetFromJsonAsync<NodeDto>("/api/files/folders/root");
+        using var httpResponseMessage = await httpClient.PostAsJsonAsync($"/api/files/folders/{root!.Id}/children", new { name });
         Assert.Equal(HttpStatusCode.Created, httpResponseMessage.StatusCode);
         return (await httpResponseMessage.Content.ReadFromJsonAsync<NodeDto>())!;
     }

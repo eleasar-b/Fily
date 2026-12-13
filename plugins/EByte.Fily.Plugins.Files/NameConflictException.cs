@@ -1,4 +1,4 @@
-namespace EByte.Fily.Host.Files;
+namespace EByte.Fily.Plugins.Files;
 
 /// <summary>A folder already holds a node with the requested name.</summary>
 internal sealed class NameConflictException : Exception

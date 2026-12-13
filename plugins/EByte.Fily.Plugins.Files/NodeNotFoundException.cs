@@ -1,4 +1,4 @@
-namespace EByte.Fily.Host.Files;
+namespace EByte.Fily.Plugins.Files;
 
 /// <summary>A folder or file does not exist, or is not of the expected kind.</summary>
 internal sealed class NodeNotFoundException : Exception

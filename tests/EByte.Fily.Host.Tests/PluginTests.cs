@@ -6,16 +6,13 @@ namespace EByte.Fily.Host.Tests;
 /// <summary>Uploads through the real plug-ins, loaded by Splicer from <c>artifacts/plugins</c>.</summary>
 public sealed class PluginTests : IDisposable
 {
-    private const string FileSystemBlobs = "EByte.Fily.Plugins.FileSystemBlobs";
-    private const string PostgreSql = "EByte.Fily.Plugins.PostgreSql";
-
     private readonly string _workDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
 
     /// <summary>The file system blob store keeps the parts of an upload and serves the finished file.</summary>
     [Fact]
     public async Task UploadsWithTheFileSystemBlobStore()
     {
-        using var filyTestServer = new FilyTestServer(PluginDirectory(FileSystemBlobs), Settings(), fakeMetadataAndLeases: true, fakeBlobs: false);
+        using var filyTestServer = new FilyTestServer(PluginDirectory(TestPlugins.FileSystemBlobs), Settings(), fakeMetadataAndLeases: true, fakeBlobs: false);
         using var httpClient = filyTestServer.CreateClient();
         var content = TusTestClient.RandomBytes(300_000);
 
@@ -34,7 +31,7 @@ public sealed class PluginTests : IDisposable
     [PostgreSqlFact]
     public async Task ContinuesAnUploadOnAnotherPod()
     {
-        var pluginDirectory = PluginDirectory(FileSystemBlobs, PostgreSql);
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         using var firstPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
         using var secondPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
         using var firstClient = firstPod.CreateClient();
@@ -47,7 +44,7 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(50_000, await TusTestClient.HeadOffsetAsync(secondClient, location));
         await TusTestClient.PatchAsync(secondClient, location, 50_000, content[50_000..]);
 
-        var file = Assert.Single((await firstClient.GetFromJsonAsync<NodeDto[]>($"/api/folders/{folder.Id}/children"))!);
+        var file = Assert.Single((await firstClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.Id}/children"))!);
         Assert.Equal(("data.bin", content.Length), (file.Name, file.Size));
         Assert.Equal(content, await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
     }
@@ -69,24 +66,6 @@ public sealed class PluginTests : IDisposable
 
     private string PluginDirectory(params string[] pluginNames)
     {
-        // Copy only the plug-ins a test needs out of the folder all plug-ins deploy to.
-        var repositoryRoot = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(repositoryRoot.FullName, "Fily.slnx")))
-        {
-            repositoryRoot = repositoryRoot.Parent!;
-        }
-
-        var pluginDirectory = Path.Combine(_workDirectory, "plugins");
-        foreach (var pluginName in pluginNames)
-        {
-            var source = Path.Combine(repositoryRoot.FullName, "artifacts", "plugins", pluginName);
-            var target = Directory.CreateDirectory(Path.Combine(pluginDirectory, pluginName)).FullName;
-            foreach (var file in Directory.GetFiles(source))
-            {
-                File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
-            }
-        }
-
-        return pluginDirectory;
+        return TestPlugins.CopyTo(Path.Combine(_workDirectory, "plugins"), [TestPlugins.Files, .. pluginNames]);
     }
 }

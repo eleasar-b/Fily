@@ -9,18 +9,25 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EByte.Fily.Host.Tests;
 
-/// <summary>A test server, by default without plug-ins and with fake stores in memory.</summary>
+/// <summary>A test server, by default with the files plug-in and fake stores in memory.</summary>
 internal sealed class FilyTestServer : WebApplicationFactory<Program>
 {
+    private readonly string? _ownedDirectory;
     private readonly string _pluginDirectory;
     private readonly IReadOnlyDictionary<string, string> _settings;
     private readonly bool _fakeMetadataAndLeases;
     private readonly bool _fakeBlobs;
 
-    /// <summary>Creates a server without plug-ins whose stores are all fakes.</summary>
+    /// <summary>Creates a server with the files plug-in whose stores are all fakes.</summary>
     public FilyTestServer()
-        : this(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), new Dictionary<string, string>(), true, true)
+        : this(Directory.CreateTempSubdirectory("fily-tests-").FullName)
     {
+    }
+
+    private FilyTestServer(string ownedDirectory)
+        : this(TestPlugins.CopyTo(ownedDirectory, TestPlugins.Files), new Dictionary<string, string>(), true, true)
+    {
+        _ownedDirectory = ownedDirectory;
     }
 
     /// <summary>Creates a server that loads plug-ins.</summary>
@@ -38,6 +45,16 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
 
     /// <summary>Gets the fake lease provider, so a test can hold a lease.</summary>
     public InMemoryLeaseProvider LeaseProvider { get; } = new();
+
+    /// <inheritdoc />
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        if (_ownedDirectory is not null)
+        {
+            Directory.Delete(_ownedDirectory, recursive: true);
+        }
+    }
 
     /// <inheritdoc />
     protected override void ConfigureWebHost(IWebHostBuilder builder)

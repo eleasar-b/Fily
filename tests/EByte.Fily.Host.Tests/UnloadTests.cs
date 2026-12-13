@@ -1,0 +1,30 @@
+using System.Net;
+using EByte.Splicer;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace EByte.Fily.Host.Tests;
+
+/// <summary>The files plug-in can be unloaded completely after it served requests.</summary>
+public sealed class UnloadTests
+{
+    /// <summary>After an upload and a listing, unloading the files plug-in frees it and its API is gone.</summary>
+    [Fact]
+    public async Task UnloadsTheFilesPluginAfterUse()
+    {
+        await using var filyTestServer = new FilyTestServer();
+        using var httpClient = filyTestServer.CreateClient();
+        var location = await TusTestClient.CreateUploadAsync(httpClient, "a.txt", 3);
+        await TusTestClient.PatchAsync(httpClient, location, 0, "abc"u8.ToArray());
+        Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
+
+        // The test server finishes a request on this thread, so this method can run on top of the
+        // stack frames of the request that just ended; they would keep the plug-in alive.
+        await Task.Yield();
+        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Files");
+
+        Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
+        using var httpResponseMessage = await httpClient.GetAsync("/api/files/folders/root");
+        Assert.Equal(HttpStatusCode.NotFound, httpResponseMessage.StatusCode);
+    }
+}

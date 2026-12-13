@@ -1,4 +1,4 @@
-namespace EByte.Fily.Host.Files;
+namespace EByte.Fily.Plugins.Files;
 
 /// <summary>Rules for the names of folders and files.</summary>
 internal static class NodeName

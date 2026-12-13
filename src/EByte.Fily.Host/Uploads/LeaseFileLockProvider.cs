@@ -1,4 +1,4 @@
-using EByte.Fily.Host.Files;
+using EByte.Fily.Host.Hosting;
 using tusdotnet.Interfaces;
 
 namespace EByte.Fily.Host.Uploads;

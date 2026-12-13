@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Uploads;
 
 namespace EByte.Fily.Host.Tests.Fakes;
 

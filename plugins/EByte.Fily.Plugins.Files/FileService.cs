@@ -1,19 +1,21 @@
+using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Uploads;
 
-namespace EByte.Fily.Host.Files;
+namespace EByte.Fily.Plugins.Files;
 
 /// <summary>Reads and changes the file tree through the stores that plug-ins provide.</summary>
-internal sealed class FileService
+public sealed class FileService
 {
     private const int MaxNameAttempts = 1000;
 
-    private readonly FilyStores _filyStores;
+    private readonly IFilyStores _filyStores;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>Creates the service.</summary>
     /// <param name="filyStores">The stores.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
-    public FileService(FilyStores filyStores, TimeProvider timeProvider)
+    public FileService(IFilyStores filyStores, TimeProvider timeProvider)
     {
         _filyStores = filyStores;
         _timeProvider = timeProvider;
@@ -93,23 +95,25 @@ internal sealed class FileService
     /// <c>report (2).pdf</c>, so a finished upload is never lost.
     /// </summary>
     /// <param name="uploadSession">The finished upload.</param>
+    /// <param name="parentId">The folder the file goes into.</param>
+    /// <param name="fileName">The name the file should get.</param>
     /// <param name="blobId">The id of the upload's blob.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The new file.</returns>
-    public async Task<Node> AddUploadedFileAsync(UploadSession uploadSession, string blobId, CancellationToken cancellationToken)
+    public async Task<Node> AddUploadedFileAsync(UploadSession uploadSession, Guid parentId, string fileName, string blobId, CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow();
         for (var attempt = 1; attempt <= MaxNameAttempts; attempt++)
         {
-            var name = attempt == 1 ? uploadSession.FileName : NodeName.WithNumber(uploadSession.FileName, attempt);
-            var file = new Node(Guid.NewGuid(), uploadSession.ParentId, NodeKind.File, name, uploadSession.Length, blobId, now, now);
+            var name = attempt == 1 ? fileName : NodeName.WithNumber(fileName, attempt);
+            var file = new Node(Guid.NewGuid(), parentId, NodeKind.File, name, uploadSession.Length, blobId, now, now);
             if (await _filyStores.Metadata.TryCompleteUploadAsync(uploadSession.Id, file, cancellationToken))
             {
                 return file;
             }
         }
 
-        throw new NameConflictException($"Found no free name for '{uploadSession.FileName}'.");
+        throw new NameConflictException($"Found no free name for '{fileName}'.");
     }
 
     private async Task<Node> GetNodeAsync(Guid nodeId, NodeKind nodeKind, CancellationToken cancellationToken)

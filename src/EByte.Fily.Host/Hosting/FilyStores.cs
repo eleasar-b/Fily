@@ -1,16 +1,18 @@
+using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
+using EByte.Fily.Contracts.Uploads;
 using EByte.Splicer;
 
-namespace EByte.Fily.Host.Files;
+namespace EByte.Fily.Host.Hosting;
 
 /// <summary>
 /// Finds the stores that plug-ins provide. It looks them up on every call and never keeps them, so
 /// a plug-in can be unloaded and replaced while the host runs. A service registered in the host's
 /// own container wins, which tests use to put in fakes.
 /// </summary>
-internal sealed class FilyStores
+internal sealed class FilyStores : IFilyStores
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly PluginHost _pluginHost;
@@ -33,12 +35,15 @@ internal sealed class FilyStores
     /// <summary>Gets the lease provider.</summary>
     public ILeaseProvider Leases => Require<ILeaseProvider>();
 
+    /// <summary>Gets the handler that turns finished uploads into files.</summary>
+    public IUploadHandler UploadHandler => Require<IUploadHandler>();
+
     private TService Require<TService>()
         where TService : class
     {
         return _serviceProvider.GetService<TService>()
             ?? _pluginHost.GetService<TService>()
             ?? throw new InvalidOperationException(
-                $"No plug-in provides {typeof(TService).Name}. Install one that does, such as EByte.Fily.Plugins.PostgreSql or EByte.Fily.Plugins.FileSystemBlobs.");
+                $"No plug-in provides {typeof(TService).Name}. Install one that does, such as EByte.Fily.Plugins.Files, EByte.Fily.Plugins.PostgreSql or EByte.Fily.Plugins.FileSystemBlobs.");
     }
 }

@@ -1,5 +1,5 @@
-namespace EByte.Fily.Host.Api;
+namespace EByte.Fily.Plugins.Files.Api;
 
 /// <summary>The body of a request that creates a folder.</summary>
 /// <param name="Name">The new folder's name.</param>
-internal sealed record CreateFolderRequest(string Name);
+public sealed record CreateFolderRequest(string Name);
