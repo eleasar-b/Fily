@@ -48,12 +48,6 @@ public sealed class PostgreSqlPlugin : IPlugin
         filyDbContext.Database.Migrate();
     }
 
-    /// <inheritdoc />
-    public void OnStopping()
-    {
-        PluginMeters.DisposeAll();
-    }
-
     private static string ReadConnectionString(IConfiguration configuration)
     {
         var connectionString = configuration[ConnectionStringKey];
