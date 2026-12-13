@@ -13,7 +13,7 @@ Status: early development.
 | `src/EByte.Fily.Contracts` | Interfaces between the host and the plug-ins: metadata store, blob store, leases, upload handler |
 | `src/EByte.Fily.Host` | The ASP.NET Core host: loads plug-ins, tus uploads, health probes |
 | `plugins/EByte.Fily.Plugins.Files` | Folders and files: the file tree, its HTTP API, turning finished uploads into files |
-| `plugins/EByte.Fily.Plugins.PostgreSql` | Metadata store and leases (advisory locks) on PostgreSQL |
+| `plugins/EByte.Fily.Plugins.PostgreSql` | Metadata store (EF Core, migrations applied at start) and leases (advisory locks) on PostgreSQL |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
 
@@ -34,6 +34,16 @@ Without `FILY_TEST_POSTGRES` the tests that need PostgreSQL are skipped.
 Every plug-in copies itself into `artifacts/plugins` when it is built. The host loads every plug-in
 folder below `Fily:PluginDirectory` (default: `plugins` next to the app; in Development
 `artifacts/plugins`). Without that folder it starts with no plug-ins.
+
+## Database migrations
+
+The PostgreSQL plug-in applies its EF Core migrations when it starts; EF Core locks the database
+while it migrates, so pods that start together do not race. To add one after changing the model:
+
+```sh
+dotnet tool install -g dotnet-ef
+eng/add-migration.sh <MigrationName>
+```
 
 ## HTTP API (development, no authentication yet)
 

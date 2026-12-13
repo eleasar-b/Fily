@@ -1,10 +1,12 @@
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.PostgreSql;
+using EByte.Fily.Plugins.PostgreSql.Data;
 using EByte.Fily.Plugins.PostgreSql.Leases;
 using EByte.Fily.Plugins.PostgreSql.Metadata;
 using EByte.Splicer;
 using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -21,9 +23,15 @@ public sealed class PostgreSqlPlugin : IPlugin
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
     {
+        // The plug-in owns the data source, so unloading disposes it with its pool and pruning timer.
+        // A connection string passed to UseNpgsql would create one that nothing disposes.
         services.AddSingleton(serviceProvider =>
         {
             return NpgsqlDataSource.Create(ReadConnectionString(serviceProvider.GetRequiredService<IConfiguration>()));
+        });
+        services.AddDbContextFactory<FilyDbContext>((serviceProvider, dbContextOptionsBuilder) =>
+        {
+            dbContextOptionsBuilder.UseNpgsql(serviceProvider.GetRequiredService<NpgsqlDataSource>());
         });
         services.AddSingleton<IMetadataStore, PostgreSqlMetadataStore>();
         services.AddSingleton<ILeaseProvider>(serviceProvider =>
@@ -35,7 +43,15 @@ public sealed class PostgreSqlPlugin : IPlugin
     /// <inheritdoc />
     public void OnStarted(IServiceProvider serviceProvider)
     {
-        PostgreSqlSchema.Create(serviceProvider.GetRequiredService<NpgsqlDataSource>());
+        // EF Core takes a database lock while it migrates, so pods that start together do not race.
+        using var filyDbContext = serviceProvider.GetRequiredService<IDbContextFactory<FilyDbContext>>().CreateDbContext();
+        filyDbContext.Database.Migrate();
+    }
+
+    /// <inheritdoc />
+    public void OnStopping()
+    {
+        PluginMeters.DisposeAll();
     }
 
     private static string ReadConnectionString(IConfiguration configuration)

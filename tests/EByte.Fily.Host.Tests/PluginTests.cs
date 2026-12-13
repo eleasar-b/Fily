@@ -1,3 +1,5 @@
+using EByte.Splicer;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http.Json;
 using Xunit;
 
@@ -47,6 +49,23 @@ public sealed class PluginTests : IDisposable
         var file = Assert.Single((await firstClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.Id}/children"))!);
         Assert.Equal(("data.bin", content.Length), (file.Name, file.Size));
         Assert.Equal(content, await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+    }
+
+    /// <summary>The PostgreSQL plug-in (EF Core, Npgsql) can be unloaded completely after it served requests.</summary>
+    [PostgreSqlFact]
+    public async Task UnloadsThePostgreSqlPluginAfterUse()
+    {
+        await using var filyTestServer = new FilyTestServer(PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql), Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        using var httpClient = filyTestServer.CreateClient();
+        var folder = await TusTestClient.CreateFolderInRootAsync(httpClient, "test-" + Guid.NewGuid().ToString("N"));
+        var location = await TusTestClient.CreateUploadAsync(httpClient, "a.txt", 3, folder.Id);
+        await TusTestClient.PatchAsync(httpClient, location, 0, "abc"u8.ToArray());
+
+        // Leave the stack frames of the last request, which the test server ran on this thread.
+        await Task.Yield();
+        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Fily.PostgreSql");
+
+        Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
     }
 
     /// <inheritdoc />

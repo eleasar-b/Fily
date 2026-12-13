@@ -1,159 +1,117 @@
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Uploads;
+using EByte.Fily.Plugins.PostgreSql.Data;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace EByte.Fily.Plugins.PostgreSql.Metadata;
 
-/// <summary>The file tree and the unfinished uploads in PostgreSQL tables.</summary>
+/// <summary>
+/// The file tree and the unfinished uploads in PostgreSQL. Unique names are kept by unique
+/// indexes, so two pods that add the same name at once cannot both succeed.
+/// </summary>
 internal sealed class PostgreSqlMetadataStore : IMetadataStore
 {
-    private const string NodeColumns = "id, parent_id, kind, name, size, blob_id, created, modified";
-    private const string InsertNodeSql = $"insert into fily_nodes ({NodeColumns}) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing";
-
-    private readonly NpgsqlDataSource _npgsqlDataSource;
+    private readonly IDbContextFactory<FilyDbContext> _dbContextFactory;
 
     /// <summary>Creates the store.</summary>
-    /// <param name="npgsqlDataSource">The database.</param>
-    public PostgreSqlMetadataStore(NpgsqlDataSource npgsqlDataSource)
+    /// <param name="dbContextFactory">Creates a context per operation.</param>
+    public PostgreSqlMetadataStore(IDbContextFactory<FilyDbContext> dbContextFactory)
     {
-        _npgsqlDataSource = npgsqlDataSource;
+        _dbContextFactory = dbContextFactory;
     }
 
     /// <inheritdoc />
     public async Task<Node> GetOrCreateRootAsync(CancellationToken cancellationToken)
     {
-        var now = DateTimeOffset.UtcNow;
-        await using (var insertCommand = _npgsqlDataSource.CreateCommand(InsertNodeSql))
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var root = await filyDbContext.Nodes.AsNoTracking().SingleOrDefaultAsync(n => n.ParentId == null, cancellationToken);
+        if (root is not null)
         {
-            AddNodeParameters(insertCommand, new Node(Guid.NewGuid(), null, NodeKind.Folder, string.Empty, 0, null, now, now));
-            await insertCommand.ExecuteNonQueryAsync(cancellationToken);
+            return root;
         }
 
-        var nodes = await QueryNodesAsync($"select {NodeColumns} from fily_nodes where parent_id is null", null, cancellationToken);
-        return nodes.Single();
+        var now = DateTimeOffset.UtcNow;
+        filyDbContext.Nodes.Add(new Node(Guid.NewGuid(), null, NodeKind.Folder, string.Empty, 0, null, now, now));
+        if (!await TrySaveAsync(filyDbContext, cancellationToken))
+        {
+            // Another pod created it at the same time.
+            filyDbContext.ChangeTracker.Clear();
+        }
+
+        return await filyDbContext.Nodes.AsNoTracking().SingleAsync(n => n.ParentId == null, cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task<Node?> GetNodeAsync(Guid nodeId, CancellationToken cancellationToken)
     {
-        var nodes = await QueryNodesAsync($"select {NodeColumns} from fily_nodes where id = $1", nodeId, cancellationToken);
-        return nodes.SingleOrDefault();
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Nodes.AsNoTracking().SingleOrDefaultAsync(n => n.Id == nodeId, cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<Node>> GetChildrenAsync(Guid parentId, CancellationToken cancellationToken)
     {
-        return await QueryNodesAsync($"select {NodeColumns} from fily_nodes where parent_id = $1", parentId, cancellationToken);
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Nodes.AsNoTracking().Where(n => n.ParentId == parentId).ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task<bool> TryAddNodeAsync(Node node, CancellationToken cancellationToken)
     {
-        await using var npgsqlCommand = _npgsqlDataSource.CreateCommand(InsertNodeSql);
-        AddNodeParameters(npgsqlCommand, node);
-        return await npgsqlCommand.ExecuteNonQueryAsync(cancellationToken) == 1;
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        filyDbContext.Nodes.Add(node);
+        return await TrySaveAsync(filyDbContext, cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task AddUploadSessionAsync(UploadSession uploadSession, CancellationToken cancellationToken)
     {
-        await using var npgsqlCommand = _npgsqlDataSource.CreateCommand(
-            "insert into fily_upload_sessions (id, length, blob_upload_id, metadata, created) values ($1, $2, $3, $4, $5)");
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.Id });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.Length });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.BlobUploadId });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.Metadata });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSession.Created });
-        await npgsqlCommand.ExecuteNonQueryAsync(cancellationToken);
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        filyDbContext.UploadSessions.Add(uploadSession);
+        await filyDbContext.SaveChangesAsync(cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task<UploadSession?> GetUploadSessionAsync(Guid uploadSessionId, CancellationToken cancellationToken)
     {
-        await using var npgsqlCommand = _npgsqlDataSource.CreateCommand(
-            "select id, length, blob_upload_id, metadata, created from fily_upload_sessions where id = $1");
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSessionId });
-        await using var npgsqlDataReader = await npgsqlCommand.ExecuteReaderAsync(cancellationToken);
-        if (!await npgsqlDataReader.ReadAsync(cancellationToken))
-        {
-            return null;
-        }
-
-        return new UploadSession(
-            npgsqlDataReader.GetGuid(0),
-            npgsqlDataReader.GetInt64(1),
-            npgsqlDataReader.GetString(2),
-            npgsqlDataReader.GetString(3),
-            npgsqlDataReader.GetFieldValue<DateTimeOffset>(4));
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.UploadSessions.AsNoTracking().SingleOrDefaultAsync(u => u.Id == uploadSessionId, cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task RemoveUploadSessionAsync(Guid uploadSessionId, CancellationToken cancellationToken)
     {
-        await using var npgsqlCommand = _npgsqlDataSource.CreateCommand("delete from fily_upload_sessions where id = $1");
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSessionId });
-        await npgsqlCommand.ExecuteNonQueryAsync(cancellationToken);
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await filyDbContext.UploadSessions.Where(u => u.Id == uploadSessionId).ExecuteDeleteAsync(cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task<bool> TryCompleteUploadAsync(Guid uploadSessionId, Node fileNode, CancellationToken cancellationToken)
     {
-        await using var npgsqlConnection = await _npgsqlDataSource.OpenConnectionAsync(cancellationToken);
-        await using var npgsqlTransaction = await npgsqlConnection.BeginTransactionAsync(cancellationToken);
-        await using (var insertCommand = new NpgsqlCommand(InsertNodeSql, npgsqlConnection, npgsqlTransaction))
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var dbContextTransaction = await filyDbContext.Database.BeginTransactionAsync(cancellationToken);
+        await filyDbContext.UploadSessions.Where(u => u.Id == uploadSessionId).ExecuteDeleteAsync(cancellationToken);
+        filyDbContext.Nodes.Add(fileNode);
+        if (!await TrySaveAsync(filyDbContext, cancellationToken))
         {
-            AddNodeParameters(insertCommand, fileNode);
-            if (await insertCommand.ExecuteNonQueryAsync(cancellationToken) != 1)
-            {
-                return false;
-            }
+            return false;
         }
 
-        await using (var deleteCommand = new NpgsqlCommand("delete from fily_upload_sessions where id = $1", npgsqlConnection, npgsqlTransaction))
-        {
-            deleteCommand.Parameters.Add(new NpgsqlParameter { Value = uploadSessionId });
-            await deleteCommand.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await npgsqlTransaction.CommitAsync(cancellationToken);
+        await dbContextTransaction.CommitAsync(cancellationToken);
         return true;
     }
 
-    private static void AddNodeParameters(NpgsqlCommand npgsqlCommand, Node node)
+    private static async Task<bool> TrySaveAsync(FilyDbContext filyDbContext, CancellationToken cancellationToken)
     {
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = node.Id });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = (object?)node.ParentId ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = (short)node.Kind });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = node.Name });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = node.Size });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = (object?)node.BlobId ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = node.Created });
-        npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = node.Modified });
-    }
-
-    private async Task<List<Node>> QueryNodesAsync(string sql, Guid? id, CancellationToken cancellationToken)
-    {
-        await using var npgsqlCommand = _npgsqlDataSource.CreateCommand(sql);
-        if (id is not null)
+        try
         {
-            npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = id.Value });
+            await filyDbContext.SaveChangesAsync(cancellationToken);
+            return true;
         }
-
-        await using var npgsqlDataReader = await npgsqlCommand.ExecuteReaderAsync(cancellationToken);
-        var nodes = new List<Node>();
-        while (await npgsqlDataReader.ReadAsync(cancellationToken))
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            nodes.Add(new Node(
-                npgsqlDataReader.GetGuid(0),
-                await npgsqlDataReader.IsDBNullAsync(1, cancellationToken) ? null : npgsqlDataReader.GetGuid(1),
-                (NodeKind)npgsqlDataReader.GetInt16(2),
-                npgsqlDataReader.GetString(3),
-                npgsqlDataReader.GetInt64(4),
-                await npgsqlDataReader.IsDBNullAsync(5, cancellationToken) ? null : npgsqlDataReader.GetString(5),
-                npgsqlDataReader.GetFieldValue<DateTimeOffset>(6),
-                npgsqlDataReader.GetFieldValue<DateTimeOffset>(7)));
+            return false;
         }
-
-        return nodes;
     }
 }
