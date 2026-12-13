@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Public members need XML docs; CS1591 becomes an error through TreatWarningsAsErrors -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- A fixed level: a newer SDK must not add warnings, which are errors here -->
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <IsPackable>false</IsPackable>
+    <SplicerVersion>0.4.0</SplicerVersion>
+    <AspNetCoreVersion>11.0.1</AspNetCoreVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+</Project>
