@@ -19,6 +19,7 @@ Status: early development.
 | `Dockerfile` | The image: host plus built-in plug-ins in `/app/plugins` |
 | `charts/fily` | Helm chart |
 | `eng/kind` | End-to-end test on a kind cluster |
+| `.github` | CI (build, tests, kind test, image and chart publishing) and Dependabot |
 
 ## Run it
 
@@ -62,6 +63,28 @@ started. What the pods share:
 `eng/kind/test.sh` builds the image, installs the chart on a kind cluster, starts a tus upload,
 kills every pod while a part is on the wire, finishes the upload on the new pods and compares the
 file. CI runs it for every pull request.
+
+## Images and releases
+
+CI builds the image for `linux/amd64` and `linux/arm64` on every pull request and publishes it to
+`ghcr.io/eleasar-b/fily` once the tests and the kind test pass:
+
+| Trigger | Image tags | Helm chart |
+| --- | --- | --- |
+| Push to `main` | `main`, `sha-<commit>` | not published |
+| Tag `v1.2.3` | `1.2.3`, `1.2`, `latest` | `oci://ghcr.io/eleasar-b/charts/fily`, version `1.2.3` |
+| Tag `v1.2.3-rc.1` | `1.2.3-rc.1` | version `1.2.3-rc.1` |
+
+To release, set `version` in `charts/fily/Chart.yaml` to the new version on `main`, then push the
+tag (`git tag v1.2.3 && git push origin v1.2.3`). CI refuses a tag that does not match the chart's
+version. The published chart's `appVersion` is the tag's version, so it installs the matching image:
+
+```sh
+helm install fily oci://ghcr.io/eleasar-b/charts/fily --version 1.2.3
+```
+
+While the repository is private, its packages are private too: give the cluster an image pull
+secret for `ghcr.io` (`imagePullSecrets`), or make the packages public in their settings.
 
 ## Database migrations
 

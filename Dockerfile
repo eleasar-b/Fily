@@ -1,6 +1,8 @@
 # The Fily image: the host plus the built-in plug-ins in /app/plugins.
 # Build: docker build -t fily .
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+# The build stage always runs on the build machine's platform: the output is portable IL and
+# JavaScript, so a multi-platform build (linux/amd64,linux/arm64) compiles once and needs no emulation.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 # Plug-in frontends are built with npm and Vite (SplicerNpmBuild)
 ARG NODE_VERSION=22.24.0
 RUN arch=$(dpkg --print-architecture | sed 's/amd64/x64/') \

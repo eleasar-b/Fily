@@ -7,6 +7,9 @@ image:
   tag: ""          # default: the chart's appVersion
   pullPolicy: IfNotPresent
 
+# Secrets for pulling the image, e.g. [{name: ghcr}] while the packages on ghcr.io are private
+imagePullSecrets: []
+
 service:
   type: ClusterIP
   port: 80
