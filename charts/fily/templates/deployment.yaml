@@ -47,6 +47,12 @@ spec:
                   key: connectionString
             - name: Fily__FileSystemBlobs__RootPath
               value: /data/blobs
+            - name: Fily__Users__AdminGroup
+              value: {{ .Values.users.adminGroup | quote }}
+            {{- with .Values.users.defaultQuotaGigabytes }}
+            - name: Fily__Users__DefaultQuotaBytes
+              value: {{ mul (int64 .) 1073741824 | quote }}
+            {{- end }}
             {{- if .Values.keycloak.enabled }}
             - name: Fily__Oidc__Authority
               value: "http://{{ include "fily.fullname" . }}-keycloak:8080/realms/fily"

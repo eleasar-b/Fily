@@ -155,6 +155,37 @@ shell's own files. Pages without one go to the identity provider; API calls get 
 The plug-in stops the pod at start when the authority or the client id is missing. Behind a proxy
 that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect URI uses `https`.
 
+## Accounts, access and quotas
+
+- **Accounts.** The first request of a new person creates their account, keyed by the identity
+  provider's issuer and `sub`; later requests keep name, email and groups (the `groups` claim) in
+  step with the session. Members of `Fily:Users:AdminGroup` (default `fily-admins`) are
+  administrators. Accounts live in the user store plug-in (`IUserStore`, PostgreSQL).
+- **Spaces.** Every account has its own home folder; everything below it belongs to the account
+  and counts against its quota. Files and folders that existed before accounts belong to the first
+  account that opens Files after the upgrade.
+- **Access.** The owner may do everything. Others need a grant on the folder or file, or on a
+  folder above it: `Read` (view, download), `Write` (also upload, create folders), `Share` (also
+  share links, later), `Manage` (also change access). Grants go to a person or to a group of the
+  identity provider. For each person or group the grant closest to the node counts; someone in
+  several groups gets the highest. Folders and files a person may not read answer 404, missing
+  rights 403. Administrators manage accounts, not other people's files.
+- **Quotas.** Per account: its own quota, or `Fily:Users:DefaultQuotaBytes` (empty: no limit). A tus
+  upload is checked when it starts, against the files and unfinished uploads of the target folder's
+  owner, so an upload into a shared folder counts against the owner. The check and the new upload
+  are one step across all pods (a PostgreSQL advisory lock per owner); an upload that does not fit
+  gets 400 before any byte is sent. Only the person who started an upload can continue it.
+- **Disabled accounts** get 403 on every request.
+
+| Setting | What |
+| --- | --- |
+| `Fily:Users:AdminGroup` | The group whose members administer Fily; default `fily-admins` (chart: `users.adminGroup`) |
+| `Fily:Users:DefaultQuotaBytes` | The quota of accounts without their own; empty for no limit (chart: `users.defaultQuotaGigabytes`) |
+
+The bundled Keycloak (chart and `eng/dev`) sends the `groups` claim and puts the demo user into
+`fily-admins`. With another identity provider, add the groups to the id token or the userinfo
+response, as names without a path.
+
 ## Web UI
 
 The host serves a small shell (`src/EByte.Fily.Host/wwwroot`): top bar, navigation, the design
@@ -172,9 +203,9 @@ A plug-in gets a frontend like the Files plug-in does:
 | Member | What |
 | --- | --- |
 | `fily.styles` | A `CSSStyleSheet` with the design system; add it to a shadow root (`adoptedStyleSheets`) so the app looks like the rest |
-| `fily.registerNavigation({path, label, icon, element})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path |
+| `fily.registerNavigation({path, label, icon, element, section})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path. `section: "Administration"` puts it under that heading |
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
-| `fily.user` | The signed-in person: `{subject, name, email}` |
+| `fily.user` | The signed-in person: `{id, subject, name, email, isAdmin}` |
 
 The other extension points (file actions, New menu, file viewers) come later.
 
@@ -184,14 +215,23 @@ Every call needs a session (see [Sign-in](#sign-in)).
 
 | Method and path | What |
 | --- | --- |
-| `GET /api/me` | The signed-in person: `subject`, `name`, `email` |
+| `GET /api/me` | The signed-in person: `id`, `subject`, `name`, `email`, `isAdmin` |
 | `POST /auth/sign-out` | Ends the session here and at the identity provider |
-| `GET /api/files/folders/root` | The root folder |
+| `GET /api/directory?query=` | People and groups whose name (or email) contains the query, to give access to |
+| `GET /api/admin/users` | Administrators: every account with groups, quota and used bytes, and the default quota |
+| `PUT /api/admin/users/{id}` `{"quotaBytes": null, "isDisabled": false}` | Administrators: sets an account's own quota (`null`: the default) and disables or enables it |
+| `GET /api/files/folders/root` | The signed-in person's home folder |
+| `GET /api/files/folders/{id}` | A folder; every folder and file comes with `ownerId` and the caller's `access` |
+| `GET /api/files/folders/{id}/path` | The folder and the folders above it that the caller may read, for breadcrumbs |
 | `GET /api/files/folders/{id}/children` | A folder's folders and files |
-| `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder |
+| `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder (`Write`) |
+| `GET /api/files/shared` | The folders and files others have given the caller access to |
 | `GET /api/files/{id}/content` | Downloads a file |
+| `GET /api/files/{id}/access` | Owner and grants of a folder or file, inherited ones with the folder they come from (`Manage`) |
+| `PUT /api/files/{id}/access` `{"principalKind": "User", "principalId": "...", "accessLevel": "Read"}` | Adds or changes a grant (`Manage`); `principalKind` `Group` takes a group name |
+| `DELETE /api/files/{id}/access?principalKind=&principalId=` | Removes a grant (`Manage`) |
 | `GET /api/shell/apps` | The plug-in frontends for the web UI |
-| `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint of the host. The files plug-in checks and completes uploads: metadata `filename` (required), `parentId` (default: root). A taken name gets a number: `report (2).pdf`. |
+| `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint of the host. The files plug-in checks and completes uploads: metadata `filename` (required), `parentId` (default: the uploader's home folder; needs `Write`). A taken name gets a number: `report (2).pdf`. |
 
 Any pod can continue any upload: the upload's state lives in PostgreSQL and the blob store, and a
 lease (a PostgreSQL advisory lock) makes sure only one pod writes to an upload at a time.

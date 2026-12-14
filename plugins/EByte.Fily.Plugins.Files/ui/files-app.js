@@ -3,11 +3,16 @@ import { formatSize } from "./format.js";
 import { contentUrl, createFolder, getChildren, getFolder, getPath, getRoot } from "./api.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
+import "./access-dialog.js";
 import "./upload-list.js";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const canWrite = node => ["Write", "Share", "Manage"].includes(node?.access);
 
-/** The Files app: a folder with its files, breadcrumbs, a new-folder form and uploads. Route: "" or "/{folderId}". */
+/**
+ * The Files app: a folder with its files, breadcrumbs, a new-folder form, uploads and the
+ * manage-access dialog. Route: "" (the person's home folder) or "/{folderId}".
+ */
 class FilesApp extends LitElement {
   static properties = {
     route: {},
@@ -46,7 +51,7 @@ class FilesApp extends LitElement {
     try {
       const folderId = route.split("/")[1];
       const folder = folderId ? await getFolder(folderId) : await getRoot();
-      const [path, children] = await Promise.all([getPath(folder), getChildren(folder.id)]);
+      const [path, children] = await Promise.all([getPath(folder.id), getChildren(folder.id)]);
       // A later navigation won the race: its load shows its own folder.
       if (route === this.route) {
         [this._path, this._children, this._error, this._loadedRoute] = [path, children, null, route];
@@ -85,20 +90,31 @@ class FilesApp extends LitElement {
     e.target.value = "";
   }
 
+  _manageAccess(node) {
+    this.renderRoot.querySelector("fily-access-dialog").show(node);
+  }
+
+  _crumb(folder) {
+    // A home folder has no name: the person's own is "Files", another person's is only reachable when shared.
+    return folder.parentId ? folder.name : folder.ownerId === window.fily.user.id ? "Files" : "Shared";
+  }
+
   render() {
     return html`
       <div class="fy fy-stack">
         <div class="fy-shell__bar">
           <nav class="fy-crumbs" aria-label="Folder path">
             ${this._path.map((folder, i) => i === this._path.length - 1
-              ? html`<span aria-current="page">${folder.parentId ? folder.name : "Files"}</span>`
-              : html`<a href="/files/${folder.id}">${folder.parentId ? folder.name : "Files"}</a><span class="fy-sep">/</span>`)}
+              ? html`<span aria-current="page">${this._crumb(folder)}</span>`
+              : html`<a href="/files/${folder.id}">${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
           </nav>
           <div class="fy-row">
-            <button class="fy-btn fy-btn--secondary" @click=${this._startCreating} ?disabled=${!this._folder}>
+            ${this._folder?.access === "Manage" && this._folder.parentId ? html`
+              <button class="fy-btn fy-btn--secondary" @click=${() => this._manageAccess(this._folder)}>${icon(icons.people)}Manage access</button>` : null}
+            <button class="fy-btn fy-btn--secondary" @click=${this._startCreating} ?disabled=${!canWrite(this._folder)}>
               ${icon(icons.plus)}New folder
             </button>
-            <button class="fy-btn fy-btn--primary" @click=${this._pickFiles} ?disabled=${!this._folder}>
+            <button class="fy-btn fy-btn--primary" @click=${this._pickFiles} ?disabled=${!canWrite(this._folder)}>
               ${icon(icons.upload)}Upload
             </button>
             <input type="file" multiple hidden @change=${this._filesPicked}>
@@ -108,12 +124,12 @@ class FilesApp extends LitElement {
         ${this._creating ? html`
           <form class="fy-row" @submit=${this._createFolder}>
             <input class="fy-input" style="max-width: 320px" name="name" aria-label="Folder name" placeholder="Folder name" required>
-            <button class="fy-btn fy-btn--primary" ?disabled=${!this._folder}>Create</button>
+            <button class="fy-btn fy-btn--primary" ?disabled=${!canWrite(this._folder)}>Create</button>
             <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
           </form>` : null}
         <fily-upload-list @uploaded=${this._load}></fily-upload-list>
         <table class="fy-files">
-          <thead><tr><th>Name</th><th>Size</th><th>Modified</th></tr></thead>
+          <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Actions</span></th></tr></thead>
           <tbody>
             ${this._children.map(node => html`
               <tr>
@@ -124,10 +140,14 @@ class FilesApp extends LitElement {
                 </td>
                 <td>${node.kind === "Folder" ? "" : formatSize(node.size)}</td>
                 <td>${dateFormat.format(new Date(node.modified))}</td>
+                <td>${node.access === "Manage" ? html`
+                  <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Manage access to ${node.name}" title="Manage access"
+                    @click=${() => this._manageAccess(node)}>${icon(icons.people)}</button>` : null}</td>
               </tr>`)}
           </tbody>
         </table>
         ${this._folder && this._children.length === 0 ? html`<p class="fy-muted">This folder is empty.</p>` : null}
+        <fily-access-dialog></fily-access-dialog>
       </div>`;
   }
 }
