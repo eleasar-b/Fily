@@ -140,7 +140,7 @@ shell's own files. Pages without one go to the identity provider; API calls get 
 - **The host** keeps the session in a cookie (`fily_session`, HttpOnly, SameSite=Lax, 8 hours,
   sliding). While a session is used, the host asks the identity provider every 15 minutes whether it
   is still valid, so access revoked there ends within 15 minutes, and a session lasts as long as the
-  identity provider allows. An open web UI calls `GET /api/session/heartbeat` every 5 minutes, which
+  identity provider allows. A visible web UI tab calls `GET /api/session/heartbeat` every 5 minutes (a hidden one does not, so a forgotten tab still idles out), which
   checks after 10 minutes already, so the session stays alive and the check never delays a click or
   an upload. Its Data Protection keys come from a store plug-in (PostgreSQL), so every pod reads
   every pod's cookies.

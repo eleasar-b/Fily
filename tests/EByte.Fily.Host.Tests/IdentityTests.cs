@@ -92,6 +92,23 @@ public sealed class IdentityTests
     }
 
     /// <summary>
+    /// Sign-out hands the session's tokens to the provider, so it can revoke the refresh token at
+    /// the identity provider.
+    /// </summary>
+    [Fact]
+    public async Task SignOutHandsTheSessionTokensToTheProvider()
+    {
+        await using var filyTestServer = new FilyTestServer();
+        using var httpClient = AnonymousClient(filyTestServer);
+        await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
+
+        using var httpResponseMessage = await httpClient.PostAsync("/auth/sign-out", null);
+
+        Assert.Equal(FakeSignInProvider.SignOutUrl, httpResponseMessage.Headers.Location!.ToString());
+        Assert.Equal(FakeSignInProvider.RefreshToken, filyTestServer.SignInProvider.SignedOutRefreshToken);
+    }
+
+    /// <summary>
     /// While a session is used, the host asks the identity provider about it every 15 minutes, and
     /// the session lasts as long as the identity provider agrees, beyond a day if need be.
     /// </summary>

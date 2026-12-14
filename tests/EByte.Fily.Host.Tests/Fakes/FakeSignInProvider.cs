@@ -36,10 +36,18 @@ internal sealed class FakeSignInProvider : ISignInProvider
         }
 
         var claimsIdentity = new ClaimsIdentity([new Claim("sub", "fake-subject"), new Claim("name", "Grace Hopper")], "Fake", "name", "role");
-        await httpContext.SignInAsync(IdentityDefaults.SessionScheme, new ClaimsPrincipal(claimsIdentity));
+        var authenticationProperties = new AuthenticationProperties();
+        authenticationProperties.StoreTokens([new AuthenticationToken { Name = "refresh_token", Value = RefreshToken }]);
+        await httpContext.SignInAsync(IdentityDefaults.SessionScheme, new ClaimsPrincipal(claimsIdentity), authenticationProperties);
         await httpContext.Response.WriteAsync("callback");
         return true;
     }
+
+    /// <summary>The refresh token the provider keeps in every session it starts.</summary>
+    public const string RefreshToken = "fake-refresh-token";
+
+    /// <summary>Gets the refresh token the host handed over at the last sign-out.</summary>
+    public string? SignedOutRefreshToken { get; private set; }
 
     /// <summary>Gets or sets a value indicating whether the made-up identity provider still accepts sessions.</summary>
     public bool SessionsValid { get; set; } = true;
@@ -57,6 +65,7 @@ internal sealed class FakeSignInProvider : ISignInProvider
     /// <inheritdoc />
     public Task SignOutAsync(HttpContext httpContext, AuthenticationProperties authenticationProperties)
     {
+        SignedOutRefreshToken = authenticationProperties.GetTokenValue("refresh_token");
         httpContext.Response.Redirect(SignOutUrl);
         return Task.CompletedTask;
     }

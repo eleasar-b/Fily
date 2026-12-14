@@ -91,7 +91,11 @@ addEventListener("popstate", render);
 
 // The heartbeat lets the host check the session with the identity provider in the background, not
 // in a request the person waits for. A 401 means the session ended: reload, to go through sign-in.
+// Only while the tab is visible: a forgotten tab must not keep the session alive past its idle time.
 setInterval(async () => {
+  if (document.hidden) {
+    return;
+  }
   const response = await fetch("/api/session/heartbeat").catch(() => null);
   if (response?.status === 401) {
     location.reload();
