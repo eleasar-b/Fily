@@ -47,7 +47,8 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
         var owner = uploadValidation.OwnerId == _userAccount.Id ? _userAccount : await _filyStores.Users.GetUserAsync(uploadValidation.OwnerId, cancellationToken)
             ?? throw new TusStoreException("The target folder's owner does not exist.");
         var blobUploadId = await _filyStores.Blobs.StartUploadAsync(cancellationToken);
-        var uploadSession = new UploadSession(Guid.NewGuid(), uploadLength, blobUploadId, metadata, owner.Id, _userAccount.Id, _timeProvider.GetUtcNow());
+        var now = _timeProvider.GetUtcNow();
+        var uploadSession = new UploadSession(Guid.NewGuid(), uploadLength, blobUploadId, metadata, owner.Id, _userAccount.Id, now, now);
         if (!await _filyStores.Metadata.TryAddUploadSessionAsync(uploadSession, _quotaPolicy.GetQuotaBytes(owner), cancellationToken))
         {
             await _filyStores.Blobs.AbortUploadAsync(blobUploadId, cancellationToken);
@@ -102,6 +103,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
     public async Task<long> AppendDataAsync(string fileId, Stream stream, CancellationToken cancellationToken)
     {
         var uploadSession = await RequireAsync(fileId, cancellationToken);
+        await _filyStores.Metadata.TouchUploadSessionAsync(uploadSession.Id, _timeProvider.GetUtcNow(), cancellationToken);
         var blobs = _filyStores.Blobs;
         var offset = await blobs.GetUploadedLengthAsync(uploadSession.BlobUploadId, cancellationToken);
         // Stop writing as soon as the upload's lease is lost: another pod may own the upload now.
@@ -163,7 +165,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
         // Another person's upload does not exist for this one, and neither does an expired one: it
         // no longer counts against the quota, so finishing it would get around the quota.
         var uploadSession = await _filyStores.Metadata.GetUploadSessionAsync(uploadSessionId, cancellationToken);
-        return uploadSession?.CreatedBy == _userAccount.Id && _timeProvider.GetUtcNow() - uploadSession.Created < UploadSession.Lifetime
+        return uploadSession?.CreatedBy == _userAccount.Id && _timeProvider.GetUtcNow() - uploadSession.LastActivity < UploadSession.Lifetime
             ? uploadSession
             : null;
     }

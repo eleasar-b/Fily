@@ -72,7 +72,7 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         lock (_lock)
         {
             var usedBytes = _nodes.Values.Where(n => n.OwnerId == uploadSession.OwnerId).Sum(n => n.Size)
-                + _uploadSessions.Values.Where(u => u.OwnerId == uploadSession.OwnerId && u.Created > uploadSession.Created - UploadSession.Lifetime).Sum(u => u.Length);
+                + _uploadSessions.Values.Where(u => u.OwnerId == uploadSession.OwnerId && u.LastActivity > uploadSession.Created - UploadSession.Lifetime).Sum(u => u.Length);
             if (usedBytes + uploadSession.Length > quotaBytes)
             {
                 return Task.FromResult(false);
@@ -88,6 +88,19 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         lock (_lock)
         {
             return Task.FromResult(_uploadSessions.GetValueOrDefault(uploadSessionId));
+        }
+    }
+
+    public Task TouchUploadSessionAsync(Guid uploadSessionId, DateTimeOffset lastActivity, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (_uploadSessions.TryGetValue(uploadSessionId, out var uploadSession))
+            {
+                _uploadSessions[uploadSessionId] = uploadSession with { LastActivity = lastActivity };
+            }
+
+            return Task.CompletedTask;
         }
     }
 

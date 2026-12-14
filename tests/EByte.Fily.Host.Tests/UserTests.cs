@@ -33,6 +33,25 @@ public sealed class UserTests
         Assert.Equal(HttpStatusCode.NotFound, expired.StatusCode);
     }
 
+    /// <summary>An upload that keeps receiving bytes stays alive past a day and keeps counting.</summary>
+    [Fact]
+    public async Task KeepsAnActiveUploadAlive()
+    {
+        var manualTimeProvider = new ManualTimeProvider();
+        using var filyTestServer = new FilyTestServer { DefaultQuotaBytes = 1000, TimeProvider = manualTimeProvider };
+        using var httpClient = filyTestServer.CreateClient();
+        var location = await TusTestClient.CreateUploadAsync(httpClient, "a.bin", 600);
+
+        manualTimeProvider.Advance(TimeSpan.FromHours(20));
+        await TusTestClient.PatchAsync(httpClient, location, 0, TusTestClient.RandomBytes(300));
+        manualTimeProvider.Advance(TimeSpan.FromHours(20));
+        using var notFitting = await SendCreateAsync(httpClient, 500);
+        var offset = await TusTestClient.PatchAsync(httpClient, location, 300, TusTestClient.RandomBytes(300));
+
+        Assert.Equal(HttpStatusCode.BadRequest, notFitting.StatusCode);
+        Assert.Equal(600, offset);
+    }
+
     /// <summary>An upload into a shared folder counts against the folder owner's quota, not the uploader's.</summary>
     [Fact]
     public async Task ChargesTheFolderOwner()

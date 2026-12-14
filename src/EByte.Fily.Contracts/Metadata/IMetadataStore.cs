@@ -43,9 +43,9 @@ public interface IMetadataStore
 
     /// <summary>
     /// Records a new upload unless it does not fit into its owner's quota. The files of the owner
-    /// and their unfinished uploads younger than <see cref="UploadSession.Lifetime"/> count, so an
-    /// abandoned upload stops counting once it can no longer be continued. The check and the insert are one
-    /// step across all pods.
+    /// and their unfinished uploads active within <see cref="UploadSession.Lifetime"/> before
+    /// <see cref="UploadSession.Created"/> count, so an abandoned upload stops counting once it can no
+    /// longer be continued. The check and the insert are one step across all pods.
     /// </summary>
     /// <param name="uploadSession">The upload.</param>
     /// <param name="quotaBytes">The quota of <see cref="UploadSession.OwnerId"/>; <see langword="null"/> for none.</param>
@@ -58,6 +58,13 @@ public interface IMetadataStore
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The upload, or <see langword="null"/> if there is none (never started, finished or removed).</returns>
     Task<UploadSession?> GetUploadSessionAsync(Guid uploadSessionId, CancellationToken cancellationToken);
+
+    /// <summary>Sets an unfinished upload's <see cref="UploadSession.LastActivity"/>. Does nothing if it does not exist.</summary>
+    /// <param name="uploadSessionId">The upload's id.</param>
+    /// <param name="lastActivity">The time to set.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the time is saved.</returns>
+    Task TouchUploadSessionAsync(Guid uploadSessionId, DateTimeOffset lastActivity, CancellationToken cancellationToken);
 
     /// <summary>Removes an unfinished upload. Removing one that does not exist does nothing.</summary>
     /// <param name="uploadSessionId">The upload's id.</param>

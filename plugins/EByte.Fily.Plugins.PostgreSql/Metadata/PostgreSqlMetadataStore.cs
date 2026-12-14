@@ -91,7 +91,7 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
             // shortcut: abandoned sessions and their blobs are never deleted, only ignored here; add a cleanup job when storage matters.
             var since = uploadSession.Created - UploadSession.Lifetime;
             var usedBytes = await filyDbContext.Nodes.Where(n => n.OwnerId == ownerId).SumAsync(n => n.Size, cancellationToken)
-                + await filyDbContext.UploadSessions.Where(u => u.OwnerId == ownerId && u.Created > since).SumAsync(u => u.Length, cancellationToken);
+                + await filyDbContext.UploadSessions.Where(u => u.OwnerId == ownerId && u.LastActivity > since).SumAsync(u => u.Length, cancellationToken);
             if (usedBytes + uploadSession.Length > quotaBytes)
             {
                 return false;
@@ -109,6 +109,15 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         return await filyDbContext.UploadSessions.AsNoTracking().SingleOrDefaultAsync(u => u.Id == uploadSessionId, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task TouchUploadSessionAsync(Guid uploadSessionId, DateTimeOffset lastActivity, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await filyDbContext.UploadSessions
+            .Where(u => u.Id == uploadSessionId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastActivity, lastActivity), cancellationToken);
     }
 
     /// <inheritdoc />

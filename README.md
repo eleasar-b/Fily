@@ -193,12 +193,12 @@ that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect UR
   several groups gets the highest. Folders and files a person may not read answer 404, missing
   rights 403. Administrators manage accounts, not other people's files.
 - **Quotas.** Per account: its own quota, or `Fily:Users:DefaultQuotaBytes` (empty: no limit). A tus
-  upload is checked when it starts, against the files and the unfinished uploads (started in the
+  upload is checked when it starts, against the files and the unfinished uploads (sent bytes in the
   last 24 hours) of the target folder's owner, so an upload into a shared folder counts against the
   owner. The check and the new upload are one step across all pods (a PostgreSQL advisory lock per
   owner); an upload that does not fit gets 400 before any byte is sent. Only the person who started
-  an upload can continue it, and only for 24 hours; after that it answers 404 and the client starts
-  over.
+  an upload can continue it, and only while it is active: 24 hours without bytes and it answers 404,
+  and the client starts over.
 - **Disabled accounts** get 403 on every request.
 
 | Setting | What |

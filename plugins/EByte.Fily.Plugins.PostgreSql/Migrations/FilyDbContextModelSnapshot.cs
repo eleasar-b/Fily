@@ -16,7 +16,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214113005_AddUsersAndGrants";
+    public override string LastMigrationId => "20261214193214_AddUploadLastActivity";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -179,6 +179,10 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("CreatedBy")
                     .HasColumnType("uuid")
                     .HasColumnName("created_by");
+
+                b.Property<DateTimeOffset>("LastActivity")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_activity");
 
                 b.Property<long>("Length")
                     .HasColumnType("bigint")
