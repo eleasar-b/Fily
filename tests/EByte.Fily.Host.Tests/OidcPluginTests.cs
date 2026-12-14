@@ -1,6 +1,9 @@
 using System.Net;
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Host.Tests.Fakes;
 using EByte.Splicer;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,8 +39,61 @@ public sealed class OidcPluginTests : IDisposable
         Assert.Equal("S256", query["code_challenge_method"]);
         Assert.Equal("http://localhost/signin-oidc", query["redirect_uri"]);
         Assert.Contains("email", query["scope"].ToString().Split(' '));
+        Assert.Contains("offline_access", query["scope"].ToString().Split(' '));
         var cookies = httpResponseMessage.Headers.GetValues("Set-Cookie").ToList();
         Assert.Contains(cookies, c => c.StartsWith(".AspNetCore.Correlation.", StringComparison.Ordinal) && c.Contains("samesite=lax", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// A session check uses the refresh token: valid sessions get the new tokens, a session the
+    /// identity provider ended is invalid, and an identity provider that is down ends no session.
+    /// </summary>
+    /// <param name="refreshToken">The session's refresh token.</param>
+    /// <param name="expectedValid">Whether the session is still valid.</param>
+    /// <param name="expectedRefreshToken">The session's refresh token afterwards.</param>
+    [Theory]
+    [InlineData(FakeOidcServer.ValidRefreshToken, true, FakeOidcServer.NewRefreshToken)]
+    [InlineData(FakeOidcServer.RevokedRefreshToken, false, FakeOidcServer.RevokedRefreshToken)]
+    [InlineData("unknown", true, "unknown")]
+    public async Task ChecksSessionsWithTheRefreshToken(string refreshToken, bool expectedValid, string expectedRefreshToken)
+    {
+        await using var fakeOidcServer = await FakeOidcServer.StartAsync();
+        await using var filyTestServer = Server(fakeOidcServer);
+        filyTestServer.CreateClient().Dispose();
+        var signInProvider = filyTestServer.Services.GetRequiredService<PluginHost>().GetService<ISignInProvider>()!;
+        var authenticationProperties = new AuthenticationProperties();
+        authenticationProperties.StoreTokens([new AuthenticationToken { Name = "id_token", Value = "old-id" }, new AuthenticationToken { Name = "refresh_token", Value = refreshToken }]);
+
+        var valid = await signInProvider.RevalidateAsync(new DefaultHttpContext(), authenticationProperties);
+
+        Assert.Equal(expectedValid, valid);
+        Assert.Equal(expectedRefreshToken, authenticationProperties.GetTokenValue("refresh_token"));
+        Assert.Equal(refreshToken == FakeOidcServer.ValidRefreshToken ? FakeOidcServer.NewIdToken : "old-id", authenticationProperties.GetTokenValue("id_token"));
+    }
+
+    /// <summary>
+    /// Signing out revokes the refresh token, which ends the offline session at the identity
+    /// provider, and goes on to the identity provider's sign-out page.
+    /// </summary>
+    [Fact]
+    public async Task RevokesTheRefreshTokenAtSignOut()
+    {
+        await using var fakeOidcServer = await FakeOidcServer.StartAsync();
+        await using var filyTestServer = Server(fakeOidcServer);
+        filyTestServer.CreateClient().Dispose();
+        var signInProvider = filyTestServer.Services.GetRequiredService<PluginHost>().GetService<ISignInProvider>()!;
+        using var serviceScope = filyTestServer.Services.CreateScope();
+        var httpContext = new DefaultHttpContext { RequestServices = serviceScope.ServiceProvider };
+        httpContext.Request.Scheme = "http";
+        httpContext.Request.Host = new HostString("localhost");
+        var authenticationProperties = new AuthenticationProperties { RedirectUri = "/" };
+        authenticationProperties.StoreTokens([new AuthenticationToken { Name = "refresh_token", Value = "to-revoke" }]);
+
+        await signInProvider.SignOutAsync(httpContext, authenticationProperties);
+
+        Assert.Equal(["to-revoke"], fakeOidcServer.RevokedTokens);
+        Assert.Equal(StatusCodes.Status302Found, httpContext.Response.StatusCode);
+        Assert.StartsWith(fakeOidcServer.Authority + "/logout", httpContext.Response.Headers.Location.ToString(), StringComparison.Ordinal);
     }
 
     /// <summary>The plug-in stops the pod at start when the identity provider is not configured.</summary>

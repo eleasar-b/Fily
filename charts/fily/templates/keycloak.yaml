@@ -36,6 +36,7 @@
     "enabled" true
     "email" (printf "%s@example.com" .Values.keycloak.demoUser.username)
     "emailVerified" true
+    "realmRoles" (list "offline_access")
     "firstName" "Demo"
     "lastName" "User"
     "groups" (list (printf "/%s" .Values.users.adminGroup))
