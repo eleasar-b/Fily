@@ -1,8 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using EByte.Fily.Contracts.Sharing;
 using EByte.Splicer;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -12,8 +10,8 @@ namespace EByte.Fily.Host.Tests;
 public sealed class UnloadTests
 {
     /// <summary>
-    /// After an upload, a listing and a visit to a share link, unloading the files plug-in frees it
-    /// and its API is gone.
+    /// After an upload, a listing and a share link opened with its password, unloading the files
+    /// plug-in frees it and its API is gone.
     /// </summary>
     [Fact]
     public async Task UnloadsTheFilesPluginAfterUse()
@@ -24,12 +22,17 @@ public sealed class UnloadTests
         await TusTestClient.PatchAsync(httpClient, location, 0, "abc"u8.ToArray());
         var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
 
-        // The link goes straight into the store: a request with a JSON body keeps plug-ins in memory
-        // (a Splicer issue of its own), and this test is about the share services.
-        var passwordHash = new PasswordHasher<ShareLink>().HashPassword(null!, "pw");
-        await filyTestServer.MetadataStore.SetShareLinkAsync(new ShareLink(file.Id, "unload-test", file.OwnerId, DateTimeOffset.UtcNow, null, passwordHash), CancellationToken.None);
-        var share = await httpClient.GetFromJsonAsync<PublicShareDto>("/api/files/public/unload-test");
-        Assert.True(share!.Locked);
+        // Every response is disposed: an undisposed TestServer response keeps its request, and so the plug-in, alive.
+        using (var createLink = await httpClient.PutAsJsonAsync($"/api/files/{file.Id}/link", new { passwordRequired = true, password = "pw" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, createLink.StatusCode);
+        }
+
+        var link = (await httpClient.GetFromJsonAsync<ShareLinkDto>($"/api/files/{file.Id}/link"))!;
+        using (var unlock = await httpClient.PostAsJsonAsync($"{link.Api}/unlock", new { password = "pw" }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, unlock.StatusCode);
+        }
 
         // The test server finishes a request on this thread, so this method can run on top of the
         // stack frames of the request that just ended; they would keep the plug-in alive.
