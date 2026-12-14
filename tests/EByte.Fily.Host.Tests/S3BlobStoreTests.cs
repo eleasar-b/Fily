@@ -1,3 +1,4 @@
+using Amazon.S3.Model;
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Storage;
 using EByte.Splicer;
@@ -61,6 +62,39 @@ public sealed class S3BlobStoreTests : IDisposable
         Assert.Equal(blobId, await firstStore.CompleteUploadAsync(uploadId, CancellationToken.None));
         Assert.Equal(content.Length, await firstStore.GetUploadedLengthAsync(uploadId, CancellationToken.None));
         await using var blobStream = await firstStore.OpenReadAsync(blobId, CancellationToken.None);
+        using var memoryStream = new MemoryStream();
+        await blobStream.CopyToAsync(memoryStream);
+        Assert.Equal(content, memoryStream.ToArray());
+    }
+
+    /// <summary>
+    /// A pod that died after it wrote a part but before it deleted the tail that went into the part
+    /// leaves that tail behind. It must not count: neither in the offset nor in the blob.
+    /// </summary>
+    [S3Fact]
+    public async Task IgnoresTheTailOfAPartThatWasWritten()
+    {
+        var settings = S3FactAttribute.Settings(5);
+        using var filyTestServer = new FilyTestServer(PluginDirectory(), settings, fakeMetadataAndLeases: true, fakeBlobs: false);
+        var blobStore = BlobStore(filyTestServer);
+        var content = TusTestClient.RandomBytes((5 * MiB) + 100);
+
+        var uploadId = await blobStore.StartUploadAsync(CancellationToken.None);
+        await blobStore.AppendAsync(uploadId, new MemoryStream(content[..((5 * MiB) + 10)]), content.Length, CancellationToken.None);
+        using (var amazonS3Client = S3FactAttribute.CreateClient(settings))
+        {
+            await amazonS3Client.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = settings["Fily:S3Blobs:Bucket"],
+                Key = $"{settings["Fily:S3Blobs:KeyPrefix"]}uploads/{uploadId[..32]}/tail-1",
+                ContentBody = "left behind",
+            });
+        }
+
+        Assert.Equal((5 * MiB) + 10, await blobStore.GetUploadedLengthAsync(uploadId, CancellationToken.None));
+        await blobStore.AppendAsync(uploadId, new MemoryStream(content[((5 * MiB) + 10)..]), content.Length - (5 * MiB) - 10, CancellationToken.None);
+        var blobId = await blobStore.CompleteUploadAsync(uploadId, CancellationToken.None);
+        await using var blobStream = await blobStore.OpenReadAsync(blobId, CancellationToken.None);
         using var memoryStream = new MemoryStream();
         await blobStream.CopyToAsync(memoryStream);
         Assert.Equal(content, memoryStream.ToArray());

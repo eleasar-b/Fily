@@ -47,7 +47,8 @@ blobs:
     region: ""             # such as eu-central-1; for Amazon S3, or what the server expects
     keyPrefix: ""          # such as fily/, to share a bucket
     forcePathStyle: ""     # empty: true with serviceUrl, false for Amazon S3
-    partSizeMiB: 16        # 5 to 5120; an upload can have 10,000 parts, so 16 MiB allows 160 GiB
+    partSizeMiB: 16        # 5 to 512; an upload can have 10,000 parts, so 16 MiB allows 160 GiB.
+                           # Each upload request holds one part in memory.
     # A secret with the keys "accessKey" and "secretKey". Empty: the AWS SDK's default
     # credentials, such as IAM roles for service accounts (set extraEnv and the service account yourself).
     existingSecret: ""

@@ -86,7 +86,7 @@ for every pull request.
 ### Blob stores
 
 The image holds both blob store plug-ins; `Fily:BlobStore` (the chart sets it from `blobs.store`)
-names the one in use, `Fily.FileSystemBlobs` or `Fily.S3Blobs`.
+names the one in use, `Fily.FileSystemBlobs` (the default) or `Fily.S3Blobs`.
 
 The S3 plug-in (`Fily:S3Blobs:*`, chart `blobs.s3.*`) needs an existing bucket. Without
 `AccessKey` and `SecretKey` it uses the AWS SDK's default credentials, such as IAM roles for
@@ -95,7 +95,8 @@ service accounts. An upload is an S3 multipart upload straight into the blob's k
 the last full part wait in a tail object `uploads/<id>/tail-<part>` until the next request fills
 the part. Nothing lives on a pod, so any pod can continue any upload, also after a pod died
 mid-request. An upload has at most 10,000 parts: the default part size of 16 MiB
-(`PartSizeMiB`, 5 to 5120) allows files up to 160 GiB. Add a lifecycle rule to the bucket that
+(`PartSizeMiB`, 5 to 512) allows files up to 160 GiB; each upload request holds one part in
+memory. Add a lifecycle rule to the bucket that
 aborts incomplete multipart uploads after some days, for uploads nobody finishes.
 
 ## CI

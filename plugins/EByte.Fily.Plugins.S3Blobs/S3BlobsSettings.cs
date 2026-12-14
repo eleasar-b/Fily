@@ -14,6 +14,9 @@ internal sealed class S3BlobsSettings
     /// <summary>The smallest part size S3 accepts for every part but the last.</summary>
     public const int MinimumPartSizeMiB = 5;
 
+    /// <summary>The largest part size: every request of an upload holds one part in memory.</summary>
+    public const int MaximumPartSizeMiB = 512;
+
     /// <summary>Gets the bucket that holds the blobs; it must exist.</summary>
     public required string Bucket { get; init; }
 
@@ -37,9 +40,9 @@ internal sealed class S3BlobsSettings
         }
 
         var partSizeMiB = int.TryParse(section["PartSizeMiB"], out var configuredPartSize) ? configuredPartSize : 16;
-        if (partSizeMiB is < MinimumPartSizeMiB or > 5 * 1024)
+        if (partSizeMiB is < MinimumPartSizeMiB or > MaximumPartSizeMiB)
         {
-            throw new InvalidOperationException($"{Section}:PartSizeMiB must be between {MinimumPartSizeMiB} and 5120.");
+            throw new InvalidOperationException($"{Section}:PartSizeMiB must be between {MinimumPartSizeMiB} and {MaximumPartSizeMiB}.");
         }
 
         var serviceUrl = section["ServiceUrl"];

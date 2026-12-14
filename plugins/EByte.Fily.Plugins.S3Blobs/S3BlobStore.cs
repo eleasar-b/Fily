@@ -67,6 +67,7 @@ internal sealed class S3BlobStore : IBlobStore, IDisposable
         var storedLength = partBuffer.Length;
         var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
         long appended = 0;
+        var failed = true;
         try
         {
             int read;
@@ -94,6 +95,8 @@ internal sealed class S3BlobStore : IBlobStore, IDisposable
                     throw new InvalidDataException("The upload is longer than its announced length.");
                 }
             }
+
+            failed = false;
         }
         finally
         {
@@ -101,10 +104,18 @@ internal sealed class S3BlobStore : IBlobStore, IDisposable
             // Keep what was read, also after a failure or a cancellation, so the client can resume from there.
             if (partBuffer.Length > storedLength)
             {
-                partBuffer.Position = 0;
-                await _amazonS3Client.PutObjectAsync(
-                    new PutObjectRequest { BucketName = _settings.Bucket, Key = TailKey(s3Upload.BlobId, partNumber), InputStream = partBuffer, AutoCloseStream = false, UseChunkEncoding = false },
-                    CancellationToken.None);
+                try
+                {
+                    partBuffer.Position = 0;
+                    await _amazonS3Client.PutObjectAsync(
+                        new PutObjectRequest { BucketName = _settings.Bucket, Key = TailKey(s3Upload.BlobId, partNumber), InputStream = partBuffer, AutoCloseStream = false, UseChunkEncoding = false },
+                        CancellationToken.None);
+                }
+                catch (Exception) when (failed)
+                {
+                    // S3 is likely why the request failed: report that first error, not this one.
+                    // The client resumes from the bytes that did get stored.
+                }
             }
         }
 
@@ -115,42 +126,23 @@ internal sealed class S3BlobStore : IBlobStore, IDisposable
     public async Task<string> CompleteUploadAsync(string uploadId, CancellationToken cancellationToken)
     {
         var s3Upload = S3Upload.Parse(uploadId);
-        var parts = await ListPartsAsync(s3Upload, cancellationToken);
-        if (parts is null)
+        try
         {
-            // Completed before, for example by a pod that died right after.
-            return await GetMetadataAsync(BlobKey(s3Upload.BlobId), cancellationToken) is not null
-                ? s3Upload.BlobId
-                : throw new FileNotFoundException($"There is no upload with id {uploadId}.");
-        }
-
-        var partETags = parts.Select(p => new PartETag(p.PartNumber ?? 0, p.ETag)).ToList();
-        using (var partBuffer = new MemoryStream())
-        {
-            await ReadTailAsync(s3Upload, parts.Count + 1, partBuffer, cancellationToken);
-            if (partBuffer.Length > 0)
+            var parts = await ListPartsAsync(s3Upload, cancellationToken);
+            if (parts is not null)
             {
-                // The last part may be smaller than the others.
-                var uploadPartResponse = await UploadPartAsync(s3Upload, parts.Count + 1, partBuffer, cancellationToken);
-                partETags.Add(new PartETag(parts.Count + 1, uploadPartResponse.ETag));
+                await CompleteMultipartUploadAsync(s3Upload, parts, cancellationToken);
             }
         }
-
-        if (partETags.Count == 0)
+        catch (AmazonS3Exception ex) when (ex.ErrorCode == "NoSuchUpload")
         {
-            // S3 cannot complete a multipart upload without parts: an empty blob is written directly.
-            await _amazonS3Client.PutObjectAsync(new PutObjectRequest { BucketName = _settings.Bucket, Key = BlobKey(s3Upload.BlobId), ContentBody = string.Empty }, cancellationToken);
-            await AbortMultipartUploadAsync(s3Upload, cancellationToken);
-        }
-        else
-        {
-            await _amazonS3Client.CompleteMultipartUploadAsync(
-                new CompleteMultipartUploadRequest { BucketName = _settings.Bucket, Key = BlobKey(s3Upload.BlobId), UploadId = s3Upload.MultipartUploadId, PartETags = partETags },
-                cancellationToken);
+            // Another pod completed it in the meantime; the blob below tells.
         }
 
-        await DeleteTailsAsync(s3Upload.BlobId, cancellationToken);
-        return s3Upload.BlobId;
+        // Completed by this call, or before, for example by a pod that died right after.
+        return await GetMetadataAsync(BlobKey(s3Upload.BlobId), cancellationToken) is not null
+            ? s3Upload.BlobId
+            : throw new FileNotFoundException($"There is no upload with id {uploadId}.");
     }
 
     /// <inheritdoc />
@@ -181,6 +173,36 @@ internal sealed class S3BlobStore : IBlobStore, IDisposable
     public void Dispose()
     {
         _amazonS3Client.Dispose();
+    }
+
+    private async Task CompleteMultipartUploadAsync(S3Upload s3Upload, List<PartDetail> parts, CancellationToken cancellationToken)
+    {
+        var partETags = parts.Select(p => new PartETag(p.PartNumber ?? 0, p.ETag)).ToList();
+        using (var partBuffer = new MemoryStream())
+        {
+            await ReadTailAsync(s3Upload, parts.Count + 1, partBuffer, cancellationToken);
+            if (partBuffer.Length > 0)
+            {
+                // The last part may be smaller than the others.
+                var uploadPartResponse = await UploadPartAsync(s3Upload, parts.Count + 1, partBuffer, cancellationToken);
+                partETags.Add(new PartETag(parts.Count + 1, uploadPartResponse.ETag));
+            }
+        }
+
+        if (partETags.Count == 0)
+        {
+            // S3 cannot complete a multipart upload without parts: an empty blob is written directly.
+            await _amazonS3Client.PutObjectAsync(new PutObjectRequest { BucketName = _settings.Bucket, Key = BlobKey(s3Upload.BlobId), ContentBody = string.Empty }, cancellationToken);
+            await AbortMultipartUploadAsync(s3Upload, cancellationToken);
+        }
+        else
+        {
+            await _amazonS3Client.CompleteMultipartUploadAsync(
+                new CompleteMultipartUploadRequest { BucketName = _settings.Bucket, Key = BlobKey(s3Upload.BlobId), UploadId = s3Upload.MultipartUploadId, PartETags = partETags },
+                cancellationToken);
+        }
+
+        await DeleteTailsAsync(s3Upload.BlobId, cancellationToken);
     }
 
     private string BlobKey(string blobId)

@@ -1,3 +1,5 @@
+using Amazon.Runtime;
+using Amazon.S3;
 using Xunit;
 
 namespace EByte.Fily.Host.Tests;
@@ -17,6 +19,22 @@ internal sealed class S3FactAttribute : FactAttribute
         {
             Skip = $"Set {UrlVariable} to the URL of an S3-compatible server, such as http://key:secret@localhost:8333/bucket, to run this test.";
         }
+    }
+
+    /// <summary>Creates a client for the server, to look into the bucket or change it behind the store's back.</summary>
+    /// <param name="settings">Settings from <see cref="Settings"/>.</param>
+    /// <returns>The client; the caller disposes it.</returns>
+    public static AmazonS3Client CreateClient(Dictionary<string, string> settings)
+    {
+        var amazonS3Config = new AmazonS3Config
+        {
+            ServiceURL = settings["Fily:S3Blobs:ServiceUrl"],
+            AuthenticationRegion = "us-east-1",
+            ForcePathStyle = true,
+            RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+            ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
+        };
+        return new AmazonS3Client(new BasicAWSCredentials(settings["Fily:S3Blobs:AccessKey"], settings["Fily:S3Blobs:SecretKey"]), amazonS3Config);
     }
 
     /// <summary>Returns the settings of the S3 blob store plug-in, with a key prefix of its own for each test.</summary>
