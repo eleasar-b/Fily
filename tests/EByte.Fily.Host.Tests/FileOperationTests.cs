@@ -190,6 +190,30 @@ public sealed class FileOperationTests
         Assert.Equal(HttpStatusCode.BadRequest, moved.StatusCode);
     }
 
+    /// <summary>An upload whose folder is removed for good before it finishes is discarded with its blob.</summary>
+    [Fact]
+    public async Task DiscardsAnUploadWhoseFolderIsGone()
+    {
+        using var filyTestServer = new FilyTestServer();
+        using var httpClient = filyTestServer.CreateClient();
+        var folder = await TusTestClient.CreateFolderInRootAsync(httpClient, "Inbox");
+        var location = await TusTestClient.CreateUploadAsync(httpClient, "a.bin", 4, folder.Id);
+        await TusTestClient.PatchAsync(httpClient, location, 0, "ab"u8.ToArray());
+        await DeleteAsync(httpClient, folder.Id);
+        using (var emptied = await httpClient.DeleteAsync("/api/files/trash"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, emptied.StatusCode);
+        }
+
+        using var finished = await TusTestClient.SendPatchAsync(httpClient, location, 2, "cd"u8.ToArray());
+        using var headRequest = TusTestClient.TusRequest(HttpMethod.Head, location);
+        using var head = await httpClient.SendAsync(headRequest);
+
+        Assert.Equal(HttpStatusCode.NoContent, finished.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, head.StatusCode);
+        Assert.Equal(0, filyTestServer.BlobStore.BlobCount);
+    }
+
     internal static async Task<NodeDto> UploadAsync(HttpClient httpClient, Guid? folderId, string name, byte[] content)
     {
         var location = await TusTestClient.CreateUploadAsync(httpClient, name, content.Length, folderId);

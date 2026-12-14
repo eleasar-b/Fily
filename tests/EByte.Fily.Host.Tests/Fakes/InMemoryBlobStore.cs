@@ -72,6 +72,9 @@ internal sealed class InMemoryBlobStore : IBlobStore
         return Task.CompletedTask;
     }
 
+    /// <summary>Gets the number of finished blobs.</summary>
+    public int BlobCount => _blobs.Count;
+
     /// <summary>Returns whether a blob exists.</summary>
     /// <param name="blobId">The blob's id.</param>
     /// <returns><see langword="true"/> if it exists.</returns>

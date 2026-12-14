@@ -11,6 +11,9 @@ namespace EByte.Fily.Plugins.Files.Operations;
 /// </summary>
 public sealed class NodeOperationService
 {
+    // shortcut: a copy runs in the request, in one transaction that holds the target owner's lock; copy bigger trees in a background job when needed.
+    private const int MaxCopyNodes = 1_000_000;
+
     private readonly FileService _fileService;
     private readonly IFilyStores _filyStores;
     private readonly IQuotaPolicy _quotaPolicy;
@@ -81,7 +84,7 @@ public sealed class NodeOperationService
     /// <param name="userAccount">The person; they need read access to the node.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The copy.</returns>
-    /// <exception cref="ArgumentException">The node is a home folder, or the target is the node itself or below it.</exception>
+    /// <exception cref="ArgumentException">The node is a home folder or too big to copy at once, or the target is the node itself or below it.</exception>
     /// <exception cref="NodeNotFoundException">The node or the target folder does not exist for the person.</exception>
     /// <exception cref="AccessDeniedException">The person may not write to the target.</exception>
     /// <exception cref="QuotaExceededException">The copy does not fit into the quota of the target's owner.</exception>
@@ -99,22 +102,22 @@ public sealed class NodeOperationService
             throw new ArgumentException("A folder cannot be copied into itself or into a folder below it.", nameof(parentId));
         }
 
-        var nodes = await CreateCopiesAsync(source, target.Node, cancellationToken);
         var owner = await _filyStores.Users.GetUserAsync(target.Node.OwnerId, cancellationToken);
         var quotaBytes = owner is null ? null : _quotaPolicy.GetQuotaBytes(owner);
+        var now = _timeProvider.GetUtcNow();
         for (var attempt = 1; attempt <= NodeName.MaxAttempts; attempt++)
         {
-            nodes[0] = nodes[0] with { Name = attempt == 1 ? source.Name : NodeName.WithNumber(source.Name, attempt) };
-            var addNodesResult = await _filyStores.Metadata.TryAddNodesAsync(nodes, quotaBytes, cancellationToken);
-            if (addNodesResult == AddNodesResult.QuotaExceeded)
+            var name = attempt == 1 ? source.Name : NodeName.WithNumber(source.Name, attempt);
+            var copyId = Guid.NewGuid();
+            switch (await _filyStores.Metadata.TryCopySubtreeAsync(nodeId, parentId, copyId, name, now, quotaBytes, MaxCopyNodes, cancellationToken))
             {
-                throw new QuotaExceededException($"The copy of '{source.Name}' does not fit into the storage quota.");
-            }
-
-            if (addNodesResult == AddNodesResult.Added)
-            {
-                // A new node has no grants of its own, so it has the target's access.
-                return NodeItem.From(nodes[0], target.AccessLevel);
+                case CopyResult.Copied:
+                    // A new node has no grants of its own, so it has the target's access.
+                    return NodeItem.From(source with { Id = copyId, ParentId = parentId, OwnerId = target.Node.OwnerId, Name = name, Created = now }, target.AccessLevel);
+                case CopyResult.QuotaExceeded:
+                    throw new QuotaExceededException($"The copy of '{source.Name}' does not fit into the storage quota.");
+                case CopyResult.TooLarge:
+                    throw new ArgumentException($"'{source.Name}' holds more than {MaxCopyNodes} folders and files; copy its parts one by one.", nameof(nodeId));
             }
         }
 
@@ -150,26 +153,5 @@ public sealed class NodeOperationService
         }
 
         return nodeAccess;
-    }
-
-    /// <summary>Returns new nodes for the source and everything below it that is not in the trash, each after its folder.</summary>
-    private async Task<List<Node>> CreateCopiesAsync(Node source, Node target, CancellationToken cancellationToken)
-    {
-        var now = _timeProvider.GetUtcNow();
-        var descendants = source.Kind == NodeKind.Folder ? await _filyStores.Metadata.GetDescendantsAsync(source.Id, cancellationToken) : [];
-        var childrenByParent = descendants.Where(n => n.Trashed is null).ToLookup(n => n.ParentId);
-        var nodes = new List<Node>();
-        var queue = new Queue<(Node Original, Guid NewParentId)>([(source, target.Id)]);
-        while (queue.TryDequeue(out var item))
-        {
-            var copy = item.Original with { Id = Guid.NewGuid(), ParentId = item.NewParentId, OwnerId = target.OwnerId, Created = now };
-            nodes.Add(copy);
-            foreach (var child in childrenByParent[item.Original.Id])
-            {
-                queue.Enqueue((child, copy.Id));
-            }
-        }
-
-        return nodes;
     }
 }

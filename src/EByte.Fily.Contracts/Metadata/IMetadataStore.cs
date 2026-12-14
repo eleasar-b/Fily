@@ -48,22 +48,23 @@ public interface IMetadataStore
     /// <returns><see langword="false"/> if the name is taken (compared case-insensitively).</returns>
     Task<bool> TryAddNodeAsync(Node node, CancellationToken cancellationToken);
 
-    /// <summary>Returns the nodes below a folder at every depth, those in the trash included.</summary>
-    /// <param name="nodeId">The folder's id.</param>
-    /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The nodes, in no particular order; empty for a file or an unknown id.</returns>
-    Task<IReadOnlyList<Node>> GetDescendantsAsync(Guid nodeId, CancellationToken cancellationToken);
-
     /// <summary>
-    /// Adds a node with nodes below it, in one step across all pods, unless the first node's name is taken
-    /// in its folder or the nodes do not fit into their owner's quota (counted as in
-    /// <see cref="TryAddUploadSessionAsync"/>). Blobs the nodes use stop being orphaned.
+    /// Copies a node and everything below it that is not in the trash into a folder, in one step across all
+    /// pods. The copies get new ids, the target folder's owner, the creation time <paramref name="created"/> and
+    /// the source's modification times and blobs; grants and share links are not copied. The copy fits only if
+    /// it stays within <paramref name="maxNodes"/> nodes and within the quota of the target's owner (counted as
+    /// in <see cref="TryAddUploadSessionAsync"/>). Blobs the copy uses stop being orphaned.
     /// </summary>
-    /// <param name="nodes">The nodes, the top one first; all have its owner, and every other node's parent comes before it.</param>
-    /// <param name="quotaBytes">The quota of the owner; <see langword="null"/> for none.</param>
+    /// <param name="nodeId">The id of the node to copy; it must exist and not be the target or above it.</param>
+    /// <param name="parentId">The target folder's id; it must exist.</param>
+    /// <param name="copyId">The id the copy of the node gets.</param>
+    /// <param name="name">The name the copy of the node gets.</param>
+    /// <param name="created">The creation time of all copies.</param>
+    /// <param name="quotaBytes">The quota of the target's owner; <see langword="null"/> for none.</param>
+    /// <param name="maxNodes">The most nodes the copy may have.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>Whether the nodes were added.</returns>
-    Task<AddNodesResult> TryAddNodesAsync(IReadOnlyList<Node> nodes, long? quotaBytes, CancellationToken cancellationToken);
+    /// <returns>Whether the copy was added.</returns>
+    Task<CopyResult> TryCopySubtreeAsync(Guid nodeId, Guid parentId, Guid copyId, string name, DateTimeOffset created, long? quotaBytes, int maxNodes, CancellationToken cancellationToken);
 
     /// <summary>
     /// Gives a node another folder and name, in one step across all pods.

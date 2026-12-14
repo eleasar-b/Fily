@@ -238,42 +238,41 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         }
     }
 
-    public Task<IReadOnlyList<Node>> GetDescendantsAsync(Guid nodeId, CancellationToken cancellationToken)
+    public Task<CopyResult> TryCopySubtreeAsync(
+        Guid nodeId, Guid parentId, Guid copyId, string name, DateTimeOffset created, long? quotaBytes, int maxNodes, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
-            return Task.FromResult<IReadOnlyList<Node>>(Descendants(nodeId));
-        }
-    }
+            var ownerId = _nodes[parentId].OwnerId;
+            var copies = new List<Node>();
+            var queue = new Queue<(Node Original, Node Copy)>();
+            var top = _nodes[nodeId] with { Id = copyId, ParentId = parentId, OwnerId = ownerId, Name = name, Created = created };
+            queue.Enqueue((_nodes[nodeId], top));
+            while (queue.TryDequeue(out var item))
+            {
+                copies.Add(item.Copy);
+                foreach (var child in _nodes.Values.Where(n => n.ParentId == item.Original.Id && n.Trashed is null))
+                {
+                    queue.Enqueue((child, child with { Id = Guid.NewGuid(), ParentId = item.Copy.Id, OwnerId = ownerId, Created = created }));
+                }
+            }
 
-    public Task<AddNodesResult> TryAddNodesAsync(IReadOnlyList<Node> nodes, long? quotaBytes, CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            var ownerId = nodes[0].OwnerId;
             var usedBytes = _nodes.Values.Where(n => n.OwnerId == ownerId).Sum(n => n.Size)
-                + _uploadSessions.Values.Where(u => u.OwnerId == ownerId && u.LastActivity > DateTimeOffset.UtcNow - UploadSession.Lifetime).Sum(u => u.Length);
-            if (usedBytes + nodes.Sum(n => n.Size) > quotaBytes)
+                + _uploadSessions.Values.Where(u => u.OwnerId == ownerId && u.LastActivity > created - UploadSession.Lifetime).Sum(u => u.Length);
+            var copyResult = copies.Count > maxNodes ? CopyResult.TooLarge
+                : usedBytes + copies.Sum(n => n.Size) > quotaBytes ? CopyResult.QuotaExceeded
+                : IsNameTaken(parentId, name, copyId) ? CopyResult.NameTaken
+                : CopyResult.Copied;
+            if (copyResult == CopyResult.Copied)
             {
-                return Task.FromResult(AddNodesResult.QuotaExceeded);
+                foreach (var copy in copies)
+                {
+                    _nodes.Add(copy.Id, copy);
+                    _orphanedBlobs.Remove(copy.BlobId ?? string.Empty);
+                }
             }
 
-            if (!TryAdd(nodes[0]))
-            {
-                return Task.FromResult(AddNodesResult.NameTaken);
-            }
-
-            foreach (var node in nodes.Skip(1))
-            {
-                _nodes.Add(node.Id, node);
-            }
-
-            foreach (var node in nodes.Where(n => n.BlobId is not null))
-            {
-                _orphanedBlobs.Remove(node.BlobId!);
-            }
-
-            return Task.FromResult(AddNodesResult.Added);
+            return Task.FromResult(copyResult);
         }
     }
 

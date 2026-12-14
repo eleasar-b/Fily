@@ -20,7 +20,8 @@ public interface IUploadHandler
 
     /// <summary>
     /// Turns a finished upload into its result and removes the upload session, in one step through
-    /// <see cref="Metadata.IMetadataStore.TryCompleteUploadAsync"/>.
+    /// <see cref="Metadata.IMetadataStore.TryCompleteUploadAsync"/>. If the result can no longer be made, for
+    /// example because its folder was removed for good, the handler removes the session and deletes the blob.
     /// </summary>
     /// <param name="uploadSession">The finished upload.</param>
     /// <param name="metadata">The upload's metadata, decoded as UTF-8.</param>

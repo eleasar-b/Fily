@@ -87,42 +87,54 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<Node>> GetDescendantsAsync(Guid nodeId, CancellationToken cancellationToken)
-    {
-        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        return await filyDbContext.Nodes.FromSql($"""
-            with recursive below as (
-                select n.* from fily_nodes n where n.parent_id = {nodeId}
-                union all
-                select c.* from fily_nodes c join below on c.parent_id = below.id)
-            select id, parent_id, owner_id, kind, name, size, blob_id, created, modified, trashed, trashed_by from below
-            """).AsNoTracking().ToListAsync(cancellationToken);
-    }
-
-    /// <inheritdoc />
-    public async Task<AddNodesResult> TryAddNodesAsync(IReadOnlyList<Node> nodes, long? quotaBytes, CancellationToken cancellationToken)
+    public async Task<CopyResult> TryCopySubtreeAsync(
+        Guid nodeId, Guid parentId, Guid copyId, string name, DateTimeOffset created, long? quotaBytes, int maxNodes, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         await using var dbContextTransaction = await filyDbContext.Database.BeginTransactionAsync(cancellationToken);
-        if (quotaBytes is not null)
+        var ownerId = await filyDbContext.Nodes.Where(n => n.Id == parentId).Select(n => n.OwnerId).SingleAsync(cancellationToken);
+        var usedBytes = await LockAndGetUsedBytesAsync(filyDbContext, ownerId, created, cancellationToken);
+
+        // The tree with new ids, once: every row of the temporary table knows its copy's id and its copy's parent.
+        await filyDbContext.Database.ExecuteSqlAsync($"""
+            create temporary table fily_copy on commit drop as
+            with recursive tree as (
+                select id, {copyId}::uuid as new_id, {parentId}::uuid as new_parent_id, kind, {name}::text as name, size, blob_id, modified
+                from fily_nodes where id = {nodeId}
+                union all
+                select c.id, gen_random_uuid(), tree.new_id, c.kind, c.name, c.size, c.blob_id, c.modified
+                from fily_nodes c join tree on c.parent_id = tree.id
+                where c.trashed is null)
+            select * from tree
+            """, cancellationToken);
+        var nodeCount = await filyDbContext.Database.SqlQuery<long>($"select count(*) as \"Value\" from fily_copy").SingleAsync(cancellationToken);
+        if (nodeCount > maxNodes)
         {
-            var usedBytes = await LockAndGetUsedBytesAsync(filyDbContext, nodes[0].OwnerId, DateTimeOffset.UtcNow, cancellationToken);
-            if (usedBytes + nodes.Sum(n => n.Size) > quotaBytes)
-            {
-                return AddNodesResult.QuotaExceeded;
-            }
+            return CopyResult.TooLarge;
         }
 
-        string[] blobIds = [.. nodes.Where(n => n.BlobId is not null).Select(n => n.BlobId!).Distinct()];
-        await filyDbContext.OrphanedBlobs.Where(o => blobIds.Contains(o.BlobId)).ExecuteDeleteAsync(cancellationToken);
-        filyDbContext.Nodes.AddRange(nodes);
-        if (!await TrySaveAsync(filyDbContext, cancellationToken))
+        var copyBytes = await filyDbContext.Database.SqlQuery<long>($"select coalesce(sum(size), 0)::bigint as \"Value\" from fily_copy").SingleAsync(cancellationToken);
+        if (usedBytes + copyBytes > quotaBytes)
         {
-            return AddNodesResult.NameTaken;
+            return CopyResult.QuotaExceeded;
         }
 
+        try
+        {
+            // One statement: the foreign key to the parent is checked once all rows are in.
+            await filyDbContext.Database.ExecuteSqlAsync($"""
+                insert into fily_nodes (id, parent_id, owner_id, kind, name, size, blob_id, created, modified)
+                select new_id, new_parent_id, {ownerId}, kind, name, size, blob_id, {created}, modified from fily_copy
+                """, cancellationToken);
+        }
+        catch (Exception ex) when (IsUniqueViolation(ex))
+        {
+            return CopyResult.NameTaken;
+        }
+
+        await filyDbContext.Database.ExecuteSqlAsync($"delete from fily_orphaned_blobs where blob_id in (select blob_id from fily_copy)", cancellationToken);
         await dbContextTransaction.CommitAsync(cancellationToken);
-        return AddNodesResult.Added;
+        return CopyResult.Copied;
     }
 
     /// <inheritdoc />
@@ -139,8 +151,14 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
             return MoveResult.Refused;
         }
 
-        filyDbContext.Nodes.Update(node with { ParentId = parentId, Name = name });
-        if (!await TrySaveAsync(filyDbContext, cancellationToken))
+        try
+        {
+            // Only these two columns: a trash or content change from another pod in the meantime must stay.
+            await filyDbContext.Nodes
+                .Where(n => n.Id == nodeId)
+                .ExecuteUpdateAsync(s => s.SetProperty(n => n.ParentId, parentId).SetProperty(n => n.Name, name), cancellationToken);
+        }
+        catch (Exception ex) when (IsUniqueViolation(ex))
         {
             return MoveResult.NameTaken;
         }
@@ -169,7 +187,7 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
                 .ExecuteUpdateAsync(s => s.SetProperty(n => n.Name, name).SetProperty(n => n.Trashed, (DateTimeOffset?)null).SetProperty(n => n.TrashedBy, (Guid?)null), cancellationToken);
             return true;
         }
-        catch (Exception ex) when ((ex as PostgresException ?? ex.InnerException as PostgresException)?.SqlState == PostgresErrorCodes.UniqueViolation)
+        catch (Exception ex) when (IsUniqueViolation(ex))
         {
             return false;
         }
@@ -418,6 +436,11 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
         // Leases use SHA-256 keys of their names; a clash with these only makes a check wait.
         var lockKey = BitConverter.ToInt64(ownerId.ToByteArray(), 0);
         await filyDbContext.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({lockKey})", cancellationToken);
+    }
+
+    private static bool IsUniqueViolation(Exception exception)
+    {
+        return (exception as PostgresException ?? exception.InnerException as PostgresException)?.SqlState == PostgresErrorCodes.UniqueViolation;
     }
 
     private static async Task<bool> TrySaveAsync(FilyDbContext filyDbContext, CancellationToken cancellationToken)

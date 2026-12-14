@@ -9,7 +9,8 @@ namespace EByte.Fily.Plugins.Files.Uploads;
 /// <summary>
 /// Turns finished uploads into files. Upload metadata: <c>filename</c> (required) and
 /// <c>parentId</c> (the target folder; the uploader's home folder if it is missing). The uploader
-/// needs write access to the folder; the file counts against the quota of the folder's owner.
+/// needs write access to the folder; the file counts against the quota of the folder's owner. An upload
+/// whose folder was removed for good before it finished is discarded.
 /// </summary>
 internal sealed class FileUploadHandler : IUploadHandler
 {
@@ -68,6 +69,16 @@ internal sealed class FileUploadHandler : IUploadHandler
         var parentId = metadata.TryGetValue(ParentIdKey, out var parentIdText)
             ? Guid.Parse(parentIdText)
             : (await _filyStores.Metadata.GetOrCreateHomeAsync(uploadSession.OwnerId, cancellationToken)).Id;
+        if (await _filyStores.Metadata.GetNodeAsync(parentId, cancellationToken) is null)
+        {
+            // The folder was removed for good while the upload ran: drop the upload. Session first, so a
+            // retried completion finds nothing to do. shortcut: a removal between this check and the insert
+            // fails the completion and leaves the blob behind; fine while removals are rare, else orphan the blob.
+            await _filyStores.Metadata.RemoveUploadSessionAsync(uploadSession.Id, cancellationToken);
+            await _filyStores.Blobs.DeleteAsync(blobId, cancellationToken);
+            return;
+        }
+
         await _fileService.AddUploadedFileAsync(uploadSession, parentId, metadata[FileNameKey], blobId, cancellationToken);
     }
 }
