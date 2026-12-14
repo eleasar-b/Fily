@@ -45,6 +45,17 @@ spec:
                 secretKeyRef:
                   name: {{ include "fily.databaseSecret" . }}
                   key: connectionString
+            - name: Fily__DataProtection__KeyEncryptionKey
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fily.dataProtectionSecret" . }}
+                  key: keyEncryptionKey
+            - name: Fily__DataProtection__PreviousKeyEncryptionKeys
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fily.dataProtectionSecret" . }}
+                  key: previousKeyEncryptionKeys
+                  optional: true
             {{- if eq (include "fily.blobStore" .) "s3" }}
             {{- with .Values.blobs.s3 }}
             - name: Fily__BlobStore

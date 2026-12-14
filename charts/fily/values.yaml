@@ -30,6 +30,16 @@ postgresql:
   image: postgres:17
   storage: 1Gi
 
+# The Data Protection keys, which protect sessions (and later secrets stored in the database), are
+# encrypted with a key encryption key (KEK) that never goes into the database. Give an existing
+# secret with the key "keyEncryptionKey" (32 random bytes in Base64: openssl rand -base64 32) and,
+# after a rotation, "previousKeyEncryptionKeys" (comma-separated), or leave it empty and the chart
+# creates the secret <release>-data-protection once and keeps it, also on uninstall. GitOps tools
+# that render without a cluster (Argo CD, helm template) would create a new KEK on every render:
+# use existingSecret there. Back the KEK up apart from the database backups.
+dataProtection:
+  existingSecret: ""
+
 # Where file content goes: "fileSystem" or "s3".
 blobs:
   store: fileSystem
