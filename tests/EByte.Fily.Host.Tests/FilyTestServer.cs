@@ -18,6 +18,9 @@ namespace EByte.Fily.Host.Tests;
 /// </summary>
 internal sealed class FilyTestServer : WebApplicationFactory<Program>
 {
+    /// <summary>The key encryption key test servers use unless the settings give another.</summary>
+    public const string KeyEncryptionKey = "dGVzdC1rZXktZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=";
+
     private readonly string? _ownedDirectory;
     private readonly string _pluginDirectory;
     private readonly IReadOnlyDictionary<string, string> _settings;
@@ -58,6 +61,9 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets the fake blob store, so a test can step in while it writes.</summary>
     public InMemoryBlobStore BlobStore { get; } = new();
 
+    /// <summary>Gets the fake store of the Data Protection keys; give two servers the same one to share keys.</summary>
+    public InMemoryXmlRepository XmlRepository { get; init; } = new();
+
     /// <summary>Gets the fake lease provider, so a test can hold a lease.</summary>
     public InMemoryLeaseProvider LeaseProvider { get; } = new();
 
@@ -90,6 +96,8 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Fily:PluginDirectory", _pluginDirectory);
+        builder.UseSetting("Fily:DataProtection:KeyEncryptionKey", KeyEncryptionKey);
+        builder.UseSetting("Fily:DataProtection:KeyEncryptionKeyFile", "");
         foreach (var (key, value) in _settings.Concat(ExtraSettings))
         {
             builder.UseSetting(key, value);
@@ -107,7 +115,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
                 services.AddSingleton<IMetadataStore>(MetadataStore);
                 services.AddSingleton<IUserStore>(UserStore);
                 services.AddSingleton<ILeaseProvider>(LeaseProvider);
-                services.AddSingleton<IXmlRepository, InMemoryXmlRepository>();
+                services.AddSingleton<IXmlRepository>(XmlRepository);
             }
 
             if (_fakeBlobs)

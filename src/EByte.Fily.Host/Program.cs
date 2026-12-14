@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Host.DataProtection;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Identity;
 using EByte.Fily.Host.Storage;
@@ -35,6 +36,8 @@ services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<
 services.AddFilyIdentity();
 
 var webApplication = webApplicationBuilder.Build();
+// Fails here, before anything else starts, when the key encryption key is missing or invalid.
+webApplication.Services.GetRequiredService<KeyEncryptionKeyRing>();
 webApplication.Services.GetRequiredService<PluginHost>().LoadPluginsFrom(
     PluginDirectory.Resolve(webApplication.Configuration, webApplication.Environment), webApplication.Logger);
 
