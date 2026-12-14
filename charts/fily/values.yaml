@@ -30,13 +30,28 @@ postgresql:
   image: postgres:17
   storage: 1Gi
 
-# The blob store of the file system plug-in: a volume every Fily pod mounts. With more than one
-# node it must be ReadWriteMany (NFS, CephFS, a cloud file share).
+# Where file content goes: "fileSystem" or "s3".
 blobs:
+  store: fileSystem
+  # fileSystem: a volume every Fily pod mounts. With more than one node it must be ReadWriteMany
+  # (NFS, CephFS, a cloud file share).
   existingClaim: ""
   accessMode: ReadWriteMany
   storageClass: ""
   size: 10Gi
+  # s3: a bucket in Amazon S3 or an S3-compatible server (MinIO, Ceph, SeaweedFS, Garage). The
+  # bucket must exist. No volume is needed.
+  s3:
+    bucket: ""
+    serviceUrl: ""         # such as http://minio:9000; empty for Amazon S3
+    region: ""             # such as eu-central-1; for Amazon S3, or what the server expects
+    keyPrefix: ""          # such as fily/, to share a bucket
+    forcePathStyle: ""     # empty: true with serviceUrl, false for Amazon S3
+    partSizeMiB: 16        # 5 to 512; an upload can have 10,000 parts, so 16 MiB allows 160 GiB.
+                           # Each upload request holds one part in memory.
+    # A secret with the keys "accessKey" and "secretKey". Empty: the AWS SDK's default
+    # credentials, such as IAM roles for service accounts (set extraEnv and the service account yourself).
+    existingSecret: ""
 
 # Sign-in with OpenID Connect (authorization code flow with PKCE). Register a confidential client
 # with the redirect URI <url>/signin-oidc and the post-logout redirect URI <url>/signout-callback-oidc,

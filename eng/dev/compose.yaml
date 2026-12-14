@@ -1,6 +1,8 @@
 # What a local Fily needs: PostgreSQL and a Keycloak with the realm "fily" (user demo, password
-# demo). Start it with "docker compose -f eng/dev/compose.yaml up -d", then run the host in
-# Development (see README). Keycloak's admin console: http://localhost:8081, admin / admin.
+# demo), and an S3-compatible SeaweedFS with the bucket "fily" for the S3 blob store (key fily,
+# secret fily-secret; optional, Development uses the file system blob store). Start it with
+# "docker compose -f eng/dev/compose.yaml up -d", then run the host in Development (see README).
+# Keycloak's admin console: http://localhost:8081, admin / admin.
 services:
   postgresql:
     image: postgres:17
@@ -20,3 +22,11 @@ services:
       - "8081:8080"
     volumes:
       - ./fily-realm.json:/opt/keycloak/data/import/fily-realm.json:ro
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.57
+    command: ["mini", "-dir=/data", "-bucket=fily"]
+    environment:
+      AWS_ACCESS_KEY_ID: fily
+      AWS_SECRET_ACCESS_KEY: fily-secret
+    ports:
+      - "8333:8333"

@@ -7,6 +7,8 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="$(AspNetCoreVersion)" />
     <!-- To end database sessions in lease tests -->
     <PackageReference Include="Npgsql" Version="11.0.0" />
+    <!-- To put objects into the bucket the way a pod that died would leave them -->
+    <PackageReference Include="AWSSDK.S3" Version="4.1.4.3" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/EByte.Fily.Host/EByte.Fily.Host.csproj" />
@@ -15,5 +17,6 @@
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.FileSystemBlobs/EByte.Fily.Plugins.FileSystemBlobs.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.Oidc/EByte.Fily.Plugins.Oidc.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.PostgreSql/EByte.Fily.Plugins.PostgreSql.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../plugins/EByte.Fily.Plugins.S3Blobs/EByte.Fily.Plugins.S3Blobs.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
