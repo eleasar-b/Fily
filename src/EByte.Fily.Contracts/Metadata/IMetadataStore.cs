@@ -35,6 +35,12 @@ public interface IMetadataStore
     /// <returns>The home folder first and the node last; empty if there is no node with that id.</returns>
     Task<IReadOnlyList<Node>> GetPathAsync(Guid nodeId, CancellationToken cancellationToken);
 
+    /// <summary>Returns nodes and all folders above them, in one step.</summary>
+    /// <param name="nodeIds">The nodes' ids.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>Each node and folder once, in no particular order; unknown ids are left out.</returns>
+    Task<IReadOnlyList<Node>> GetNodesWithAncestorsAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken);
+
     /// <summary>Adds a node unless its parent already holds a node with the same name.</summary>
     /// <param name="node">The node to add; its parent must exist.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
@@ -65,6 +71,13 @@ public interface IMetadataStore
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the time is saved.</returns>
     Task TouchUploadSessionAsync(Guid uploadSessionId, DateTimeOffset lastActivity, CancellationToken cancellationToken);
+
+    /// <summary>Returns unfinished uploads that have had no activity since a given time.</summary>
+    /// <param name="idleSince">Uploads whose <see cref="UploadSession.LastActivity"/> is at or before this time count.</param>
+    /// <param name="limit">The most uploads to return.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The uploads, oldest activity first.</returns>
+    Task<IReadOnlyList<UploadSession>> GetIdleUploadSessionsAsync(DateTimeOffset idleSince, int limit, CancellationToken cancellationToken);
 
     /// <summary>Removes an unfinished upload. Removing one that does not exist does nothing.</summary>
     /// <param name="uploadSessionId">The upload's id.</param>

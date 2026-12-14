@@ -23,6 +23,8 @@ services.AddSingleton<FilyStores>();
 services.AddSingleton<IFilyStores>(serviceProvider => serviceProvider.GetRequiredService<FilyStores>());
 services.AddSingleton<QuotaPolicy>();
 services.AddSingleton<LeaseFileLockProvider>();
+services.AddSingleton<ExpiredUploadCleanup>();
+services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<ExpiredUploadCleanup>());
 services.AddFilyIdentity();
 
 var webApplication = webApplicationBuilder.Build();

@@ -209,7 +209,7 @@ that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect UR
   owner. The check and the new upload are one step across all pods (a PostgreSQL advisory lock per
   owner); an upload that does not fit gets 400 before any byte is sent. Only the person who started
   an upload can continue it, and only while it is active: 24 hours without bytes and it answers 404,
-  and the client starts over.
+  and the client starts over. Once an hour one pod discards such uploads and their bytes.
 - **Disabled accounts** get 403 on every request.
 
 | Setting | What |

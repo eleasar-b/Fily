@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using EByte.Fily.Host.Tests.Fakes;
+using EByte.Fily.Host.Uploads;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace EByte.Fily.Host.Tests;
@@ -52,6 +54,25 @@ public sealed class UserTests
         Assert.Equal(600, offset);
     }
 
+    /// <summary>The cleanup discards uploads that can no longer be continued and keeps the others.</summary>
+    [Fact]
+    public async Task DiscardsExpiredUploads()
+    {
+        var manualTimeProvider = new ManualTimeProvider();
+        using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider };
+        using var httpClient = filyTestServer.CreateClient();
+        var expired = await TusTestClient.CreateUploadAsync(httpClient, "a.bin", 600);
+        manualTimeProvider.Advance(TimeSpan.FromHours(20));
+        var active = await TusTestClient.CreateUploadAsync(httpClient, "b.bin", 600);
+        manualTimeProvider.Advance(TimeSpan.FromHours(5));
+
+        var count = await filyTestServer.Services.GetRequiredService<ExpiredUploadCleanup>().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(1, count);
+        Assert.Null(await filyTestServer.MetadataStore.GetUploadSessionAsync(UploadSessionId(expired), CancellationToken.None));
+        Assert.NotNull(await filyTestServer.MetadataStore.GetUploadSessionAsync(UploadSessionId(active), CancellationToken.None));
+    }
+
     /// <summary>An upload into a shared folder counts against the folder owner's quota, not the uploader's.</summary>
     [Fact]
     public async Task ChargesTheFolderOwner()
@@ -84,8 +105,11 @@ public sealed class UserTests
         var userList = (await admin.GetFromJsonAsync<AdminUserListDto>("/api/admin/users"))!;
         using var updated = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}", new { quotaBytes = 5000, isDisabled = false });
         await TusTestClient.CreateUploadAsync(ada, "b.bin", 4000);
+        using var negative = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}", new { quotaBytes = -1, isDisabled = false });
+        using var notANumber = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}", new { quotaBytes = "abc", isDisabled = false });
 
         Assert.Equal(HttpStatusCode.Forbidden, adaLists.StatusCode);
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (negative.StatusCode, notANumber.StatusCode));
         Assert.Equal(1000, userList.DefaultQuotaBytes);
         var adaEntry = Assert.Single(userList.Users, u => u.Id == adaId);
         Assert.Equal((3L, 1000L, false), (adaEntry.UsedBytes, adaEntry.EffectiveQuotaBytes!.Value, adaEntry.IsAdmin));
@@ -128,6 +152,11 @@ public sealed class UserTests
         Assert.Equal(("User", "bob"), (Assert.Single(byName).Kind, byName[0].Name));
         Assert.Equal("Ada Lovelace", Assert.Single(byEmail).Name);
         Assert.Equal(("Group", "legal-team"), (Assert.Single(byGroup).Kind, byGroup[0].Id));
+    }
+
+    private static Guid UploadSessionId(string location)
+    {
+        return Guid.ParseExact(location[(location.LastIndexOf('/') + 1)..], "N");
     }
 
     private static async Task<HttpResponseMessage> SendCreateAsync(HttpClient httpClient, long length, Guid? parentId = null)
