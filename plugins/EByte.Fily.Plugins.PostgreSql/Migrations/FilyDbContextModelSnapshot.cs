@@ -16,7 +16,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213161603_InitialCreate";
+    public override string LastMigrationId => "20261213231240_AddDataProtectionKeys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -103,6 +103,29 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("fily_upload_sessions");
+            });
+
+        modelBuilder.Entity("EByte.Fily.Plugins.PostgreSql.DataProtection.DataProtectionKey", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("FriendlyName")
+                    .HasColumnType("text")
+                    .HasColumnName("friendly_name");
+
+                b.Property<string>("Xml")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("xml");
+
+                b.HasKey("Id");
+
+                b.ToTable("fily_data_protection_keys");
             });
 
         modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Node", b =>

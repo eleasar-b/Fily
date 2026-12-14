@@ -1,0 +1,102 @@
+using System.Net;
+using EByte.Fily.Host.Tests.Fakes;
+using EByte.Splicer;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace EByte.Fily.Host.Tests;
+
+/// <summary>Tests of the OpenID Connect plug-in, loaded by Splicer from <c>artifacts/plugins</c>.</summary>
+public sealed class OidcPluginTests : IDisposable
+{
+    private readonly string _workDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
+
+    /// <summary>
+    /// A page without a session redirects to the identity provider: authorization code flow with PKCE,
+    /// the code returned in the query, and correlation cookies that work over plain HTTP.
+    /// </summary>
+    [Fact]
+    public async Task RedirectsToTheIdentityProvider()
+    {
+        await using var fakeOidcServer = await FakeOidcServer.StartAsync();
+        await using var filyTestServer = Server(fakeOidcServer);
+        using var httpClient = AnonymousClient(filyTestServer);
+
+        using var httpResponseMessage = await httpClient.GetAsync("/files");
+
+        Assert.Equal(HttpStatusCode.Redirect, httpResponseMessage.StatusCode);
+        var location = httpResponseMessage.Headers.Location!;
+        Assert.StartsWith(fakeOidcServer.Authority + "/authorize?", location.ToString(), StringComparison.Ordinal);
+        var query = QueryHelpers.ParseQuery(location.Query);
+        Assert.Equal("fily", query["client_id"]);
+        Assert.Equal("code", query["response_type"]);
+        Assert.False(query.ContainsKey("response_mode")); // the default for code: the query, not form_post
+        Assert.Equal("S256", query["code_challenge_method"]);
+        Assert.Equal("http://localhost/signin-oidc", query["redirect_uri"]);
+        Assert.Contains("email", query["scope"].ToString().Split(' '));
+        var cookies = httpResponseMessage.Headers.GetValues("Set-Cookie").ToList();
+        Assert.Contains(cookies, c => c.StartsWith(".AspNetCore.Correlation.", StringComparison.Ordinal) && c.Contains("samesite=lax", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The plug-in stops the pod at start when the identity provider is not configured.</summary>
+    [Fact]
+    public async Task RefusesToStartWithoutConfiguration()
+    {
+        // Empty values hide the settings of appsettings.Development.json, the test server's environment.
+        var settings = new Dictionary<string, string> { ["Fily:Oidc:Authority"] = "", ["Fily:Oidc:ClientId"] = "" };
+        await using var filyTestServer = new FilyTestServer(TestPlugins.CopyTo(_workDirectory, TestPlugins.Oidc), settings, true, true)
+        {
+            FakeSignIn = false,
+        };
+
+        var exception = Assert.ThrowsAny<Exception>(() => filyTestServer.CreateClient());
+
+        Assert.Contains("ClientId", exception.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The plug-in can be unloaded completely after it handled a sign-in.</summary>
+    [Fact]
+    public async Task UnloadsAfterUse()
+    {
+        await using var fakeOidcServer = await FakeOidcServer.StartAsync();
+        await using var filyTestServer = Server(fakeOidcServer);
+        using var httpClient = AnonymousClient(filyTestServer);
+        using (var httpResponseMessage = await httpClient.GetAsync("/files"))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, httpResponseMessage.StatusCode);
+        }
+
+        // Leave the stack frames of the last request, which the test server ran on this thread.
+        await Task.Yield();
+        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Fily.Oidc");
+
+        Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Directory.Delete(_workDirectory, recursive: true);
+    }
+
+    private static HttpClient AnonymousClient(FilyTestServer filyTestServer)
+    {
+        var httpClient = filyTestServer.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        httpClient.DefaultRequestHeaders.Add(TestAuthenticationHandler.AnonymousHeader, "true");
+        return httpClient;
+    }
+
+    private FilyTestServer Server(FakeOidcServer fakeOidcServer)
+    {
+        var settings = new Dictionary<string, string>
+        {
+            ["Fily:Oidc:Authority"] = fakeOidcServer.Authority,
+            ["Fily:Oidc:ClientId"] = "fily",
+            ["Fily:Oidc:ClientSecret"] = "secret",
+            ["Fily:Oidc:RequireHttpsMetadata"] = "false",
+        };
+        return new FilyTestServer(TestPlugins.CopyTo(_workDirectory, TestPlugins.Oidc), settings, true, true) { FakeSignIn = false };
+    }
+}

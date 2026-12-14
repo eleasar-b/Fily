@@ -10,9 +10,14 @@ image:
 # Secrets for pulling the image, e.g. [{name: ghcr}] while the packages on ghcr.io are private
 imagePullSecrets: []
 
+# The URL people open Fily at, such as https://files.example.com. The bundled Keycloak needs it
+# for the client's redirect URIs.
+url: ""
+
 service:
   type: ClusterIP
   port: 80
+  nodePort: ""     # with type NodePort: a fixed port, empty for any
 
 resources: {}
 
@@ -32,3 +37,30 @@ blobs:
   accessMode: ReadWriteMany
   storageClass: ""
   size: 10Gi
+
+# Sign-in with OpenID Connect (authorization code flow with PKCE). Register a confidential client
+# with the redirect URI <url>/signin-oidc and the post-logout redirect URI <url>/signout-callback-oidc,
+# and give its secret in an existing secret with the key "clientSecret". Behind a proxy that ends
+# TLS, set ASPNETCORE_FORWARDEDHEADERS_ENABLED=true in extraEnv, so the redirect URI uses https.
+oidc:
+  authority: ""            # the issuer URL, such as https://login.example.com/realms/fily
+  clientId: fily
+  existingSecret: ""
+  requireHttpsMetadata: true
+
+# Or let the chart run a Keycloak with a realm "fily", the client and one demo user (development
+# and trials only: in-memory database, one pod). Its admin password and the demo user's password
+# are in the secret <release>-keycloak.
+keycloak:
+  enabled: false
+  image: keycloak/keycloak:26.8.2
+  url: ""                  # the URL browsers reach Keycloak at, such as http://localhost:8081
+  service:
+    type: ClusterIP
+    nodePort: ""
+  demoUser:
+    username: demo
+    password: ""           # empty: a random one
+
+# More environment variables for the Fily pods, such as [{name: ..., value: ...}]
+extraEnv: []

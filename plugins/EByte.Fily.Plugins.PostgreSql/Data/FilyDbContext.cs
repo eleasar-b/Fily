@@ -1,10 +1,11 @@
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Uploads;
+using EByte.Fily.Plugins.PostgreSql.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace EByte.Fily.Plugins.PostgreSql.Data;
 
-/// <summary>The PostgreSQL tables of the file tree and the unfinished uploads.</summary>
+/// <summary>The PostgreSQL tables of the file tree, the unfinished uploads and the Data Protection keys.</summary>
 internal sealed class FilyDbContext : DbContext
 {
     /// <summary>Creates the context.</summary>
@@ -19,6 +20,9 @@ internal sealed class FilyDbContext : DbContext
 
     /// <summary>Gets the unfinished uploads.</summary>
     public DbSet<UploadSession> UploadSessions => Set<UploadSession>();
+
+    /// <summary>Gets the Data Protection keys all pods share.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -35,6 +39,10 @@ internal sealed class FilyDbContext : DbContext
         modelBuilder.Entity<UploadSession>(entityTypeBuilder =>
         {
             entityTypeBuilder.ToTable("fily_upload_sessions");
+        });
+        modelBuilder.Entity<DataProtectionKey>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_data_protection_keys");
         });
 
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))

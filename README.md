@@ -10,28 +10,31 @@ Status: early development.
 
 | Path | What |
 | --- | --- |
-| `src/EByte.Fily.Contracts` | Interfaces between the host and the plug-ins: metadata store, blob store, leases, upload handler |
-| `src/EByte.Fily.Host` | The ASP.NET Core host: loads plug-ins, tus uploads, health probes, the web UI shell (`wwwroot`) |
+| `src/EByte.Fily.Contracts` | Interfaces between the host and the plug-ins: metadata store, blob store, leases, upload handler, sign-in provider |
+| `src/EByte.Fily.Host` | The ASP.NET Core host: loads plug-ins, sessions, tus uploads, health probes, the web UI shell (`wwwroot`) |
 | `plugins/EByte.Fily.Plugins.Files` | Folders and files: the file tree, its HTTP API, turning finished uploads into files, the Files app (`ui`, Lit and tus-js-client) |
-| `plugins/EByte.Fily.Plugins.PostgreSql` | Metadata store (EF Core, migrations applied at start) and leases (advisory locks) on PostgreSQL |
+| `plugins/EByte.Fily.Plugins.PostgreSql` | Metadata store (EF Core, migrations applied at start), leases (advisory locks) and Data Protection keys on PostgreSQL |
+| `plugins/EByte.Fily.Plugins.Oidc` | Sign-in with an OpenID Connect identity provider |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
 | `Dockerfile` | The image: host plus built-in plug-ins in `/app/plugins` |
 | `charts/fily` | Helm chart |
 | `eng/kind` | End-to-end test on a kind cluster |
+| `eng/dev` | PostgreSQL and Keycloak for local development (Docker Compose) |
 | `.github` | CI (build, tests, kind test, image and chart publishing) and Dependabot |
 
 ## Run it
 
-Needs the .NET 11 SDK, Node.js 22 (the build runs `npm install` and `vite build` for plug-in frontends) and, for the PostgreSQL tests and local runs, a PostgreSQL database
-(`Host=localhost;Username=fily;Password=fily;Database=fily` in `appsettings.Development.json`).
+Needs the .NET 11 SDK, Node.js 22 (the build runs `npm install` and `vite build` for plug-in
+frontends) and, for the PostgreSQL tests and local runs, Docker for a PostgreSQL database and a
+Keycloak (`eng/dev/compose.yaml`; `appsettings.Development.json` points at both).
 
 ```sh
+docker compose -f eng/dev/compose.yaml up -d
 FILY_TEST_POSTGRES="Host=localhost;Username=fily;Password=fily;Database=fily" dotnet test
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/EByte.Fily.Host
-# web UI: http://localhost:5000/
+# web UI: http://localhost:5000/, sign in as demo / demo
 curl localhost:5000/healthz/ready
-curl localhost:5000/api/files/folders/root
 ```
 
 Without `FILY_TEST_POSTGRES` the tests that need PostgreSQL are skipped.
@@ -44,7 +47,11 @@ folder below `Fily:PluginDirectory` (default: `plugins` next to the app; in Deve
 
 ```sh
 docker build -t fily .
-helm install fily charts/fily --set image.repository=fily --set image.tag=latest
+# A trial with the bundled Keycloak; reach Fily and Keycloak at these URLs (port-forward, ingress)
+helm install fily charts/fily --set image.repository=fily --set image.tag=latest \
+  --set url=http://localhost:8080 --set keycloak.enabled=true --set keycloak.url=http://localhost:8081
+kubectl port-forward svc/fily 8080:80 & kubectl port-forward svc/fily-keycloak 8081:8080 &
+kubectl get secret fily-keycloak -o jsonpath='{.data.demoPassword}' | base64 -d   # user demo
 ```
 
 The chart runs two Fily pods behind one service, with startup, liveness and readiness probes
@@ -52,7 +59,8 @@ The chart runs two Fily pods behind one service, with startup, liveness and read
 drains. Every pod can serve every request, including the next part of an upload another pod
 started. What the pods share:
 
-- **PostgreSQL** for metadata and leases. By default the chart runs a single PostgreSQL pod, fine
+- **PostgreSQL** for metadata, leases and the Data Protection keys that protect session cookies,
+  so a session works on every pod. By default the chart runs a single PostgreSQL pod, fine
   for development and trials. In production give a connection string in a secret
   (`database.existingSecret`, key `connectionString`, and `postgresql.enabled=false`), and set
   `tcp_keepalives_idle=10`, `tcp_keepalives_interval=5` and `tcp_keepalives_count=3` on the server,
@@ -60,9 +68,14 @@ started. What the pods share:
 - **A blob volume** mounted by every pod (`blobs.*`). With more than one node it must be
   ReadWriteMany (NFS, CephFS, a cloud file share).
 
-`eng/kind/test.sh` builds the image, installs the chart on a kind cluster, starts a tus upload,
-kills every pod while a part is on the wire, finishes the upload on the new pods and compares the
-file. CI runs it for every pull request.
+Sign-in needs an OpenID Connect identity provider (see [Sign-in](#sign-in)): `oidc.authority`
+and a secret with the client secret (`oidc.existingSecret`, key `clientSecret`), or
+`keycloak.enabled=true` for a bundled Keycloak (development and trials only).
+
+`eng/kind/test.sh` builds the image, installs the chart with Keycloak on a kind cluster, signs in
+through Keycloak's login form, starts a tus upload, kills every pod while a part is on the wire,
+finishes the upload on the new pods with the same session, compares the file and signs out. CI
+runs it for every pull request.
 
 ## CI
 
@@ -118,6 +131,30 @@ dotnet tool install -g dotnet-ef
 eng/add-migration.sh <MigrationName>
 ```
 
+## Sign-in
+
+Fily has no accounts of its own: people sign in with an OpenID Connect identity provider (Keycloak,
+Entra ID, Authentik, ...). Every page and API needs a session, except the health probes and the
+shell's own files. Pages without one go to the identity provider; API calls get 401.
+
+- **The host** keeps the session in a cookie (`fily_session`, HttpOnly, SameSite=Lax, 8 hours,
+  sliding, and at most 24 hours after sign-in, so access revoked at the identity provider ends within a
+  day). Its Data Protection keys come from a store plug-in (PostgreSQL), so every pod reads every
+  pod's cookies.
+- **A sign-in provider plug-in** (`ISignInProvider`) starts and ends sessions. The OIDC plug-in runs
+  ASP.NET Core's OpenID Connect handler: authorization code flow with PKCE, the code returned in the
+  query (works over plain HTTP in development), only the id token kept in the session for sign-out.
+  A plug-in for local accounts could implement the same contract later.
+
+| Setting | What |
+| --- | --- |
+| `Fily:Oidc:Authority` | The issuer URL, such as `https://login.example.com/realms/fily` |
+| `Fily:Oidc:ClientId` / `Fily:Oidc:ClientSecret` | A confidential client with the redirect URI `<Fily URL>/signin-oidc` and the post-logout redirect URI `<Fily URL>/signout-callback-oidc` |
+| `Fily:Oidc:RequireHttpsMetadata` | `false` allows an HTTP authority (development only) |
+
+The plug-in stops the pod at start when the authority or the client id is missing. Behind a proxy
+that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect URI uses `https`.
+
 ## Web UI
 
 The host serves a small shell (`src/EByte.Fily.Host/wwwroot`): top bar, navigation, the design
@@ -137,13 +174,18 @@ A plug-in gets a frontend like the Files plug-in does:
 | `fily.styles` | A `CSSStyleSheet` with the design system; add it to a shadow root (`adoptedStyleSheets`) so the app looks like the rest |
 | `fily.registerNavigation({path, label, icon, element})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path |
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
+| `fily.user` | The signed-in person: `{subject, name, email}` |
 
 The other extension points (file actions, New menu, file viewers) come later.
 
-## HTTP API (development, no authentication yet)
+## HTTP API
+
+Every call needs a session (see [Sign-in](#sign-in)).
 
 | Method and path | What |
 | --- | --- |
+| `GET /api/me` | The signed-in person: `subject`, `name`, `email` |
+| `POST /auth/sign-out` | Ends the session here and at the identity provider |
 | `GET /api/files/folders/root` | The root folder |
 | `GET /api/files/folders/{id}/children` | A folder's folders and files |
 | `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder |

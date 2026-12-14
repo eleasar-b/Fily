@@ -1,0 +1,9 @@
+<Project Sdk="EByte.Splicer.Sdk">
+  <ItemGroup>
+    <!-- ASP.NET Core comes from the host's shared framework; the OpenID Connect handler ships with the plug-in -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="$(AspNetCoreVersion)" />
+    <!-- Lifts a vulnerable transitive version (GHSA-jhxf-6qff-p2jg) that IdentityModel pulls in -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+  </ItemGroup>
+</Project>

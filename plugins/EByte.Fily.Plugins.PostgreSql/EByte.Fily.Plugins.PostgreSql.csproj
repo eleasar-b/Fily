@@ -1,5 +1,7 @@
 <Project Sdk="EByte.Splicer.Sdk">
   <ItemGroup>
+    <!-- For IXmlRepository (Data Protection keys); ASP.NET Core comes from the host's shared framework -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
   </ItemGroup>
   <!-- Only for eng/add-migration.sh, which builds the configuration EfDesign; never part of the plug-in -->

@@ -2,6 +2,10 @@
 
 async function request(path, init) {
   const response = await fetch(`/api/files${path}`, init);
+  if (response.status === 401) {
+    // The session ended; reloading sends the browser through sign-in and back here.
+    location.reload();
+  }
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
     throw new Error(problem?.detail ?? `${response.status} ${response.statusText}`);

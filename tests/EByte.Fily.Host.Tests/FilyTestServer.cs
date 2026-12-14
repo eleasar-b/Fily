@@ -1,7 +1,10 @@
 using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Host.Tests.Fakes;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -9,7 +12,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EByte.Fily.Host.Tests;
 
-/// <summary>A test server, by default with the files plug-in and fake stores in memory.</summary>
+/// <summary>
+/// A test server, by default with the files plug-in and fake stores in memory. Requests are signed in
+/// as a test user unless they carry <see cref="TestAuthenticationHandler.AnonymousHeader"/>.
+/// </summary>
 internal sealed class FilyTestServer : WebApplicationFactory<Program>
 {
     private readonly string? _ownedDirectory;
@@ -33,7 +39,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Creates a server that loads plug-ins.</summary>
     /// <param name="pluginDirectory">The folder to load plug-ins from.</param>
     /// <param name="settings">Configuration settings for the plug-ins.</param>
-    /// <param name="fakeMetadataAndLeases">Whether to use fakes for the metadata store and the leases instead of a plug-in.</param>
+    /// <param name="fakeMetadataAndLeases">Whether to use fakes for the metadata store, the leases and the Data Protection keys instead of a plug-in.</param>
     /// <param name="fakeBlobs">Whether to use a fake blob store instead of a plug-in.</param>
     public FilyTestServer(string pluginDirectory, IReadOnlyDictionary<string, string> settings, bool fakeMetadataAndLeases, bool fakeBlobs)
     {
@@ -51,6 +57,12 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
 
     /// <summary>Gets the fake lease provider, so a test can hold a lease.</summary>
     public InMemoryLeaseProvider LeaseProvider { get; } = new();
+
+    /// <summary>Gets a value indicating whether the fake sign-in provider is used instead of a plug-in; default <see langword="true"/>.</summary>
+    public bool FakeSignIn { get; init; } = true;
+
+    /// <summary>Gets the clock the host uses, if it is not the system clock.</summary>
+    public TimeProvider? TimeProvider { get; init; }
 
     /// <inheritdoc />
     public override async ValueTask DisposeAsync()
@@ -77,12 +89,26 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
             {
                 services.AddSingleton<IMetadataStore>(MetadataStore);
                 services.AddSingleton<ILeaseProvider>(LeaseProvider);
+                services.AddSingleton<IXmlRepository, InMemoryXmlRepository>();
             }
 
             if (_fakeBlobs)
             {
                 services.AddSingleton<IBlobStore>(BlobStore);
             }
+
+            if (FakeSignIn)
+            {
+                services.AddSingleton<ISignInProvider, FakeSignInProvider>();
+            }
+
+            if (TimeProvider is not null)
+            {
+                services.AddSingleton(TimeProvider);
+            }
+
+            services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>(TestAuthenticationHandler.SchemeName, null);
+            services.PostConfigure<AuthenticationOptions>(authenticationOptions => authenticationOptions.DefaultAuthenticateScheme = TestAuthenticationHandler.SchemeName);
         });
     }
 }

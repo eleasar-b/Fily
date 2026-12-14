@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using EByte.Fily.Contracts.Coordination;
 using EByte.Splicer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Xunit;
@@ -104,6 +105,24 @@ public sealed class PluginTests : IDisposable
         await lost.Task.WaitAsync(TimeSpan.FromSeconds(30));
         await using var secondLease = await secondLeases.TryAcquireAsync(name, CancellationToken.None);
         Assert.NotNull(secondLease);
+    }
+
+    /// <summary>
+    /// Two pods share the Data Protection keys through PostgreSQL, so a session cookie that one pod
+    /// protected is valid on the other.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task SharesDataProtectionKeysAcrossPods()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        await using var firstPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        await using var secondPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        var purpose = "test-" + Guid.NewGuid().ToString("N");
+
+        var protectedText = firstPod.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(purpose).Protect("session");
+        var text = secondPod.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(purpose).Unprotect(protectedText);
+
+        Assert.Equal("session", text);
     }
 
     /// <summary>The PostgreSQL plug-in (EF Core, Npgsql) can be unloaded completely after it served requests.</summary>

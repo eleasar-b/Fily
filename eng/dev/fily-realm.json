@@ -1,0 +1,31 @@
+{
+  "realm": "fily",
+  "enabled": true,
+  "clients": [
+    {
+      "clientId": "fily",
+      "name": "Fily",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "fily-development",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:5000/signin-oidc"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5000/signout-callback-oidc"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "demo",
+      "enabled": true,
+      "email": "demo@example.com",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "User",
+      "credentials": [{ "type": "password", "value": "demo", "temporary": false }]
+    }
+  ]
+}

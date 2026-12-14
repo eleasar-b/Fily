@@ -58,10 +58,13 @@ jobs:
 
       - name: Helm lint and kubeconform
         run: |
-          helm lint charts/fily --strict
-          # The default values and a production-like setup with an external database
-          helm template fily charts/fily | kubeconform -strict -summary
+          trial="--set url=http://localhost:8080 --set keycloak.enabled=true --set keycloak.url=http://localhost:8081"
+          helm lint charts/fily --strict $trial
+          # A trial with the bundled PostgreSQL and Keycloak, and a production-like setup with an
+          # external database and identity provider
+          helm template fily charts/fily $trial | kubeconform -strict -summary
           helm template fily charts/fily --set postgresql.enabled=false --set database.existingSecret=fily-db \
+            --set oidc.authority=https://login.example.com/realms/fily --set oidc.existingSecret=fily-oidc \
             --set imagePullSecrets[0].name=ghcr | kubeconform -strict -summary
 
       # The npm dependencies; the NuGet ones are scanned in the image (deps.json files)
@@ -122,7 +125,7 @@ jobs:
           curl -fsSLo kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
           sudo install kind /usr/local/bin/kind && rm kind
 
-      - name: Kill pods during an upload
+      - name: Sign in, and kill pods during an upload
         run: eng/kind/test.sh
 
   image:

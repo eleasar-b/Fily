@@ -9,7 +9,10 @@ internal static class TestPlugins
     /// <summary>The file system blob store.</summary>
     public const string FileSystemBlobs = "EByte.Fily.Plugins.FileSystemBlobs";
 
-    /// <summary>The PostgreSQL metadata store and leases.</summary>
+    /// <summary>The OpenID Connect sign-in.</summary>
+    public const string Oidc = "EByte.Fily.Plugins.Oidc";
+
+    /// <summary>The PostgreSQL metadata store, leases and Data Protection keys.</summary>
     public const string PostgreSql = "EByte.Fily.Plugins.PostgreSql";
 
     /// <summary>Copies plug-ins into a plug-in folder.</summary>
