@@ -66,9 +66,10 @@ The chart runs two Fily pods behind one service, with startup, liveness and read
 drains. Every pod can serve every request, including the next part of an upload another pod
 started. What the pods share:
 
-- **PostgreSQL** for metadata, leases and the Data Protection keys that protect session cookies,
-  so a session works on every pod. The keys are stored encrypted with a key encryption key from a
-  secret every pod mounts (see [Data Protection keys](#data-protection-keys)). By default the chart runs a single PostgreSQL pod, fine
+- **PostgreSQL** for metadata, leases, the event bus (see [Event bus](#event-bus)) and the Data
+  Protection keys that protect session cookies, so a session works on every pod. The keys are
+  stored encrypted with a key encryption key from a secret every pod mounts (see
+  [Data Protection keys](#data-protection-keys)). By default the chart runs a single PostgreSQL pod, fine
   for development and trials. In production give a connection string in a secret
   (`database.existingSecret`, key `connectionString`, and `postgresql.enabled=false`), and set
   `tcp_keepalives_idle=10`, `tcp_keepalives_interval=5` and `tcp_keepalives_count=3` on the server,
@@ -102,6 +103,19 @@ mid-request. An upload has at most 10,000 parts: the default part size of 16 MiB
 (`PartSizeMiB`, 5 to 512) allows files up to 160 GiB; each upload request holds one part in
 memory. Add a lifecycle rule to the bucket that
 aborts incomplete multipart uploads after some days, for uploads nobody finishes.
+
+### Event bus
+
+Plug-ins send small notices to every pod through `IEventBus` (`IFilyStores.Events`): publish JSON of
+at most 4 KiB on a topic such as `settings.changed`, subscribe to a topic. `Fily:EventBus` names the
+plug-in that provides the bus; without it the database plug-in's bus is used, which for
+PostgreSQL is LISTEN/NOTIFY on one extra connection per pod, so no further service is needed.
+
+Delivery is at most once: a pod whose bus connection is down misses the events of that time. The
+bus therefore signals every (re)connection (`SubscribeConnected`), and a consumer reloads its state
+there, for example by comparing a version number in the database. Events are not part of a
+database transaction: publish after the commit. A plug-in's subscriptions end when the plug-in is
+unloaded.
 
 ## Behind a reverse proxy
 

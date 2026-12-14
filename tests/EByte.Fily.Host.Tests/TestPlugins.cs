@@ -1,6 +1,9 @@
 namespace EByte.Fily.Host.Tests;
 
-/// <summary>Copies built plug-ins out of <c>artifacts/plugins</c>, where every plug-in deploys itself.</summary>
+/// <summary>
+/// Copies built plug-ins out of <c>artifacts/plugins</c>, where every plug-in deploys itself, or out of
+/// <c>artifacts/test-plugins</c> for plug-ins that exist only for tests.
+/// </summary>
 internal static class TestPlugins
 {
     /// <summary>The files plug-in.</summary>
@@ -14,6 +17,9 @@ internal static class TestPlugins
 
     /// <summary>The PostgreSQL metadata store, leases and Data Protection keys.</summary>
     public const string PostgreSql = "EByte.Fily.Plugins.PostgreSql";
+
+    /// <summary>The test plug-in that answers events; see <c>EByte.Fily.TestPlugins.EventEcho</c>.</summary>
+    public const string EventEcho = "EByte.Fily.TestPlugins.EventEcho";
 
     /// <summary>The S3 blob store.</summary>
     public const string S3Blobs = "EByte.Fily.Plugins.S3Blobs";
@@ -33,6 +39,11 @@ internal static class TestPlugins
         foreach (var pluginName in pluginNames)
         {
             var source = Path.Combine(repositoryRoot.FullName, "artifacts", "plugins", pluginName);
+            if (!Directory.Exists(source))
+            {
+                source = Path.Combine(repositoryRoot.FullName, "artifacts", "test-plugins", pluginName);
+            }
+
             var target = Path.Combine(pluginDirectory, pluginName);
             foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
             {

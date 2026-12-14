@@ -1,10 +1,12 @@
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.PostgreSql;
 using EByte.Fily.Plugins.PostgreSql.Data;
 using EByte.Fily.Plugins.PostgreSql.DataProtection;
 using EByte.Fily.Plugins.PostgreSql.Leases;
+using EByte.Fily.Plugins.PostgreSql.Messaging;
 using EByte.Fily.Plugins.PostgreSql.Metadata;
 using EByte.Fily.Plugins.PostgreSql.Users;
 using EByte.Splicer;
@@ -12,15 +14,16 @@ using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
-[assembly: SplicerPlugin("b8e2a6d4-3c1f-4e7a-9b5d-0f6c8a2e4d17", "Fily.PostgreSql", DisplayName = "PostgreSQL metadata store, accounts, leases and Data Protection keys")]
+[assembly: SplicerPlugin("b8e2a6d4-3c1f-4e7a-9b5d-0f6c8a2e4d17", "Fily.PostgreSql", DisplayName = "PostgreSQL metadata store, accounts, leases, event bus and Data Protection keys")]
 
 namespace EByte.Fily.Plugins.PostgreSql;
 
 /// <summary>
 /// Keeps the accounts, the file tree and its grants, the unfinished uploads and the Data Protection keys in PostgreSQL, and hands
-/// out leases as advisory locks.
+/// out leases as advisory locks and events through LISTEN and NOTIFY.
 /// </summary>
 public sealed class PostgreSqlPlugin : IPlugin
 {
@@ -46,6 +49,13 @@ public sealed class PostgreSqlPlugin : IPlugin
         services.AddSingleton<ILeaseProvider>(serviceProvider =>
         {
             return new PostgreSqlLeaseProvider(ReadConnectionString(serviceProvider.GetRequiredService<IConfiguration>()));
+        });
+        services.AddSingleton<IEventBus>(serviceProvider =>
+        {
+            return new PostgreSqlEventBus(
+                serviceProvider.GetRequiredService<NpgsqlDataSource>(),
+                ReadConnectionString(serviceProvider.GetRequiredService<IConfiguration>()),
+                serviceProvider.GetRequiredService<ILogger<PostgreSqlEventBus>>());
         });
     }
 
