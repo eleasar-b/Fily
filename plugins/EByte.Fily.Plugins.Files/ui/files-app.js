@@ -4,14 +4,16 @@ import { contentUrl, createFolder, getChildren, getFolder, getPath, getRoot } fr
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
 import "./access-dialog.js";
+import "./share-dialog.js";
 import "./upload-list.js";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const canWrite = node => ["Write", "Share", "Manage"].includes(node?.access);
+const canShare = node => ["Share", "Manage"].includes(node?.access);
 
 /**
- * The Files app: a folder with its files, breadcrumbs, a new-folder form, uploads and the
- * manage-access dialog. Route: "" (the person's home folder) or "/{folderId}".
+ * The Files app: a folder with its files, breadcrumbs, a new-folder form, uploads, and the
+ * manage-access and share dialogs. Route: "" (the person's home folder) or "/{folderId}".
  */
 class FilesApp extends LitElement {
   static properties = {
@@ -94,6 +96,10 @@ class FilesApp extends LitElement {
     this.renderRoot.querySelector("fily-access-dialog").show(node);
   }
 
+  _share(node) {
+    this.renderRoot.querySelector("fily-share-dialog").show(node);
+  }
+
   _crumb(folder) {
     // A home folder has no name: the person's own is "Files", another person's is only reachable when shared.
     return folder.parentId ? folder.name : folder.ownerId === window.fily.user.id ? "Files" : "Shared";
@@ -109,6 +115,8 @@ class FilesApp extends LitElement {
               : html`<a href="/files/${folder.id}">${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
           </nav>
           <div class="fy-row">
+            ${canShare(this._folder) && this._folder.parentId ? html`
+              <button class="fy-btn fy-btn--secondary" @click=${() => this._share(this._folder)}>${icon(icons.link)}Share</button>` : null}
             ${this._folder?.access === "Manage" && this._folder.parentId ? html`
               <button class="fy-btn fy-btn--secondary" @click=${() => this._manageAccess(this._folder)}>${icon(icons.people)}Manage access</button>` : null}
             <button class="fy-btn fy-btn--secondary" @click=${this._startCreating} ?disabled=${!canWrite(this._folder)}>
@@ -137,10 +145,13 @@ class FilesApp extends LitElement {
                   ${node.kind === "Folder"
                     ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="/files/${node.id}" style="color: inherit">${node.name}</a></span>`
                     : html`<span>${icon(icons.file)}<a href=${contentUrl(node.id)} download=${node.name} style="color: inherit">${node.name}</a></span>`}
+                  ${node.hasLink ? html`<span class="fy-badge fy-badge--shared" title="Anyone with the link can open it">${icon(icons.link)}Link</span>` : null}
                 </td>
                 <td>${node.kind === "Folder" ? "" : formatSize(node.size)}</td>
                 <td>${dateFormat.format(new Date(node.modified))}</td>
-                <td>${node.access === "Manage" ? html`
+                <td>${canShare(node) ? html`
+                  <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Share ${node.name}" title="Share by link"
+                    @click=${() => this._share(node)}>${icon(icons.link)}</button>` : null}${node.access === "Manage" ? html`
                   <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Manage access to ${node.name}" title="Manage access"
                     @click=${() => this._manageAccess(node)}>${icon(icons.people)}</button>` : null}</td>
               </tr>`)}
@@ -148,6 +159,7 @@ class FilesApp extends LitElement {
         </table>
         ${this._folder && this._children.length === 0 ? html`<p class="fy-muted">This folder is empty.</p>` : null}
         <fily-access-dialog></fily-access-dialog>
+        <fily-share-dialog @changed=${this._load}></fily-share-dialog>
       </div>`;
   }
 }

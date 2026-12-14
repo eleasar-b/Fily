@@ -1,12 +1,13 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Sharing;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.PostgreSql.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace EByte.Fily.Plugins.PostgreSql.Data;
 
-/// <summary>The PostgreSQL tables of the accounts, the file tree and its grants, the unfinished uploads and the Data Protection keys.</summary>
+/// <summary>The PostgreSQL tables of the accounts, the file tree with its grants and share links, the unfinished uploads and the Data Protection keys.</summary>
 internal sealed class FilyDbContext : DbContext
 {
     /// <summary>Creates the context.</summary>
@@ -21,6 +22,9 @@ internal sealed class FilyDbContext : DbContext
 
     /// <summary>Gets the grants on folders and files.</summary>
     public DbSet<Grant> Grants => Set<Grant>();
+
+    /// <summary>Gets the share links of folders and files.</summary>
+    public DbSet<ShareLink> ShareLinks => Set<ShareLink>();
 
     /// <summary>Gets the accounts of the people who have signed in.</summary>
     public DbSet<UserAccount> Users => Set<UserAccount>();
@@ -52,6 +56,13 @@ internal sealed class FilyDbContext : DbContext
             entityTypeBuilder.Property(g => g.AccessLevel).HasConversion<short>();
             entityTypeBuilder.HasOne<Node>().WithMany().HasForeignKey(g => g.NodeId).OnDelete(DeleteBehavior.Cascade);
             entityTypeBuilder.HasIndex(g => new { g.PrincipalKind, g.PrincipalId });
+        });
+        modelBuilder.Entity<ShareLink>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_share_links");
+            entityTypeBuilder.HasKey(s => s.NodeId);
+            entityTypeBuilder.HasIndex(s => s.Token).IsUnique();
+            entityTypeBuilder.HasOne<Node>().WithMany().HasForeignKey(s => s.NodeId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<UserAccount>(entityTypeBuilder =>
         {

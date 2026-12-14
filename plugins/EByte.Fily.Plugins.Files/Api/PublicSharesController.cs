@@ -1,0 +1,84 @@
+using EByte.Fily.Plugins.Files.Sharing;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace EByte.Fily.Plugins.Files.Api;
+
+/// <summary>
+/// The HTTP API of share links below <c>/api/files/public/{token}</c>, for anyone who has a link,
+/// without sign-in. A link that does not work answers 404, a missing or wrong password 403. The right
+/// password sets a cookie that holds the unlock ticket, valid for this link only.
+/// </summary>
+[ApiController]
+[AllowAnonymous]
+[FilesExceptionFilter]
+[Route("public/{token}")]
+public sealed class PublicSharesController : ControllerBase
+{
+    private const string UnlockCookieName = "fily_link";
+
+    private readonly PublicShareService _publicShareService;
+
+    /// <summary>Creates the controller.</summary>
+    /// <param name="publicShareService">Opens share links.</param>
+    public PublicSharesController(PublicShareService publicShareService)
+    {
+        _publicShareService = publicShareService;
+    }
+
+    private string? UnlockTicket => Request.Cookies[UnlockCookieName];
+
+    /// <summary>Returns what the link's visitors see before they open it.</summary>
+    /// <param name="token">The link's token.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The shared folder or file and whether the password is needed.</returns>
+    [HttpGet("")]
+    public Task<PublicShare> GetShare(string token, CancellationToken cancellationToken)
+    {
+        return _publicShareService.GetShareAsync(token, UnlockTicket, cancellationToken);
+    }
+
+    /// <summary>Checks the link's password; the right one sets the unlock cookie.</summary>
+    /// <param name="token">The link's token.</param>
+    /// <param name="unlockRequest">The password.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>204.</returns>
+    [HttpPost("unlock")]
+    public async Task<IActionResult> Unlock(string token, UnlockRequest unlockRequest, CancellationToken cancellationToken)
+    {
+        var unlockTicket = await _publicShareService.UnlockAsync(token, unlockRequest.Password ?? string.Empty, cancellationToken);
+        Response.Cookies.Append(UnlockCookieName, unlockTicket, new CookieOptions
+        {
+            // Only this link's API gets it; the ticket inside expires on its own.
+            Path = $"{Request.PathBase}/api/files/public/{token}",
+            HttpOnly = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+        });
+        return NoContent();
+    }
+
+    /// <summary>Returns the shared folder or a folder below it, with its contents.</summary>
+    /// <param name="token">The link's token.</param>
+    /// <param name="folderId">The folder's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The folder.</returns>
+    [HttpGet("folders/{folderId:guid}")]
+    public Task<PublicFolder> GetFolder(string token, Guid folderId, CancellationToken cancellationToken)
+    {
+        return _publicShareService.GetFolderAsync(token, folderId, UnlockTicket, cancellationToken);
+    }
+
+    /// <summary>Downloads the shared file or a file below the shared folder.</summary>
+    /// <param name="token">The link's token.</param>
+    /// <param name="fileId">The file's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The file's content.</returns>
+    [HttpGet("files/{fileId:guid}/content")]
+    public async Task<IActionResult> GetContent(string token, Guid fileId, CancellationToken cancellationToken)
+    {
+        var (file, content) = await _publicShareService.OpenFileAsync(token, fileId, UnlockTicket, cancellationToken);
+        return File(content, "application/octet-stream", file.Name, enableRangeProcessing: content.CanSeek);
+    }
+}

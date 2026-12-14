@@ -199,7 +199,7 @@ that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect UR
   owner. Their blobs stay in the blob store; start with an empty one to get the space back.
 - **Access.** The owner may do everything. Others need a grant on the folder or file, or on a
   folder above it: `Read` (view, download), `Write` (also upload, create folders), `Share` (also
-  share links, later), `Manage` (also change access). Grants go to a person or to a group of the
+  share links), `Manage` (also change access). Grants go to a person or to a group of the
   identity provider. For each person or group the grant closest to the node counts; someone in
   several groups gets the highest. Folders and files a person may not read answer 404, missing
   rights 403. Administrators manage accounts, not other people's files.
@@ -211,6 +211,13 @@ that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect UR
   an upload can continue it, and only while it is active: 24 hours without bytes and it answers 404,
   and the client starts over. Once an hour one pod discards such uploads and their bytes.
 - **Disabled accounts** get 403 on every request.
+- **Share links.** People with `Share` access can create one public link per folder or file
+  (`/s/{token}`, 128 random bits), with an optional password and expiry date. Anyone with the link
+  can view and download the node and everything below it, without signing in; nothing outside it.
+  A link works only while it has not expired and its creator may still share the node, so taking
+  that access away, or disabling the account, stops it. The right password sets a cookie for that
+  link only, valid for 12 hours or until the password changes. Ten password attempts per link in
+  five minutes, then 429 (counted per pod for now).
 
 | Setting | What |
 | --- | --- |
@@ -226,7 +233,9 @@ response, as names without a path.
 The host serves a small shell (`src/EByte.Fily.Host/wwwroot`): top bar, navigation, the design
 tokens and the `fy-*` component styles. Every plug-in with a frontend brings its own app as a
 JavaScript module; the shell finds them through `GET /api/shell/apps` and imports each one. The
-browser paths of the shell are client routes: the host answers them with `index.html`.
+browser paths of the shell are client routes: the host answers them with `index.html`. Share
+links (`/s/{token}`) get `share.html` instead, a public page without the shell that loads the Files
+plug-in's `share.js`; plug-in frontends are served without sign-in for it, as they hold no data.
 
 A plug-in gets a frontend like the Files plug-in does:
 
@@ -246,7 +255,7 @@ The other extension points (file actions, New menu, file viewers) come later.
 
 ## HTTP API
 
-Every call needs a session (see [Sign-in](#sign-in)).
+Every call needs a session (see [Sign-in](#sign-in)), except those below `/api/files/public`.
 
 | Method and path | What |
 | --- | --- |
@@ -266,6 +275,13 @@ Every call needs a session (see [Sign-in](#sign-in)).
 | `GET /api/files/{id}/access` | Owner and grants of a folder or file, inherited ones with the folder they come from (`Manage`) |
 | `PUT /api/files/{id}/access` `{"principalKind": "User", "principalId": "...", "accessLevel": "Read"}` | Adds or changes a grant (`Manage`); `principalKind` `Group` takes a group name |
 | `DELETE /api/files/{id}/access?principalKind=&principalId=` | Removes a grant (`Manage`) |
+| `GET /api/files/{id}/link` | The share link of a folder or file: `path`, `expires`, `hasPassword` (`Share`); 204 if none |
+| `PUT /api/files/{id}/link` `{"expires": null, "passwordRequired": true, "password": "..."}` | Creates the link or changes its settings, keeping its URL (`Share`); `password` `null` keeps the current one |
+| `DELETE /api/files/{id}/link` | Removes the link (`Share`) |
+| `GET /api/files/public/{token}` | Without sign-in: the shared node, who shared it, expiry, and whether the password is still needed |
+| `POST /api/files/public/{token}/unlock` `{"password": "..."}` | Without sign-in: checks the password and sets the link's cookie (204, 403, 429) |
+| `GET /api/files/public/{token}/folders/{id}` | Without sign-in: a folder in the link, with `path` from the shared folder and `children` |
+| `GET /api/files/public/{token}/files/{id}/content` | Without sign-in: downloads a file in the link |
 | `GET /api/shell/apps` | The plug-in frontends for the web UI |
 | `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint of the host. The files plug-in checks and completes uploads: metadata `filename` (required), `parentId` (default: the uploader's home folder; needs `Write`). A taken name gets a number: `report (2).pdf`. |
 

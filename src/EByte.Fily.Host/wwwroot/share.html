@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Shared with you · Fily</title>
+  <link rel="stylesheet" href="/shell/tokens.css">
+  <link rel="stylesheet" href="/shell/fily.css">
+  <style>
+    html, body { min-height: 100%; margin: 0; }
+    body.fy { background: var(--surface-50); }
+  </style>
+  <script>
+    // Follow the system's light or dark setting, as the shell does.
+    const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => document.documentElement.setAttribute("data-theme", darkQuery.matches ? "dark" : "light");
+    darkQuery.addEventListener("change", applyTheme);
+    applyTheme();
+  </script>
+  <!-- The public page of share links (/s/{token}), without sign-in; the Files plug-in renders it. -->
+  <script type="module" src="/apps/files/share.js"></script>
+</head>
+<body class="fy">
+  <fily-share-page></fily-share-page>
+</body>
+</html>

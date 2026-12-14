@@ -37,7 +37,8 @@ webApplication.UseAuthentication();
 webApplication.UseMiddleware<UserAccountMiddleware>();
 webApplication.UseAuthorization();
 webApplication.MapPluginControllers();
-webApplication.MapPluginStaticFiles();
+// Plug-in frontends are code without data, like the shell's files; the public share page needs them without sign-in.
+webApplication.MapPluginStaticFiles().AllowAnonymous();
 webApplication.MapFilyHealthChecks();
 webApplication.MapUploads();
 webApplication.MapIdentity();
