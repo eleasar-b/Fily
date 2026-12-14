@@ -22,6 +22,14 @@ internal static class OidcOptionsSetup
         openIdConnectOptions.SignOutScheme = IdentityDefaults.SessionScheme;
         openIdConnectOptions.ResponseType = "code";
         openIdConnectOptions.Scope.Add("email");
+
+        // A refresh token that is not bound to the identity provider's browser session, so its idle
+        // and maximum times (30 minutes and 10 hours in Keycloak) do not end Fily sessions or long
+        // uploads; disabling the person still makes the next check fail.
+        openIdConnectOptions.Scope.Add("offline_access");
+
+        // A session check runs inside a request: a hanging identity provider must not hold it long.
+        openIdConnectOptions.BackchannelTimeout = TimeSpan.FromSeconds(10);
         openIdConnectOptions.MapInboundClaims = false;
         openIdConnectOptions.TokenValidationParameters.NameClaimType = "name";
         openIdConnectOptions.GetClaimsFromUserInfoEndpoint = true;

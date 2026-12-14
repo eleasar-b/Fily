@@ -16,4 +16,10 @@ internal static partial class OidcLog
     /// <param name="error">The identity provider's error description.</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "The identity provider ended a session: {Error}.")]
     public static partial void SessionEnded(ILogger logger, string? error);
+
+    /// <summary>Logs that a refresh token could not be revoked at sign-out.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="reason">What went wrong.</param>
+    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Could not revoke the refresh token at sign-out ({Reason}).")]
+    public static partial void RevocationFailed(ILogger logger, string reason);
 }

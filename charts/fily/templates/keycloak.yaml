@@ -25,6 +25,7 @@
     "enabled" true
     "email" (printf "%s@example.com" .Values.keycloak.demoUser.username)
     "emailVerified" true
+    "realmRoles" (list "offline_access")
     "firstName" "Demo"
     "lastName" "User"
     "credentials" (list (dict "type" "password" "value" $demoPassword "temporary" false)))) }}

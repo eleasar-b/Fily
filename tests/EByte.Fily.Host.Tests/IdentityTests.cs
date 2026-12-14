@@ -122,6 +122,33 @@ public sealed class IdentityTests
         Assert.Equal(6, filyTestServer.SignInProvider.Revalidations);
     }
 
+    /// <summary>
+    /// The shell's heartbeat checks the session sooner than other requests do, so while the web UI
+    /// is open the check never runs in a request the person waits for.
+    /// </summary>
+    [Fact]
+    public async Task HeartbeatChecksBeforeOtherRequests()
+    {
+        var manualTimeProvider = new ManualTimeProvider();
+        await using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider };
+        using var httpClient = AnonymousClient(filyTestServer);
+        await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
+
+        manualTimeProvider.Advance(TimeSpan.FromMinutes(11));
+        using (var httpResponseMessage = await httpClient.GetAsync("/api/me"))
+        {
+            Assert.Equal(HttpStatusCode.OK, httpResponseMessage.StatusCode);
+        }
+
+        Assert.Equal(0, filyTestServer.SignInProvider.Revalidations);
+        using (var httpResponseMessage = await httpClient.GetAsync("/api/session/heartbeat"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, httpResponseMessage.StatusCode);
+        }
+
+        Assert.Equal(1, filyTestServer.SignInProvider.Revalidations);
+    }
+
     /// <summary>A session the identity provider has ended stops working at the next check.</summary>
     [Fact]
     public async Task SessionEndsWhenTheIdentityProviderEndsIt()

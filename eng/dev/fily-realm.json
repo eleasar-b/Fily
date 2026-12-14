@@ -23,6 +23,7 @@
       "enabled": true,
       "email": "demo@example.com",
       "emailVerified": true,
+      "realmRoles": ["offline_access"],
       "firstName": "Demo",
       "lastName": "User",
       "credentials": [{ "type": "password", "value": "demo", "temporary": false }]

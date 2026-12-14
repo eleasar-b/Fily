@@ -50,22 +50,11 @@ internal sealed class OidcSignInProvider : ISignInProvider
         }
 
         var logger = _loggerFactory.CreateLogger<OidcSignInProvider>();
-        var openIdConnectOptions = _optionsMonitor.Get(SchemeName);
         var cancellationToken = httpContext.RequestAborted;
         try
         {
-            var openIdConnectConfiguration = await openIdConnectOptions.ConfigurationManager!.GetConfigurationAsync(cancellationToken);
-            using var httpRequestMessage = new HttpRequestMessage(HttpMethod.Post, openIdConnectConfiguration.TokenEndpoint)
-            {
-                Content = new FormUrlEncodedContent(new Dictionary<string, string>
-                {
-                    ["grant_type"] = "refresh_token",
-                    ["refresh_token"] = refreshToken,
-                    ["client_id"] = openIdConnectOptions.ClientId!,
-                    ["client_secret"] = openIdConnectOptions.ClientSecret ?? "",
-                }),
-            };
-            using var httpResponseMessage = await openIdConnectOptions.Backchannel.SendAsync(httpRequestMessage, cancellationToken);
+            var openIdConnectConfiguration = await _optionsMonitor.Get(SchemeName).ConfigurationManager!.GetConfigurationAsync(cancellationToken);
+            using var httpResponseMessage = await PostAsync(openIdConnectConfiguration.TokenEndpoint, ("grant_type", "refresh_token"), ("refresh_token", refreshToken), cancellationToken);
             var openIdConnectMessage = new OpenIdConnectMessage(await httpResponseMessage.Content.ReadAsStringAsync(cancellationToken));
             if (httpResponseMessage.IsSuccessStatusCode)
             {
@@ -101,8 +90,52 @@ internal sealed class OidcSignInProvider : ISignInProvider
     /// <inheritdoc />
     public async Task SignOutAsync(HttpContext httpContext, AuthenticationProperties authenticationProperties)
     {
+        await RevokeRefreshTokenAsync(authenticationProperties.GetTokenValue("refresh_token"), httpContext.RequestAborted);
         var openIdConnectHandler = await CreateHandlerAsync(httpContext);
         await openIdConnectHandler.SignOutAsync(authenticationProperties);
+    }
+
+    /// <summary>
+    /// Ends the offline session of a refresh token at the identity provider (RFC 7009). Signing out
+    /// ends the browser session there, but not the offline session that offline_access started.
+    /// </summary>
+    private async Task RevokeRefreshTokenAsync(string? refreshToken, CancellationToken cancellationToken)
+    {
+        if (refreshToken is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var openIdConnectConfiguration = await _optionsMonitor.Get(SchemeName).ConfigurationManager!.GetConfigurationAsync(cancellationToken);
+            if (!string.IsNullOrEmpty(openIdConnectConfiguration.RevocationEndpoint))
+            {
+                using var httpResponseMessage = await PostAsync(openIdConnectConfiguration.RevocationEndpoint, ("token", refreshToken), ("token_type_hint", "refresh_token"), cancellationToken);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or ArgumentException or OperationCanceledException)
+        {
+            // Sign-out goes on: the cookie with the token is deleted, and the offline session expires when idle.
+            OidcLog.RevocationFailed(_loggerFactory.CreateLogger<OidcSignInProvider>(), ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Posts a form to an endpoint of the identity provider, authenticated with the client id and secret.</summary>
+    private Task<HttpResponseMessage> PostAsync(string? endpoint, (string Name, string Value) first, (string Name, string Value) second, CancellationToken cancellationToken)
+    {
+        var openIdConnectOptions = _optionsMonitor.Get(SchemeName);
+        var httpRequestMessage = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                [first.Name] = first.Value,
+                [second.Name] = second.Value,
+                ["client_id"] = openIdConnectOptions.ClientId!,
+                ["client_secret"] = openIdConnectOptions.ClientSecret ?? "",
+            }),
+        };
+        return openIdConnectOptions.Backchannel.SendAsync(httpRequestMessage, cancellationToken);
     }
 
     private static void StoreNewTokens(AuthenticationProperties authenticationProperties, OpenIdConnectMessage openIdConnectMessage)

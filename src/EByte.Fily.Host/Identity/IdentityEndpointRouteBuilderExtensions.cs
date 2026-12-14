@@ -8,7 +8,7 @@ namespace EByte.Fily.Host.Identity;
 internal static class IdentityEndpointRouteBuilderExtensions
 {
     /// <summary>
-    /// Maps <c>GET /api/me</c>, the signed-in person, and <c>POST /auth/sign-out</c>, which ends the
+    /// Maps <c>GET /api/me</c>, the signed-in person, the shell's heartbeat, and <c>POST /auth/sign-out</c>, which ends the
     /// session here and at the identity provider. Sign-out is a POST, so another site cannot sign
     /// people out with a link; the session cookie is SameSite=Lax and not sent with cross-site posts.
     /// </summary>
@@ -22,10 +22,23 @@ internal static class IdentityEndpointRouteBuilderExtensions
             return new CurrentUser(subject, name, claimsPrincipal.FindFirstValue("email"));
         });
 
+        // The shell calls it every few minutes, so the session check runs here and not in a request the person waits for.
+        endpoints.MapGet(SessionRevalidation.HeartbeatPath, () =>
+        {
+            return Results.NoContent();
+        });
+
         endpoints.MapPost("/auth/sign-out", async (HttpContext httpContext) =>
         {
-            // The provider first: it may need the session's tokens, which the cookie holds.
-            await httpContext.SignOutAsync(SignInProviderAuthenticationHandler.SchemeName, new AuthenticationProperties { RedirectUri = "/" });
+            // The provider first, with the session's tokens: it may revoke them, and the cookie holds them.
+            var authenticationProperties = new AuthenticationProperties { RedirectUri = "/" };
+            var authenticateResult = await httpContext.AuthenticateAsync(IdentityDefaults.SessionScheme);
+            if (authenticateResult.Properties is not null)
+            {
+                authenticationProperties.StoreTokens(authenticateResult.Properties.GetTokens());
+            }
+
+            await httpContext.SignOutAsync(SignInProviderAuthenticationHandler.SchemeName, authenticationProperties);
             await httpContext.SignOutAsync(IdentityDefaults.SessionScheme);
         }).AllowAnonymous(); // A session that ended while the page was open must not send the browser through sign-in to a GET here.
     }

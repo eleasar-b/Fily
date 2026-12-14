@@ -12,8 +12,18 @@ namespace EByte.Fily.Host.Identity;
 /// </summary>
 internal static class SessionRevalidation
 {
-    /// <summary>How long a session is used before it is checked again.</summary>
+    /// <summary>How long a session is used before a request checks it again.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// How old the last check must be for the shell's heartbeat to check again: shorter than
+    /// <see cref="Interval"/>, so while the web UI is open the heartbeat checks first and no request
+    /// the person waits for does.
+    /// </summary>
+    public static readonly TimeSpan HeartbeatInterval = TimeSpan.FromMinutes(10);
+
+    /// <summary>The path of the shell's heartbeat.</summary>
+    public const string HeartbeatPath = "/api/session/heartbeat";
 
     private const string CheckedKey = "fily.checked";
 
@@ -40,7 +50,8 @@ internal static class SessionRevalidation
             && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
                 ? parsed
                 : DateTimeOffset.MinValue;
-        if (now - lastChecked < Interval)
+        var interval = httpContext.Request.Path == HeartbeatPath ? HeartbeatInterval : Interval;
+        if (now - lastChecked < interval)
         {
             return;
         }

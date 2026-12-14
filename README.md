@@ -140,17 +140,22 @@ shell's own files. Pages without one go to the identity provider; API calls get 
 - **The host** keeps the session in a cookie (`fily_session`, HttpOnly, SameSite=Lax, 8 hours,
   sliding). While a session is used, the host asks the identity provider every 15 minutes whether it
   is still valid, so access revoked there ends within 15 minutes, and a session lasts as long as the
-  identity provider allows. Its Data Protection keys come from a store plug-in (PostgreSQL), so every pod reads every
-  pod's cookies.
+  identity provider allows. An open web UI calls `GET /api/session/heartbeat` every 5 minutes, which
+  checks after 10 minutes already, so the session stays alive and the check never delays a click or
+  an upload. Its Data Protection keys come from a store plug-in (PostgreSQL), so every pod reads
+  every pod's cookies.
 - **A sign-in provider plug-in** (`ISignInProvider`) starts and ends sessions. The OIDC plug-in runs
   ASP.NET Core's OpenID Connect handler: authorization code flow with PKCE, the code returned in the
-  query (works over plain HTTP in development), only the id token kept in the session for sign-out.
-  A plug-in for local accounts could implement the same contract later. It keeps the refresh token
-  in the session too and checks the session with it every 15 minutes: the session ends when the
-  identity provider answers `invalid_grant` (session ended, person disabled), and stays when the
-  identity provider cannot be reached. Pods may refresh the same session at the same moment, so do
-  not turn on refresh token rotation for Fily's client. An identity provider that issues no refresh
-  token (some only with the `offline_access` scope) cannot be asked; its sessions end only when idle.
+  query (works over plain HTTP in development). A plug-in for local accounts could implement the
+  same contract later. It asks for `offline_access`, keeps the id token and the refresh token in the
+  session and checks the session with the refresh token: the session ends when the identity provider
+  answers `invalid_grant` (token revoked, person disabled), and stays when the identity provider
+  cannot be reached. With `offline_access` the session does not end when the browser session at the
+  identity provider idles out (Keycloak: "Offline Session Idle", 30 days by default). Sign-out
+  revokes the refresh token at the identity provider's `revocation_endpoint` and signs out there.
+  Pods may refresh the same session at the same moment, so do not turn on refresh token rotation
+  for Fily's client. An identity provider that issues no refresh token cannot be asked; its
+  sessions end only when idle.
 
 | Setting | What |
 | --- | --- |
@@ -192,6 +197,7 @@ Every call needs a session (see [Sign-in](#sign-in)).
 | --- | --- |
 | `GET /api/me` | The signed-in person: `subject`, `name`, `email` |
 | `POST /auth/sign-out` | Ends the session here and at the identity provider |
+| `GET /api/session/heartbeat` | Keeps the session alive and checks it at the identity provider (204) |
 | `GET /api/files/folders/root` | The root folder |
 | `GET /api/files/folders/{id}/children` | A folder's folders and files |
 | `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder |
