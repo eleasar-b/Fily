@@ -96,14 +96,25 @@ public sealed class FileService
     /// <returns>The nodes, folders first, then by name.</returns>
     public async Task<IReadOnlyList<NodeItem>> GetSharedWithMeAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var nodes = await _filyStores.Metadata.GetGrantedNodesAsync(userAccount.Id, userAccount.Groups, cancellationToken);
+        // Three queries however many nodes are shared: the nodes, all folders above them, their grants.
+        var metadata = _filyStores.Metadata;
+        var grantedNodes = await metadata.GetGrantedNodesAsync(userAccount.Id, userAccount.Groups, cancellationToken);
+        Guid[] nodeIds = [.. grantedNodes.Where(n => n.OwnerId != userAccount.Id).Select(n => n.Id).Distinct()];
+        var nodesById = (await metadata.GetNodesWithAncestorsAsync(nodeIds, cancellationToken)).ToDictionary(n => n.Id);
+        var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);
         var nodeItems = new List<NodeItem>();
-        foreach (var node in nodes.Where(n => n.OwnerId != userAccount.Id).DistinctBy(n => n.Id))
+        foreach (var nodeId in nodeIds)
         {
-            var nodeAccess = await TryGetAccessAsync(node.Id, userAccount, cancellationToken);
-            if (nodeAccess?.AccessLevel >= AccessLevel.Read)
+            var path = new List<Node>();
+            for (var node = nodesById.GetValueOrDefault(nodeId); node is not null; node = node.ParentId is { } parentId ? nodesById.GetValueOrDefault(parentId) : null)
             {
-                nodeItems.Add(NodeItem.From(nodeAccess.Node, nodeAccess.AccessLevel));
+                path.Insert(0, node);
+            }
+
+            var accessLevel = AccessResolver.Resolve(path, grants, userAccount);
+            if (accessLevel >= AccessLevel.Read)
+            {
+                nodeItems.Add(NodeItem.From(path[^1], accessLevel));
             }
         }
 

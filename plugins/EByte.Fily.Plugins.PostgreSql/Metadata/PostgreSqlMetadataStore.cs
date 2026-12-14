@@ -71,6 +71,20 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Node>> GetNodesWithAncestorsAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var ids = nodeIds.ToArray();
+        return await filyDbContext.Nodes.FromSql($"""
+            with recursive path as (
+                select n.* from fily_nodes n where n.id = any({ids})
+                union
+                select p.* from fily_nodes p join path on p.id = path.parent_id)
+            select id, parent_id, owner_id, kind, name, size, blob_id, created, modified from path
+            """).AsNoTracking().ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<bool> TryAddNodeAsync(Node node, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -88,7 +102,7 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
             // One check at a time per owner, on every pod; the lock ends with the transaction.
             var ownerId = uploadSession.OwnerId;
             await filyDbContext.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({QuotaLockKey(ownerId)})", cancellationToken);
-            // shortcut: abandoned sessions and their blobs are never deleted, only ignored here; add a cleanup job when storage matters.
+            // Expired sessions may still be here until the host's hourly cleanup removes them.
             var since = uploadSession.Created - UploadSession.Lifetime;
             var usedBytes = await filyDbContext.Nodes.Where(n => n.OwnerId == ownerId).SumAsync(n => n.Size, cancellationToken)
                 + await filyDbContext.UploadSessions.Where(u => u.OwnerId == ownerId && u.LastActivity > since).SumAsync(u => u.Length, cancellationToken);
@@ -118,6 +132,17 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
         await filyDbContext.UploadSessions
             .Where(u => u.Id == uploadSessionId)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastActivity, lastActivity), cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<UploadSession>> GetIdleUploadSessionsAsync(DateTimeOffset idleSince, int limit, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.UploadSessions.AsNoTracking()
+            .Where(u => u.LastActivity <= idleSince)
+            .OrderBy(u => u.LastActivity)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />

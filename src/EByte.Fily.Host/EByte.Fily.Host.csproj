@@ -2,6 +2,7 @@
   <ItemGroup>
     <PackageReference Include="EByte.Splicer.AspNetCore" Version="$(SplicerVersion)" />
     <PackageReference Include="tusdotnet" Version="2.13.0" />
+    <InternalsVisibleTo Include="EByte.Fily.Host.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\EByte.Fily.Contracts\EByte.Fily.Contracts.csproj" />

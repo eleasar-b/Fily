@@ -51,6 +51,17 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         }
     }
 
+    public async Task<IReadOnlyList<Node>> GetNodesWithAncestorsAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken)
+    {
+        var nodes = new List<Node>();
+        foreach (var nodeId in nodeIds)
+        {
+            nodes.AddRange(await GetPathAsync(nodeId, cancellationToken));
+        }
+
+        return [.. nodes.DistinctBy(n => n.Id)];
+    }
+
     public Task<IReadOnlyList<Node>> GetChildrenAsync(Guid parentId, CancellationToken cancellationToken)
     {
         lock (_lock)
@@ -101,6 +112,14 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
             }
 
             return Task.CompletedTask;
+        }
+    }
+
+    public Task<IReadOnlyList<UploadSession>> GetIdleUploadSessionsAsync(DateTimeOffset idleSince, int limit, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<UploadSession>>([.. _uploadSessions.Values.Where(u => u.LastActivity <= idleSince).OrderBy(u => u.LastActivity).Take(limit)]);
         }
     }
 

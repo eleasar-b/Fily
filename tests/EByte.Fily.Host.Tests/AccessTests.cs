@@ -74,6 +74,7 @@ public sealed class AccessTests
         await TusTestClient.PatchAsync(bob, location, 0, "abcd"u8.ToArray());
         var children = (await bob.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{projects.Id}/children"))!;
         var accessList = (await ada.GetFromJsonAsync<AccessListDto>($"/api/files/{archive.Id}/access"))!;
+        var shared = (await bob.GetFromJsonAsync<NodeDto[]>("/api/files/shared"))!;
 
         var file = Assert.Single(children, n => n.Kind == "File");
         Assert.Equal(adaId, file.OwnerId);
@@ -81,6 +82,7 @@ public sealed class AccessTests
         var entry = Assert.Single(accessList.Entries);
         Assert.Equal(("legal", "Read", null), (entry.PrincipalId, entry.AccessLevel, entry.InheritedFromId));
         Assert.Equal(adaId.ToString(), accessList.Owner.PrincipalId);
+        Assert.Equal([("Archive", "Read"), ("Projects", "Write")], shared.Select(n => (n.Name, n.Access)));
     }
 
     /// <summary>The access list shows grants from folders above; removing a grant takes the access away.</summary>
@@ -96,7 +98,7 @@ public sealed class AccessTests
         await SetAccessAsync(ada, projects.Id, "User", bobId, "Manage");
 
         var inherited = Assert.Single((await bob.GetFromJsonAsync<AccessListDto>($"/api/files/{design.Id}/access"))!.Entries);
-        using var removed = await ada.DeleteAsync($"/api/files/{projects.Id}/access?principalKind=User&principalId={bobId}");
+        using var removed = await ada.DeleteAsync($"/api/files/{projects.Id}/access?principalKind=User&principalId={bobId.ToUpperInvariant()}");
         using var afterRemoval = await bob.GetAsync($"/api/files/folders/{design.Id}");
 
         Assert.Equal(("bob", "Manage", projects.Id), (inherited.Name, inherited.AccessLevel, inherited.InheritedFromId));

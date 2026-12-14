@@ -95,6 +95,12 @@ public sealed class AccessService
     public async Task<AccessList> RemoveGrantAsync(Guid nodeId, PrincipalKind principalKind, string principalId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         await _fileService.GetAccessAsync(nodeId, null, userAccount, AccessLevel.Manage, cancellationToken);
+        // Grants store account ids in one spelling (see SetGrantAsync); match any spelling of the same id.
+        if (principalKind == PrincipalKind.User && Guid.TryParse(principalId, out var userId))
+        {
+            principalId = userId.ToString();
+        }
+
         await _filyStores.Metadata.RemoveGrantAsync(nodeId, principalKind, principalId, cancellationToken);
         return await GetAccessListAsync(nodeId, userAccount, cancellationToken);
     }

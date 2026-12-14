@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Host.Uploads;
 using EByte.Splicer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
@@ -114,6 +115,12 @@ public sealed class PluginTests : IDisposable
 
         Assert.Equal(3, httpResponseMessages.Count(r => r.StatusCode == System.Net.HttpStatusCode.Created));
         Assert.All(httpResponseMessages, r => r.Dispose());
+
+        // The cleanup's query runs against PostgreSQL and leaves these fresh uploads alone.
+        await firstPod.Services.GetRequiredService<ExpiredUploadCleanup>().RunOnceAsync(CancellationToken.None);
+        using var headRequest = TusTestClient.TusRequest(HttpMethod.Head, httpResponseMessages.First(r => r.StatusCode == System.Net.HttpStatusCode.Created).Headers.Location!.OriginalString);
+        using var headResponse = await secondClient.SendAsync(headRequest);
+        Assert.Equal(System.Net.HttpStatusCode.OK, headResponse.StatusCode);
     }
 
     /// <summary>A profile update from an old copy of an account keeps what an administrator set meanwhile.</summary>
