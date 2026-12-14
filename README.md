@@ -40,6 +40,9 @@ ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/EByte.Fily.Host
 curl localhost:5000/healthz/ready
 ```
 
+In Development the host creates its key encryption key in `artifacts/data/keys/kek` (see
+[Data Protection keys](#data-protection-keys)); keep it as long as the database.
+
 Without `FILY_TEST_POSTGRES` the tests that need PostgreSQL are skipped, without `FILY_TEST_S3`
 the tests of the S3 blob store.
 
@@ -64,7 +67,9 @@ drains. Every pod can serve every request, including the next part of an upload 
 started. What the pods share:
 
 - **PostgreSQL** for metadata, leases, the event bus (see [Event bus](#event-bus)) and the Data
-  Protection keys that protect session cookies, so a session works on every pod. By default the chart runs a single PostgreSQL pod, fine
+  Protection keys that protect session cookies, so a session works on every pod. The keys are
+  stored encrypted with a key encryption key from a secret every pod mounts (see
+  [Data Protection keys](#data-protection-keys)). By default the chart runs a single PostgreSQL pod, fine
   for development and trials. In production give a connection string in a secret
   (`database.existingSecret`, key `connectionString`, and `postgresql.enabled=false`), and set
   `tcp_keepalives_idle=10`, `tcp_keepalives_interval=5` and `tcp_keepalives_count=3` on the server,
@@ -111,6 +116,31 @@ bus therefore signals every (re)connection (`SubscribeConnected`), and a consume
 there, for example by comparing a version number in the database. Events are not part of a
 database transaction: publish after the commit. A plug-in's subscriptions end when the plug-in is
 unloaded.
+
+## Behind a reverse proxy
+
+Fily speaks plain HTTP on port 8080 and expects a reverse proxy that ends TLS in front of it: a
+Kubernetes ingress, Traefik, Caddy, nginx, HAProxy or a cloud load balancer. Two settings make it
+see the request the way the browser sent it:
+
+| Setting | What |
+| --- | --- |
+| `Fily:Url` | The URL people open Fily at, such as `https://files.example.com` (no path: Fily runs at the root of its host). Every request then counts as sent to this scheme and host, whatever the proxy forwards, so cookies get the `Secure` flag and sign-in builds its redirect URIs with it. The chart sets it from `url`. |
+| `Fily:TrustedProxies` | IP addresses and networks of proxies whose `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` headers Fily believes, comma-separated, such as `10.0.0.0/8, 192.168.1.10`. Loopback is always trusted. Along a chain of trusted proxies (CDN, then ingress) the client is the first address that is not one of them. Chart: `trustedProxies`. |
+
+`Fily:Url` is enough for cookies and sign-in, and needs no trust in headers. `Fily:TrustedProxies`
+adds the real client address (logs) and, without `Fily:Url`, scheme and host from the headers. List
+only proxies that set those headers themselves and drop what the client sent: Traefik, Caddy and
+ingress-nginx do; with plain nginx set `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`,
+`X-Forwarded-Proto $scheme` and `X-Forwarded-Host $host`. In Kubernetes the ingress controller's
+pods are the proxies, so list the cluster's pod network (such as `10.244.0.0/16`). The standard
+`Forwarded` header (RFC 7239) is not read; every common proxy sends the `X-Forwarded-*` ones. Do
+not set `ASPNETCORE_FORWARDEDHEADERS_ENABLED`: it believes those headers from anyone.
+
+```sh
+# One container behind a proxy on the same Docker network
+docker run -e Fily__Url=https://files.example.com -e Fily__TrustedProxies=172.16.0.0/12 ... ghcr.io/eleasar-b/fily
+```
 
 ## CI
 
@@ -199,7 +229,58 @@ shell's own files. Pages without one go to the identity provider; API calls get 
 | `Fily:Oidc:RequireHttpsMetadata` | `false` allows an HTTP authority (development only) |
 
 The plug-in stops the pod at start when the authority or the client id is missing. Behind a proxy
-that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect URI uses `https`.
+that ends TLS, set `Fily:Url` (see [Behind a reverse proxy](#behind-a-reverse-proxy)) so the
+redirect URI uses `https`.
+
+## Data Protection keys
+
+ASP.NET Core Data Protection keys protect the session cookie, the password cookie of share links and,
+later, secrets that administrators store in the settings. All pods share them through the key store
+plug-in (PostgreSQL). Before a key is stored, the host encrypts it with AES-256-GCM under a key
+encryption key (KEK) that is never in the database, so a copy of the database or a backup is not
+enough to forge sessions or read secrets. The KEK is a bootstrap setting: it comes only from an
+environment variable or a mounted file, never from the database or the web UI.
+
+| Setting | What |
+| --- | --- |
+| `Fily:DataProtection:KeyEncryptionKey` | The KEK: 32 random bytes in Base64 (`openssl rand -base64 32`) |
+| `Fily:DataProtection:KeyEncryptionKeyFile` | Or a file that holds it, such as a mounted secret |
+| `Fily:DataProtection:GenerateKeyEncryptionKey` | `true`: create `KeyEncryptionKeyFile` (mode 600) if it is missing. For a single container only |
+| `Fily:DataProtection:PreviousKeyEncryptionKeys` | Earlier KEKs, comma-separated, that only decrypt keys stored before a rotation |
+
+- **Without a KEK Fily does not start**, and says which setting is missing; it never falls back to
+  storing keys unencrypted. It also does not start when a key in use is encrypted with a KEK it
+  does not have (a wrong key, or a previous key left out after a rotation), because it would
+  otherwise make new keys and lose every session and stored secret.
+- **Kubernetes:** every pod needs the same KEK, so it comes from a secret
+  (`dataProtection.existingSecret`, key `keyEncryptionKey`). Without one the chart creates the secret
+  `<release>-data-protection` once and keeps it on upgrades and on uninstall. GitOps tools that
+  render without a cluster (Argo CD, `helm template`) cannot look it up and would make a new KEK on
+  every render: give `existingSecret` there. Never turn on `GenerateKeyEncryptionKey` in
+  Kubernetes, or every pod could end up with its own KEK.
+- **A single container:** `-e Fily__DataProtection__GenerateKeyEncryptionKey=true -e
+  Fily__DataProtection__KeyEncryptionKeyFile=/data/keys/kek` with a volume on `/data`. The first
+  start writes a random KEK there and logs a warning to back it up.
+- **Back the KEK up apart from the database.** Without it the stored keys cannot be read: everyone
+  has to sign in again, and stored secrets are lost.
+- **Rotation:** make the new KEK the current one and move the old one to
+  `PreviousKeyEncryptionKeys` (chart: key `previousKeyEncryptionKeys` in the same secret), then
+  restart the pods (`kubectl rollout restart deployment/<release>-fily`). At start Fily makes a new
+  default key under the new KEK at once; older keys stay readable with the previous KEK. Keep the
+  previous KEK as long as data protected with the older keys must stay readable: they are never
+  re-encrypted. During the rollout, pods still on the old KEK cannot read sessions that new pods
+  started.
+- **Upgrade from a version that stored keys unencrypted:** the old keys stay readable, so sessions
+  continue. At the first start Fily makes a new encrypted key the default at once, so nothing new
+  is protected with an unencrypted key, and it deletes the unencrypted keys once they have expired
+  (90 days after they were made; checked at every start and once a day). A pod of the old version
+  that still runs during a rolling update does not know the new key until it is replaced, so a
+  session started on a new pod may be asked to sign in again there once.
+
+Why not `ProtectKeysWithCertificate`: an X.509 certificate works too, but end users would have to
+create and mount a PFX, and on Linux decryption needs every older certificate passed in again. A
+random 256-bit key is one environment variable, fits a Kubernetes secret, and rotation is a second
+setting.
 
 ## Accounts, access and quotas
 

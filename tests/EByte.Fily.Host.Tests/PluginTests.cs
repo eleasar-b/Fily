@@ -1,10 +1,13 @@
 using System.Net.Http.Json;
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Host.DataProtection;
+using EByte.Fily.Host.Tests.Fakes;
 using EByte.Fily.Host.Uploads;
 using EByte.Splicer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Xunit;
 
@@ -228,11 +231,15 @@ public sealed class PluginTests : IDisposable
 
     /// <summary>
     /// Two pods share the Data Protection keys through PostgreSQL, so a session cookie that one pod
-    /// protected is valid on the other.
+    /// protected is valid on the other. The table holds no key material in plain text, and an
+    /// expired key from before Fily encrypted keys is deleted.
     /// </summary>
     [PostgreSqlFact]
     public async Task SharesDataProtectionKeysAcrossPods()
     {
+        var unencryptedKeys = new InMemoryXmlRepository();
+        DataProtectionTests.ProtectWithUnencryptedKeys(unencryptedKeys, "before");
+        var expiredKey = unencryptedKeys.GetAllElements().Single(e => (DateTimeOffset)e.Element("expirationDate")! < DateTimeOffset.UtcNow);
         var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         await using var firstPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
         await using var secondPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
@@ -242,6 +249,10 @@ public sealed class PluginTests : IDisposable
         var text = secondPod.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(purpose).Unprotect(protectedText);
 
         Assert.Equal("session", text);
+        await ExecuteAsync("insert into fily_data_protection_keys (friendly_name, xml) values ('expired', @xml)", ("xml", expiredKey.ToString()));
+        await secondPod.Services.GetServices<IHostedService>().OfType<DataProtectionKeyMaintenance>().Single().RunOnceAsync(waitForLease: true, CancellationToken.None);
+        Assert.Equal(0L, await ExecuteAsync("select count(*) from fily_data_protection_keys where xml like '%masterKey%'"));
+        Assert.NotEqual(0L, await ExecuteAsync("select count(*) from fily_data_protection_keys where xml like '%encryptedKey%'"));
     }
 
     /// <summary>The PostgreSQL plug-in (EF Core, Npgsql) can be unloaded completely after it served requests.</summary>
@@ -265,6 +276,19 @@ public sealed class PluginTests : IDisposable
     public void Dispose()
     {
         Directory.Delete(_workDirectory, recursive: true);
+    }
+
+    private static async Task<object?> ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var npgsqlConnection = new NpgsqlConnection(PostgreSqlFactAttribute.ConnectionString);
+        await npgsqlConnection.OpenAsync();
+        await using var npgsqlCommand = new NpgsqlCommand(sql, npgsqlConnection);
+        foreach (var (name, value) in parameters)
+        {
+            npgsqlCommand.Parameters.AddWithValue(name, value);
+        }
+
+        return await npgsqlCommand.ExecuteScalarAsync();
     }
 
     private Dictionary<string, string> Settings()

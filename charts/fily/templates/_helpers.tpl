@@ -19,6 +19,10 @@ app.kubernetes.io/component: server
 {{- .Values.database.existingSecret | default (printf "%s-database" (include "fily.fullname" .)) -}}
 {{- end -}}
 
+{{- define "fily.dataProtectionSecret" -}}
+{{- .Values.dataProtection.existingSecret | default (printf "%s-data-protection" (include "fily.fullname" .)) -}}
+{{- end -}}
+
 {{- define "fily.blobStore" -}}
 {{- if not (has .Values.blobs.store (list "fileSystem" "s3")) -}}
 {{- fail "Set blobs.store to fileSystem or s3" -}}
