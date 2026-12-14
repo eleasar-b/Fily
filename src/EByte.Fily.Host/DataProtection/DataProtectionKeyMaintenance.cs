@@ -62,12 +62,6 @@ internal sealed class DataProtectionKeyMaintenance : BackgroundService
     /// <exception cref="InvalidOperationException">A key in use is encrypted with a key encryption key that is not configured.</exception>
     public async Task RunOnceAsync(bool waitForLease, CancellationToken cancellationToken)
     {
-        if (_filyStores.FindDataProtectionKeys() is null)
-        {
-            // No store plug-in yet: nothing is stored, and Data Protection cannot work until one is loaded.
-            return;
-        }
-
         ThrowIfKeyEncryptionKeyMissing();
 
         var lease = await _filyStores.Leases.TryAcquireAsync(LeaseName, cancellationToken);
