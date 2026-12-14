@@ -33,6 +33,48 @@ export function createFolder(parentId, name) {
   });
 }
 
+/** Renames a folder or file, moves it into another folder, or both: { parentId?, name? }. */
+export function moveNode(nodeId, change) {
+  return request(`/${nodeId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(change),
+  });
+}
+
+/** Copies a folder or file into a folder; returns the copy. */
+export function copyNode(nodeId, parentId) {
+  return request(`/${nodeId}/copy`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ parentId }),
+  });
+}
+
+/** Moves a folder or file to the trash. */
+export function deleteNode(nodeId) {
+  return request(`/${nodeId}`, { method: "DELETE" });
+}
+
+/** What is in the trash: [{ id, kind, name, size, location, ownerId, trashed }], most recent first. */
+export function getTrash() {
+  return request("/trash");
+}
+
+export function restoreNode(nodeId) {
+  return request(`/trash/${nodeId}/restore`, { method: "POST" });
+}
+
+/** Removes a folder or file in the trash for good. */
+export function removeFromTrash(nodeId) {
+  return request(`/trash/${nodeId}`, { method: "DELETE" });
+}
+
+/** Removes everything in the trash for good. */
+export function emptyTrash() {
+  return request("/trash", { method: "DELETE" });
+}
+
 export function contentUrl(fileId) {
   return `/api/files/${fileId}/content`;
 }

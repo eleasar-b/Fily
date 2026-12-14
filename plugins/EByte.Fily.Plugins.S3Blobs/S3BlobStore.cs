@@ -82,7 +82,7 @@ internal sealed class S3BlobStore : IBlobStore, IDisposable
                     if (partBuffer.Length >= _settings.PartSize)
                     {
                         await UploadPartAsync(s3Upload, partNumber, partBuffer, cancellationToken);
-                        await DeleteAsync(TailKey(s3Upload.BlobId, partNumber));
+                        await DeleteKeyAsync(TailKey(s3Upload.BlobId, partNumber));
                         partNumber++;
                         partBuffer.SetLength(0);
                         storedLength = 0;
@@ -167,6 +167,14 @@ internal sealed class S3BlobStore : IBlobStore, IDisposable
         {
             throw new FileNotFoundException($"There is no blob with id {blobId}.", blobKey, ex);
         }
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(string blobId, CancellationToken cancellationToken)
+    {
+        // S3 answers a delete of a missing key with success too.
+        await _amazonS3Client.DeleteObjectAsync(_settings.Bucket, BlobKey(S3Upload.CheckBlobId(blobId)), cancellationToken);
+        await DeleteTailsAsync(blobId, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -305,11 +313,11 @@ internal sealed class S3BlobStore : IBlobStore, IDisposable
         var listObjectsV2Response = await _amazonS3Client.ListObjectsV2Async(new ListObjectsV2Request { BucketName = _settings.Bucket, Prefix = TailPrefix(blobId) }, cancellationToken);
         foreach (var s3Object in listObjectsV2Response.S3Objects ?? [])
         {
-            await DeleteAsync(s3Object.Key);
+            await DeleteKeyAsync(s3Object.Key);
         }
     }
 
-    private async Task DeleteAsync(string key)
+    private async Task DeleteKeyAsync(string key)
     {
         // Not cancelled: a tail left behind after its part was written only wastes space.
         await _amazonS3Client.DeleteObjectAsync(_settings.Bucket, key, CancellationToken.None);

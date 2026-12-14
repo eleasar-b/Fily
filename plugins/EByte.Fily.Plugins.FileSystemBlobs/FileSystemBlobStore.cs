@@ -90,6 +90,13 @@ internal sealed class FileSystemBlobStore : IBlobStore
         return Task.FromResult<Stream>(new FileStream(blobPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, useAsync: true));
     }
 
+    /// <inheritdoc />
+    public Task DeleteAsync(string blobId, CancellationToken cancellationToken)
+    {
+        File.Delete(BlobPath(blobId));
+        return Task.CompletedTask;
+    }
+
     private string UploadPath(string uploadId)
     {
         return Path.Combine(_uploadDirectory, CheckId(uploadId));

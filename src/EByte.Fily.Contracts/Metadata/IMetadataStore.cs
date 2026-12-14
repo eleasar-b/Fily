@@ -4,7 +4,7 @@ using EByte.Fily.Contracts.Uploads;
 namespace EByte.Fily.Contracts.Metadata;
 
 /// <summary>
-/// Stores the file tree, its grants and share links, and the unfinished uploads. Exactly one plug-in provides it; every pod of a
+/// Stores the file tree with its trash, grants and share links, the unfinished uploads and the orphaned blobs. Exactly one plug-in provides it; every pod of a
 /// deployment uses the same store.
 /// </summary>
 public interface IMetadataStore
@@ -24,7 +24,7 @@ public interface IMetadataStore
     /// <returns>The node, or <see langword="null"/> if there is none with that id.</returns>
     Task<Node?> GetNodeAsync(Guid nodeId, CancellationToken cancellationToken);
 
-    /// <summary>Returns the nodes in a folder, in no particular order.</summary>
+    /// <summary>Returns the nodes in a folder, in no particular order, those in the trash included.</summary>
     /// <param name="parentId">The folder's id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The folder's children; empty for an empty or unknown folder.</returns>
@@ -47,6 +47,90 @@ public interface IMetadataStore
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns><see langword="false"/> if the name is taken (compared case-insensitively).</returns>
     Task<bool> TryAddNodeAsync(Node node, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Copies a node and everything below it that is not in the trash into a folder, in one step across all
+    /// pods. The copies get new ids, the target folder's owner, the creation time <paramref name="created"/> and
+    /// the source's modification times and blobs; grants and share links are not copied. The copy fits only if
+    /// it stays within <paramref name="maxNodes"/> nodes and within the quota of the target's owner (counted as
+    /// in <see cref="TryAddUploadSessionAsync"/>). Blobs the copy uses stop being orphaned.
+    /// </summary>
+    /// <param name="nodeId">The id of the node to copy; it must exist and not be the target or above it.</param>
+    /// <param name="parentId">The target folder's id; it must exist.</param>
+    /// <param name="copyId">The id the copy of the node gets.</param>
+    /// <param name="name">The name the copy of the node gets.</param>
+    /// <param name="created">The creation time of all copies.</param>
+    /// <param name="quotaBytes">The quota of the target's owner; <see langword="null"/> for none.</param>
+    /// <param name="maxNodes">The most nodes the copy may have.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>Whether the copy was added.</returns>
+    Task<CopyResult> TryCopySubtreeAsync(Guid nodeId, Guid parentId, Guid copyId, string name, DateTimeOffset created, long? quotaBytes, int maxNodes, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gives a node another folder and name, in one step across all pods.
+    /// The target folder must be in the node's owner's space and must not be the node or lie below it, so the
+    /// tree never gets a cycle, also when two pods move folders into each other at once.
+    /// </summary>
+    /// <param name="nodeId">The node's id; it must exist.</param>
+    /// <param name="parentId">The target folder's id; the node's own folder to only rename it.</param>
+    /// <param name="name">The node's new name.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>Whether the node moved.</returns>
+    Task<MoveResult> TryMoveNodeAsync(Guid nodeId, Guid parentId, string name, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves a node to the trash: sets <see cref="Node.Trashed"/> and <see cref="Node.TrashedBy"/>. The node keeps
+    /// its folder, so it can go back there, but frees its name there. Its size keeps counting against the quota.
+    /// </summary>
+    /// <param name="nodeId">The node's id.</param>
+    /// <param name="trashedBy">The account that moves it.</param>
+    /// <param name="trashed">When it moves.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the node is in the trash.</returns>
+    Task TrashNodeAsync(Guid nodeId, Guid trashedBy, DateTimeOffset trashed, CancellationToken cancellationToken);
+
+    /// <summary>Takes a node out of the trash, back into its folder, unless the name is taken there.</summary>
+    /// <param name="nodeId">The node's id.</param>
+    /// <param name="name">The name it gets back, usually its own.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns><see langword="false"/> if the name is taken (compared case-insensitively).</returns>
+    Task<bool> TryRestoreNodeAsync(Guid nodeId, string name, CancellationToken cancellationToken);
+
+    /// <summary>Returns the trashed nodes that a person owns or moved to the trash.</summary>
+    /// <param name="userId">The person's account id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The nodes with <see cref="Node.Trashed"/> set, in no particular order.</returns>
+    Task<IReadOnlyList<Node>> GetTrashAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Returns nodes that have been in the trash since before a given time.</summary>
+    /// <param name="trashedBefore">Nodes trashed at or before this time count.</param>
+    /// <param name="limit">The most nodes to return.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The nodes, oldest first.</returns>
+    Task<IReadOnlyList<Node>> GetExpiredTrashAsync(DateTimeOffset trashedBefore, int limit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes a node and everything below it for good, with their grants and share links. Blobs that no
+    /// other node uses become orphaned for <see cref="GetOrphanedBlobsAsync"/>. Removing an unknown node does nothing.
+    /// </summary>
+    /// <param name="nodeId">The node's id.</param>
+    /// <param name="orphaned">The time to record for the blobs that become orphaned.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the nodes are removed.</returns>
+    Task RemoveNodeAsync(Guid nodeId, DateTimeOffset orphaned, CancellationToken cancellationToken);
+
+    /// <summary>Returns blobs that became orphaned before a given time and that no node uses.</summary>
+    /// <param name="orphanedBefore">Blobs orphaned at or before this time count.</param>
+    /// <param name="limit">The most blobs to return.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The blobs' ids, oldest first.</returns>
+    Task<IReadOnlyList<string>> GetOrphanedBlobsAsync(DateTimeOffset orphanedBefore, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Forgets an orphaned blob once it is deleted. Forgetting an unknown one does nothing.</summary>
+    /// <param name="blobId">The blob's id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the blob is forgotten.</returns>
+    Task RemoveOrphanedBlobAsync(string blobId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Records a new upload unless it does not fit into its owner's quota. The files of the owner

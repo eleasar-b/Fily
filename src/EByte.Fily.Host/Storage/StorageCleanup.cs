@@ -1,0 +1,106 @@
+using System.Globalization;
+using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Host.Hosting;
+
+namespace EByte.Fily.Host.Storage;
+
+/// <summary>
+/// Once an hour, removes folders and files that have been in the trash for longer than
+/// <see cref="StorageSettings.TrashRetentionDays"/>, then deletes the blobs no node has used for an hour.
+/// Every pod runs it; a lease lets one pod at a time do the work.
+/// </summary>
+internal sealed class StorageCleanup : BackgroundService
+{
+    private const int BatchSize = 100;
+    private static readonly TimeSpan _interval = TimeSpan.FromHours(1);
+
+    // A copy that read its source just before the source was removed still finds the blob.
+    private static readonly TimeSpan _orphanGracePeriod = TimeSpan.FromHours(1);
+
+    private readonly FilyStores _filyStores;
+    private readonly TimeProvider _timeProvider;
+    private readonly ILogger<StorageCleanup> _logger;
+    private readonly TimeSpan _trashRetention;
+
+    /// <summary>Creates the cleanup.</summary>
+    /// <param name="filyStores">The stores.</param>
+    /// <param name="timeProvider">The clock.</param>
+    /// <param name="configuration">The application's configuration, for the trash retention.</param>
+    /// <param name="logger">Logs runs.</param>
+    public StorageCleanup(FilyStores filyStores, TimeProvider timeProvider, IConfiguration configuration, ILogger<StorageCleanup> logger)
+    {
+        _filyStores = filyStores;
+        _timeProvider = timeProvider;
+        _logger = logger;
+        var value = configuration[StorageSettings.TrashRetentionDays];
+        var days = string.IsNullOrWhiteSpace(value) ? StorageSettings.DefaultTrashRetentionDays
+            : int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0 ? parsed
+            : throw new InvalidOperationException($"{StorageSettings.TrashRetentionDays} must be a whole number of days above 0, not '{value}'.");
+        _trashRetention = TimeSpan.FromDays(days);
+    }
+
+    /// <summary>Cleans up now, unless another pod is doing it.</summary>
+    /// <param name="cancellationToken">Cancels the run.</param>
+    /// <returns>How many trashed nodes were removed and how many blobs were deleted.</returns>
+    public async Task<(int NodeCount, int BlobCount)> RunOnceAsync(CancellationToken cancellationToken)
+    {
+        await using var lease = await _filyStores.Leases.TryAcquireAsync("storage:cleanup", cancellationToken);
+        if (lease is null)
+        {
+            return (0, 0);
+        }
+
+        var metadata = _filyStores.Metadata;
+        var now = _timeProvider.GetUtcNow();
+        var nodeCount = 0;
+        IReadOnlyList<Node> nodes;
+        do
+        {
+            nodes = await metadata.GetExpiredTrashAsync(now - _trashRetention, BatchSize, cancellationToken);
+            foreach (var node in nodes)
+            {
+                await metadata.RemoveNodeAsync(node.Id, now, cancellationToken);
+                nodeCount++;
+            }
+        }
+        while (nodes.Count == BatchSize);
+
+        var blobCount = 0;
+        IReadOnlyList<string> blobIds;
+        do
+        {
+            blobIds = await metadata.GetOrphanedBlobsAsync(now - _orphanGracePeriod, BatchSize, cancellationToken);
+            foreach (var blobId in blobIds)
+            {
+                // Blob first: if the pod dies in between, the next run finds the entry again.
+                await _filyStores.Blobs.DeleteAsync(blobId, cancellationToken);
+                await metadata.RemoveOrphanedBlobAsync(blobId, cancellationToken);
+                blobCount++;
+            }
+        }
+        while (blobIds.Count == BatchSize);
+
+        return (nodeCount, blobCount);
+    }
+
+    /// <inheritdoc />
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var periodicTimer = new PeriodicTimer(_interval, _timeProvider);
+        while (await periodicTimer.WaitForNextTickAsync(stoppingToken))
+        {
+            try
+            {
+                var (nodeCount, blobCount) = await RunOnceAsync(stoppingToken);
+                if (nodeCount + blobCount > 0)
+                {
+                    StorageLog.CleanedUp(_logger, nodeCount, blobCount);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                StorageLog.CleanupFailed(_logger, ex);
+            }
+        }
+    }
+}

@@ -261,6 +261,94 @@ public sealed class PluginTests : IDisposable
         Directory.Delete(_workDirectory, recursive: true);
     }
 
+    /// <summary>
+    /// PostgreSQL copies a folder tree in one statement: every folder and file below it except what is in the
+    /// trash, with the target's owner, the same blobs, and a quota check on the whole copy.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task CopiesFolderTreesInOneStep()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        var settings = Settings();
+        settings["Fily:Users:DefaultQuotaBytes"] = "1500";
+        await using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
+        await using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
+        var subject = "copier-" + Guid.NewGuid().ToString("N");
+        using var firstClient = TestUsers.CreateClient(firstPod, subject);
+        using var secondClient = TestUsers.CreateClient(secondPod, subject);
+        var top = await TusTestClient.CreateFolderInRootAsync(firstClient, "Tree");
+        for (var i = 0; i < 5; i++)
+        {
+            var child = await TusTestClient.CreateFolderAsync(firstClient, top.Id, $"Child {i}");
+            for (var j = 0; j < 5; j++)
+            {
+                await TusTestClient.CreateFolderAsync(firstClient, child.Id, $"Grandchild {j}");
+            }
+        }
+
+        var file = await FileOperationTests.UploadAsync(firstClient, top.Id, "a.bin", TusTestClient.RandomBytes(600));
+        var deleted = await TusTestClient.CreateFolderAsync(firstClient, top.Id, "Deleted");
+        await TusTestClient.CreateFolderAsync(firstClient, deleted.Id, "Inside deleted");
+        await FileOperationTests.DeleteAsync(firstClient, deleted.Id);
+
+        var copy = await FileOperationTests.CopyAsync(secondClient, top.Id, top.ParentId!.Value);
+        using var overQuota = await secondClient.PostAsJsonAsync($"/api/files/{top.Id}/copy", new { parentId = top.ParentId });
+        var copiedCount = await ExecuteAsync("""
+            with recursive tree as (select id from fily_nodes where id = @id union all select n.id from fily_nodes n join tree on n.parent_id = tree.id)
+            select count(*) from tree
+            """, ("id", copy.Id));
+        var copiedFile = Assert.Single((await firstClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{copy.Id}/children"))!, n => n.Kind == "File");
+
+        Assert.Equal("Tree (2)", copy.Name);
+        Assert.Equal(1L + 5 + 25 + 1, copiedCount);
+        Assert.Equal(System.Net.HttpStatusCode.InsufficientStorage, overQuota.StatusCode);
+        Assert.Equal(await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"), await firstClient.GetByteArrayAsync($"/api/files/{copiedFile.Id}/content"));
+    }
+
+    /// <summary>
+    /// Moves, copies and the trash work across pods with PostgreSQL: of two folders moved into each other at
+    /// once only one moves, a copy shares its blob, and the cleanup deletes a blob once no node uses it.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task MovesCopiesAndDeletesAcrossPods()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        var manualTimeProvider = new Fakes.ManualTimeProvider();
+        await using var firstPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false) { TimeProvider = manualTimeProvider };
+        await using var secondPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false) { TimeProvider = manualTimeProvider };
+        var subject = "mover-" + Guid.NewGuid().ToString("N");
+        using var firstClient = TestUsers.CreateClient(firstPod, subject);
+        using var secondClient = TestUsers.CreateClient(secondPod, subject);
+        var left = await TusTestClient.CreateFolderInRootAsync(firstClient, "Left");
+        var right = await TusTestClient.CreateFolderInRootAsync(firstClient, "Right");
+        var file = await FileOperationTests.UploadAsync(firstClient, left.Id, "a.bin", TusTestClient.RandomBytes(1000));
+
+        var copy = await FileOperationTests.CopyAsync(secondClient, file.Id, right.Id);
+        var moves = await Task.WhenAll(
+            firstClient.PatchAsJsonAsync($"/api/files/{left.Id}", new { parentId = right.Id }),
+            secondClient.PatchAsJsonAsync($"/api/files/{right.Id}", new { parentId = left.Id }));
+        Assert.Single(moves, m => m.StatusCode == System.Net.HttpStatusCode.NoContent);
+        Assert.All(moves, m => m.Dispose());
+
+        await FileOperationTests.DeleteAsync(firstClient, file.Id);
+        var trashItem = Assert.Single((await secondClient.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!);
+        using var removed = await secondClient.DeleteAsync($"/api/files/trash/{trashItem.Id}");
+        manualTimeProvider.Advance(TimeSpan.FromHours(2));
+        var storageCleanup = firstPod.Services.GetRequiredService<Storage.StorageCleanup>();
+        var keptForTheCopy = await storageCleanup.RunOnceAsync(CancellationToken.None);
+        await FileOperationTests.DeleteAsync(secondClient, copy.Id);
+        using var emptied = await firstClient.DeleteAsync("/api/files/trash");
+        manualTimeProvider.Advance(TimeSpan.FromHours(2));
+        var deleted = await storageCleanup.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(file.Id, trashItem.Id);
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal(0, keptForTheCopy.BlobCount);
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, emptied.StatusCode);
+        Assert.Equal(1, deleted.BlobCount);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_workDirectory, "blobs", "blobs")));
+    }
+
     private static async Task<object?> ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
     {
         await using var npgsqlConnection = new NpgsqlConnection(PostgreSqlFactAttribute.ConnectionString);

@@ -1,7 +1,9 @@
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.Files;
 using EByte.Fily.Plugins.Files.Access;
+using EByte.Fily.Plugins.Files.Operations;
 using EByte.Fily.Plugins.Files.Sharing;
+using EByte.Fily.Plugins.Files.Trash;
 using EByte.Fily.Plugins.Files.Uploads;
 using EByte.Splicer;
 using EByte.Splicer.AspNetCore;
@@ -12,15 +14,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EByte.Fily.Plugins.Files;
 
-/// <summary>The file tree: folders, files, share links, their HTTP API below <c>/api/files</c>, and the files that uploads become.</summary>
+/// <summary>The file tree: folders, files, the trash, share links, their HTTP API below <c>/api/files</c>, and the files that uploads become.</summary>
 public sealed class FilesPlugin : IPlugin
 {
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(TimeProvider.System);
         services.AddSingleton<FileService>();
         services.AddSingleton<AccessService>();
+        services.AddSingleton<NodeOperationService>();
+        services.AddSingleton<TrashService>();
         services.AddSingleton<ShareLinkService>();
         services.AddSingleton<PublicShareService>();
         services.AddSingleton<IUploadHandler, FileUploadHandler>();

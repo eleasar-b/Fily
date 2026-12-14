@@ -6,6 +6,9 @@ internal static class NodeName
     /// <summary>The longest name allowed, in UTF-16 code units.</summary>
     public const int MaxLength = 255;
 
+    /// <summary>How many numbered names to try before giving up on a free one.</summary>
+    public const int MaxAttempts = 1000;
+
     /// <summary>Checks that <paramref name="name"/> can name a folder or file.</summary>
     /// <param name="name">The name to check.</param>
     /// <returns>Why the name is not allowed; <see langword="null"/> if it is.</returns>

@@ -66,6 +66,23 @@ internal sealed class InMemoryBlobStore : IBlobStore
         return Task.CompletedTask;
     }
 
+    public Task DeleteAsync(string blobId, CancellationToken cancellationToken)
+    {
+        _blobs.TryRemove(blobId, out _);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Gets the number of finished blobs.</summary>
+    public int BlobCount => _blobs.Count;
+
+    /// <summary>Returns whether a blob exists.</summary>
+    /// <param name="blobId">The blob's id.</param>
+    /// <returns><see langword="true"/> if it exists.</returns>
+    public bool Contains(string blobId)
+    {
+        return _blobs.ContainsKey(blobId);
+    }
+
     public Task<Stream> OpenReadAsync(string blobId, CancellationToken cancellationToken)
     {
         return _blobs.TryGetValue(blobId, out var bytes)

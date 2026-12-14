@@ -7,8 +7,8 @@ namespace EByte.Fily.Plugins.Files.Access;
 internal static class AccessResolver
 {
     /// <summary>
-    /// Returns a person's access to the last node of <paramref name="path"/>. The owner may do
-    /// everything. Otherwise, for the person and each of their groups the grant closest to the node
+    /// Returns a person's access to the last node of <paramref name="path"/>. Nobody has access to a node
+    /// in the trash or below a folder in the trash. The owner may do everything else. Otherwise, for the person and each of their groups the grant closest to the node
     /// counts, and the highest of those wins.
     /// </summary>
     /// <param name="path">The node and the folders above it, home folder first.</param>
@@ -17,7 +17,7 @@ internal static class AccessResolver
     /// <returns>The person's access.</returns>
     public static AccessLevel Resolve(IReadOnlyList<Node> path, IReadOnlyCollection<Grant> grants, UserAccount userAccount)
     {
-        if (path.Count == 0)
+        if (path.Count == 0 || path.Any(n => n.Trashed is not null))
         {
             return AccessLevel.None;
         }

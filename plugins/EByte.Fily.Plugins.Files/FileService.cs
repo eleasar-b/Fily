@@ -8,12 +8,10 @@ namespace EByte.Fily.Plugins.Files;
 
 /// <summary>
 /// Reads and changes the file tree through the stores that plug-ins provide, for one person at a
-/// time. A node the person may not read does not exist for them (<see cref="NodeNotFoundException"/>).
+/// time. A node the person may not read, and a node in the trash, does not exist for them (<see cref="NodeNotFoundException"/>).
 /// </summary>
 public sealed class FileService
 {
-    private const int MaxNameAttempts = 1000;
-
     private readonly IFilyStores _filyStores;
     private readonly TimeProvider _timeProvider;
 
@@ -179,7 +177,7 @@ public sealed class FileService
     public async Task<Node> AddUploadedFileAsync(UploadSession uploadSession, Guid parentId, string fileName, string blobId, CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow();
-        for (var attempt = 1; attempt <= MaxNameAttempts; attempt++)
+        for (var attempt = 1; attempt <= NodeName.MaxAttempts; attempt++)
         {
             var name = attempt == 1 ? fileName : NodeName.WithNumber(fileName, attempt);
             var file = new Node(Guid.NewGuid(), parentId, uploadSession.OwnerId, NodeKind.File, name, uploadSession.Length, blobId, now, now);

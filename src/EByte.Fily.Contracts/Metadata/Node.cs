@@ -19,4 +19,14 @@ public sealed record Node(
     long Size,
     string? BlobId,
     DateTimeOffset Created,
-    DateTimeOffset Modified);
+    DateTimeOffset Modified)
+{
+    /// <summary>
+    /// Gets when the node was moved to the trash; <see langword="null"/> if it is not in the trash. The nodes
+    /// below a trashed folder keep <see langword="null"/>: they are in the trash with it.
+    /// </summary>
+    public DateTimeOffset? Trashed { get; init; }
+
+    /// <summary>Gets the account that moved the node to the trash; <see langword="null"/> if it is not in the trash.</summary>
+    public Guid? TrashedBy { get; init; }
+}
