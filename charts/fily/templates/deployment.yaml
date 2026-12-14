@@ -56,6 +56,14 @@ spec:
                   name: {{ include "fily.dataProtectionSecret" . }}
                   key: previousKeyEncryptionKeys
                   optional: true
+            {{- with .Values.url }}
+            - name: Fily__Url
+              value: {{ trimSuffix "/" . | quote }}
+            {{- end }}
+            {{- with .Values.trustedProxies }}
+            - name: Fily__TrustedProxies
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- if eq (include "fily.blobStore" .) "s3" }}
             {{- with .Values.blobs.s3 }}
             - name: Fily__BlobStore

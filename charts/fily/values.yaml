@@ -10,9 +10,15 @@ image:
 # Secrets for pulling the image, e.g. [{name: ghcr}] while the packages on ghcr.io are private
 imagePullSecrets: []
 
-# The URL people open Fily at, such as https://files.example.com. The bundled Keycloak needs it
-# for the client's redirect URIs.
+# The URL people open Fily at, such as https://files.example.com (no path). Behind an ingress that
+# ends TLS, Fily takes scheme and host from it, so cookies are Secure and sign-in redirects use
+# https. The bundled Keycloak needs it for the client's redirect URIs.
 url: ""
+
+# IP addresses and networks of proxies whose X-Forwarded-For/-Proto/-Host headers Fily believes,
+# such as ["10.244.0.0/16"] for the pod network the ingress controller runs in. Only for proxies
+# that overwrite those headers; empty: only loopback.
+trustedProxies: []
 
 service:
   type: ClusterIP
@@ -65,8 +71,8 @@ blobs:
 
 # Sign-in with OpenID Connect (authorization code flow with PKCE). Register a confidential client
 # with the redirect URI <url>/signin-oidc and the post-logout redirect URI <url>/signout-callback-oidc,
-# and give its secret in an existing secret with the key "clientSecret". Behind a proxy that ends
-# TLS, set ASPNETCORE_FORWARDEDHEADERS_ENABLED=true in extraEnv, so the redirect URI uses https.
+# and give its secret in an existing secret with the key "clientSecret". Set url, so the redirect
+# URI uses https behind a proxy that ends TLS.
 oidc:
   authority: ""            # the issuer URL, such as https://login.example.com/realms/fily
   clientId: fily
