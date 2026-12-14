@@ -117,6 +117,32 @@ public sealed class DataProtectionTests
         Assert.Single(xmlRepository.GetAllElements(), e => e.Descendants().Any(d => d.Name.LocalName == "masterKey"));
     }
 
+    /// <summary>
+    /// A key made in advance under no or an old KEK is revoked, so it never becomes the default;
+    /// the unencrypted key in use is not revoked, so data it protected stays readable.
+    /// </summary>
+    [Fact]
+    public async Task RevokesKeysMadeInAdvanceUnderAnotherKey()
+    {
+        var xmlRepository = new InMemoryXmlRepository();
+        var protectedBefore = ProtectWithUnencryptedKeys(xmlRepository, "before");
+        var services = new ServiceCollection();
+        services.AddDataProtection().SetApplicationName("Fily");
+        services.Configure<KeyManagementOptions>(keyManagementOptions => keyManagementOptions.XmlRepository = xmlRepository);
+        await using (var serviceProvider = services.BuildServiceProvider())
+        {
+            serviceProvider.GetRequiredService<IKeyManager>().CreateNewKey(DateTimeOffset.UtcNow.AddDays(1), DateTimeOffset.UtcNow.AddDays(91));
+        }
+
+        await using var filyTestServer = Server(xmlRepository);
+
+        var keys = filyTestServer.Services.GetRequiredService<IKeyManager>().GetAllKeys();
+        Assert.True(Assert.Single(keys, k => k.ActivationDate > DateTimeOffset.UtcNow).IsRevoked);
+        Assert.DoesNotContain(keys, k => k.ActivationDate <= DateTimeOffset.UtcNow && k.IsRevoked);
+        Assert.Equal("before", Unprotect(filyTestServer, protectedBefore));
+        Assert.Equal(KeyEncryptionKeyId(FilyTestServer.KeyEncryptionKey), KeyEncryptionKeyIdOf(filyTestServer, Protect(filyTestServer, "after")));
+    }
+
     /// <summary>The KEK file is created only when that is switched on, then read again at the next start.</summary>
     [Fact]
     public void CreatesTheKeyFileOnlyWhenAsked()
