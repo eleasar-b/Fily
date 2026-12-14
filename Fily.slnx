@@ -12,5 +12,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/EByte.Fily.Host.Tests/EByte.Fily.Host.Tests.csproj" />
+    <Project Path="tests/EByte.Fily.TestPlugins.EventEcho/EByte.Fily.TestPlugins.EventEcho.csproj" />
   </Folder>
 </Solution>
