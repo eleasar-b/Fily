@@ -1,9 +1,10 @@
 import { LitElement, html } from "lit";
 import { formatSize } from "./format.js";
-import { contentUrl, createFolder, getChildren, getFolder, getPath, getRoot } from "./api.js";
+import { contentUrl, copyNode, createFolder, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode } from "./api.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
 import "./access-dialog.js";
+import "./folder-dialog.js";
 import "./share-dialog.js";
 import "./upload-list.js";
 
@@ -11,9 +12,12 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", tim
 const canWrite = node => ["Write", "Share", "Manage"].includes(node?.access);
 const canShare = node => ["Share", "Manage"].includes(node?.access);
 
+const dragType = "application/x-fily-nodes";
+
 /**
- * The Files app: a folder with its files, breadcrumbs, a new-folder form, uploads, and the
- * manage-access and share dialogs. Route: "" (the person's home folder) or "/{folderId}".
+ * The Files app: a folder with its files, breadcrumbs, a new-folder form, uploads, the manage-access
+ * and share dialogs, and rename, move, copy and delete for the selected rows (moves also by dragging
+ * rows onto a folder or a breadcrumb). Route: "" (the person's home folder) or "/{folderId}".
  */
 class FilesApp extends LitElement {
   static properties = {
@@ -23,6 +27,10 @@ class FilesApp extends LitElement {
     _error: { state: true },
     _creating: { state: true },
     _loadedRoute: { state: true },
+    _selected: { state: true },
+    _renaming: { state: true },
+    _dropTarget: { state: true },
+    _busy: { state: true },
   };
 
   constructor() {
@@ -30,6 +38,7 @@ class FilesApp extends LitElement {
     this.route = "";
     this._path = [];
     this._children = [];
+    this._selected = new Set();
   }
 
   connectedCallback() {
@@ -56,6 +65,11 @@ class FilesApp extends LitElement {
       const [path, children] = await Promise.all([getPath(folder.id), getChildren(folder.id)]);
       // A later navigation won the race: its load shows its own folder.
       if (route === this.route) {
+        if (route !== this._loadedRoute) {
+          [this._selected, this._renaming] = [new Set(), null];
+        }
+        const ids = new Set(children.map(n => n.id));
+        this._selected = new Set([...this._selected].filter(id => ids.has(id)));
         [this._path, this._children, this._error, this._loadedRoute] = [path, children, null, route];
       }
     } catch (error) {
@@ -100,6 +114,134 @@ class FilesApp extends LitElement {
     this.renderRoot.querySelector("fily-share-dialog").show(node);
   }
 
+  get _selectedNodes() {
+    return this._children.filter(n => this._selected.has(n.id));
+  }
+
+  _toggle(node, checked) {
+    const selected = new Set(this._selected);
+    checked ? selected.add(node.id) : selected.delete(node.id);
+    this._selected = selected;
+  }
+
+  _toggleAll(checked) {
+    this._selected = new Set(checked ? this._children.map(n => n.id) : []);
+  }
+
+  /** Runs an action for each node one after another, then reloads; the first failure is shown. */
+  async _forEach(nodes, action) {
+    this._busy = true;
+    const failures = [];
+    for (const node of nodes) {
+      try {
+        await action(node);
+      } catch (error) {
+        failures.push(`${node.name}: ${error.message}`);
+      }
+    }
+    this._busy = false;
+    await this._load();
+    if (failures.length > 0) {
+      this._error = failures.length === 1 ? failures[0] : `${failures.length} items failed. ${failures[0]}`;
+    }
+  }
+
+  async _startRenaming() {
+    this._renaming = this._selectedNodes[0].id;
+    await this.updateComplete;
+    const input = this.renderRoot.querySelector("input[name=rename]");
+    input.focus();
+    // Select the name without its extension, as file managers do.
+    const dot = input.value.lastIndexOf(".");
+    input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
+  }
+
+  async _rename(e, node) {
+    e.preventDefault();
+    const name = e.target.elements.rename.value.trim();
+    this._renaming = null;
+    if (name !== node.name) {
+      await this._forEach([node], n => moveNode(n.id, { name }));
+    }
+  }
+
+  async _moveOrCopy(copy) {
+    const nodes = this._selectedNodes;
+    const what = nodes.length === 1 ? `“${nodes[0].name}”` : `${nodes.length} items`;
+    const folderId = await this.renderRoot.querySelector("fily-folder-dialog").pick({
+      title: `${copy ? "Copy" : "Move"} ${what} to`,
+      action: copy ? "Copy here" : "Move here",
+      folderId: this._folder.id,
+    });
+    if (folderId) {
+      await this._forEach(nodes, n => (copy ? copyNode(n.id, folderId) : moveNode(n.id, { parentId: folderId })));
+    }
+  }
+
+  async _delete() {
+    await this._forEach(this._selectedNodes, n => deleteNode(n.id));
+  }
+
+  _dragStart(e, node) {
+    const ids = this._selected.has(node.id) ? [...this._selected] : [node.id];
+    this._dragIds = ids;
+    e.dataTransfer.setData(dragType, JSON.stringify(ids));
+    e.dataTransfer.effectAllowed = "move";
+  }
+
+  _dragOver(e, folder) {
+    if (e.dataTransfer.types.includes(dragType) && canWrite(folder) && !this._dragIds?.includes(folder.id) && folder.id !== this._folder?.id) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      this._dropTarget = folder.id;
+    }
+  }
+
+  async _drop(e, folder) {
+    e.preventDefault();
+    this._dropTarget = null;
+    const ids = JSON.parse(e.dataTransfer.getData(dragType));
+    await this._forEach(this._children.filter(n => ids.includes(n.id)), n => moveNode(n.id, { parentId: folder.id }));
+  }
+
+  _dropHandlers(folder) {
+    return {
+      dragover: e => this._dragOver(e, folder),
+      dragleave: () => { this._dropTarget = null; },
+      drop: e => this._drop(e, folder),
+    };
+  }
+
+  _selectionBar() {
+    const nodes = this._selectedNodes;
+    const removable = canWrite(this._folder) && !this._busy;
+    return html`
+      <div class="fy-row" role="toolbar" aria-label="Selected items">
+        <span class="fy-muted">${nodes.length} selected</span>
+        <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${!removable || nodes.length !== 1} @click=${this._startRenaming}>${icon(icons.rename)}Rename</button>
+        <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${!removable} @click=${() => this._moveOrCopy(false)}>${icon(icons.move)}Move to…</button>
+        <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${this._busy} @click=${() => this._moveOrCopy(true)}>${icon(icons.copy)}Copy to…</button>
+        <button class="fy-btn fy-btn--danger fy-btn--sm" ?disabled=${!removable} @click=${this._delete}>${icon(icons.trash)}Delete</button>
+        <button class="fy-btn fy-btn--ghost fy-btn--sm" @click=${() => this._toggleAll(false)}>Clear selection</button>
+      </div>`;
+  }
+
+  _nameCell(node) {
+    if (this._renaming === node.id) {
+      return html`
+        <form @submit=${e => this._rename(e, node)}>
+          <input class="fy-input" style="max-width: 320px" name="rename" aria-label="New name for ${node.name}" required .value=${node.name}
+            @keydown=${e => { if (e.key === "Escape") { this._renaming = null; } }} @blur=${() => { this._renaming = null; }}>
+        </form>`;
+    }
+
+    return html`
+      ${node.kind === "Folder"
+        ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="/files/${node.id}" style="color: inherit">${node.name}</a></span>`
+        : html`<span>${icon(icons.file)}<a href=${contentUrl(node.id)} download=${node.name} style="color: inherit">${node.name}</a></span>`}
+      ${node.hasLink ? html`<span class="fy-badge fy-badge--shared" title="Anyone with the link can open it">${icon(icons.link)}Link</span>` : null}`;
+  }
+
   _crumb(folder) {
     // A home folder has no name: the person's own is "Files", another person's is only reachable when shared.
     return folder.parentId ? folder.name : folder.ownerId === window.fily.user.id ? "Files" : "Shared";
@@ -112,7 +254,8 @@ class FilesApp extends LitElement {
           <nav class="fy-crumbs" aria-label="Folder path">
             ${this._path.map((folder, i) => i === this._path.length - 1
               ? html`<span aria-current="page">${this._crumb(folder)}</span>`
-              : html`<a href="/files/${folder.id}">${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
+              : html`<a href="/files/${folder.id}" @dragover=${this._dropHandlers(folder).dragover} @dragleave=${this._dropHandlers(folder).dragleave}
+                  @drop=${this._dropHandlers(folder).drop} style=${this._dropTarget === folder.id ? "outline: 2px solid var(--primary)" : ""}>${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
           </nav>
           <div class="fy-row">
             ${canShare(this._folder) && this._folder.parentId ? html`
@@ -136,17 +279,24 @@ class FilesApp extends LitElement {
             <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
           </form>` : null}
         <fily-upload-list @uploaded=${this._load}></fily-upload-list>
+        ${this._selected.size > 0 ? this._selectionBar() : null}
         <table class="fy-files">
-          <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Actions</span></th></tr></thead>
+          <thead><tr>
+            <th><input type="checkbox" class="fy-check" aria-label="Select all"
+              .checked=${this._children.length > 0 && this._selected.size === this._children.length} @change=${e => this._toggleAll(e.target.checked)}></th>
+            <th>Name</th><th>Size</th><th>Modified</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Actions</span></th>
+          </tr></thead>
           <tbody>
             ${this._children.map(node => html`
-              <tr>
-                <td class="fy-name">
-                  ${node.kind === "Folder"
-                    ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="/files/${node.id}" style="color: inherit">${node.name}</a></span>`
-                    : html`<span>${icon(icons.file)}<a href=${contentUrl(node.id)} download=${node.name} style="color: inherit">${node.name}</a></span>`}
-                  ${node.hasLink ? html`<span class="fy-badge fy-badge--shared" title="Anyone with the link can open it">${icon(icons.link)}Link</span>` : null}
-                </td>
+              <tr aria-selected=${this._selected.has(node.id)} draggable=${canWrite(this._folder) ? "true" : "false"}
+                @dragstart=${e => this._dragStart(e, node)} @dragend=${() => { this._dragIds = null; }}
+                @dragover=${node.kind === "Folder" ? this._dropHandlers(node).dragover : null}
+                @dragleave=${node.kind === "Folder" ? this._dropHandlers(node).dragleave : null}
+                @drop=${node.kind === "Folder" ? this._dropHandlers(node).drop : null}
+                style=${this._dropTarget === node.id ? "outline: 2px solid var(--primary); outline-offset: -2px" : ""}>
+                <td><input type="checkbox" class="fy-check" aria-label="Select ${node.name}" .checked=${this._selected.has(node.id)}
+                  @change=${e => this._toggle(node, e.target.checked)}></td>
+                <td class="fy-name">${this._nameCell(node)}</td>
                 <td>${node.kind === "Folder" ? "" : formatSize(node.size)}</td>
                 <td>${dateFormat.format(new Date(node.modified))}</td>
                 <td>${canShare(node) ? html`
@@ -160,6 +310,7 @@ class FilesApp extends LitElement {
         ${this._folder && this._children.length === 0 ? html`<p class="fy-muted">This folder is empty.</p>` : null}
         <fily-access-dialog></fily-access-dialog>
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
+        <fily-folder-dialog></fily-folder-dialog>
       </div>`;
   }
 }

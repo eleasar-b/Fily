@@ -1,7 +1,9 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
+using EByte.Fily.Plugins.Files.Operations;
 using EByte.Fily.Plugins.Files.Sharing;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EByte.Fily.Plugins.Files.Api;
@@ -18,16 +20,19 @@ public sealed class FilesController : ControllerBase
     private readonly FileService _fileService;
     private readonly AccessService _accessService;
     private readonly ShareLinkService _shareLinkService;
+    private readonly NodeOperationService _nodeOperationService;
 
     /// <summary>Creates the controller.</summary>
     /// <param name="fileService">Reads and changes the file tree.</param>
     /// <param name="accessService">Shows and changes who has access.</param>
     /// <param name="shareLinkService">Shows and changes share links.</param>
-    public FilesController(FileService fileService, AccessService accessService, ShareLinkService shareLinkService)
+    /// <param name="nodeOperationService">Renames, moves, copies and deletes.</param>
+    public FilesController(FileService fileService, AccessService accessService, ShareLinkService shareLinkService, NodeOperationService nodeOperationService)
     {
         _fileService = fileService;
         _accessService = accessService;
         _shareLinkService = shareLinkService;
+        _nodeOperationService = nodeOperationService;
     }
 
     private UserAccount UserAccount => HttpContext.GetUserAccount();
@@ -101,6 +106,44 @@ public sealed class FilesController : ControllerBase
     {
         var (file, content) = await _fileService.OpenFileAsync(fileId, UserAccount, cancellationToken);
         return File(content, "application/octet-stream", file.Name, enableRangeProcessing: content.CanSeek);
+    }
+
+    /// <summary>
+    /// Renames a folder or file or moves it into another folder of the same space; needs write access to
+    /// its folder and to the target.
+    /// </summary>
+    /// <param name="nodeId">The folder's or file's id.</param>
+    /// <param name="moveRequest">The target folder and the new name; leave either out to keep it.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>204.</returns>
+    [HttpPatch("{nodeId:guid}")]
+    public async Task<IActionResult> Move(Guid nodeId, MoveRequest moveRequest, CancellationToken cancellationToken)
+    {
+        await _nodeOperationService.MoveAsync(nodeId, moveRequest.ParentId, moveRequest.Name, UserAccount, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Copies a folder or file into a folder; needs read access to it and write access to the target.</summary>
+    /// <param name="nodeId">The folder's or file's id.</param>
+    /// <param name="copyRequest">The target folder.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The copy.</returns>
+    [HttpPost("{nodeId:guid}/copy")]
+    public async Task<ActionResult<NodeItem>> Copy(Guid nodeId, CopyRequest copyRequest, CancellationToken cancellationToken)
+    {
+        var copy = await _nodeOperationService.CopyAsync(nodeId, copyRequest.ParentId, UserAccount, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, copy);
+    }
+
+    /// <summary>Moves a folder or file to the trash; needs write access to its folder.</summary>
+    /// <param name="nodeId">The folder's or file's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>204.</returns>
+    [HttpDelete("{nodeId:guid}")]
+    public async Task<IActionResult> Delete(Guid nodeId, CancellationToken cancellationToken)
+    {
+        await _nodeOperationService.TrashAsync(nodeId, UserAccount, cancellationToken);
+        return NoContent();
     }
 
     /// <summary>Returns who has access to a folder or file; needs manage access.</summary>

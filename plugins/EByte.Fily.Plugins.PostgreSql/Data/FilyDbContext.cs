@@ -3,11 +3,12 @@ using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Sharing;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.PostgreSql.DataProtection;
+using EByte.Fily.Plugins.PostgreSql.Metadata;
 using Microsoft.EntityFrameworkCore;
 
 namespace EByte.Fily.Plugins.PostgreSql.Data;
 
-/// <summary>The PostgreSQL tables of the accounts, the file tree with its grants and share links, the unfinished uploads and the Data Protection keys.</summary>
+/// <summary>The PostgreSQL tables of the accounts, the file tree with its grants and share links, the unfinished uploads, the orphaned blobs and the Data Protection keys.</summary>
 internal sealed class FilyDbContext : DbContext
 {
     /// <summary>Creates the context.</summary>
@@ -32,6 +33,9 @@ internal sealed class FilyDbContext : DbContext
     /// <summary>Gets the unfinished uploads.</summary>
     public DbSet<UploadSession> UploadSessions => Set<UploadSession>();
 
+    /// <summary>Gets the blobs no node uses any more, until the host's cleanup deletes them.</summary>
+    public DbSet<OrphanedBlob> OrphanedBlobs => Set<OrphanedBlob>();
+
     /// <summary>Gets the Data Protection keys all pods share.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
@@ -42,11 +46,14 @@ internal sealed class FilyDbContext : DbContext
         {
             entityTypeBuilder.ToTable("fily_nodes");
             entityTypeBuilder.Property(n => n.Kind).HasConversion<short>();
-            entityTypeBuilder.HasOne<Node>().WithMany().HasForeignKey(n => n.ParentId).OnDelete(DeleteBehavior.Restrict);
+            // Removing a node removes everything below it.
+            entityTypeBuilder.HasOne<Node>().WithMany().HasForeignKey(n => n.ParentId).OnDelete(DeleteBehavior.Cascade);
 
             // One home folder per account; it is the only node of the account without a parent.
             entityTypeBuilder.HasIndex([nameof(Node.OwnerId)], "ix_fily_nodes_home").IsUnique().HasFilter("parent_id is null");
             entityTypeBuilder.HasIndex([nameof(Node.OwnerId)], "ix_fily_nodes_owner");
+            entityTypeBuilder.HasIndex(n => n.BlobId);
+            entityTypeBuilder.HasIndex(n => n.Trashed).HasFilter("trashed is not null");
         });
         modelBuilder.Entity<Grant>(entityTypeBuilder =>
         {
@@ -73,6 +80,12 @@ internal sealed class FilyDbContext : DbContext
         {
             entityTypeBuilder.ToTable("fily_upload_sessions");
             entityTypeBuilder.HasIndex(u => u.OwnerId);
+        });
+        modelBuilder.Entity<OrphanedBlob>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_orphaned_blobs");
+            entityTypeBuilder.HasKey(o => o.BlobId);
+            entityTypeBuilder.HasIndex(o => o.Orphaned);
         });
         modelBuilder.Entity<DataProtectionKey>(entityTypeBuilder =>
         {

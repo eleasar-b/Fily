@@ -34,6 +34,20 @@ public sealed class UnloadTests
             Assert.Equal(HttpStatusCode.NoContent, unlock.StatusCode);
         }
 
+        // Copy, rename, delete and the trash: the copy goes to the trash and comes back.
+        await FileOperationTests.CopyAsync(httpClient, file.Id, file.ParentId!.Value);
+        using (var renamed = await httpClient.PatchAsJsonAsync($"/api/files/{file.Id}", new { name = "b.txt" }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, renamed.StatusCode);
+        }
+
+        await FileOperationTests.DeleteAsync(httpClient, file.Id);
+        Assert.Single((await httpClient.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!);
+        using (var restored = await httpClient.PostAsync($"/api/files/trash/{file.Id}/restore", null))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
+        }
+
         // The test server finishes a request on this thread, so this method can run on top of the
         // stack frames of the request that just ended; they would keep the plug-in alive.
         await Task.Yield();

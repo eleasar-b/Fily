@@ -267,6 +267,50 @@ public sealed class PluginTests : IDisposable
         Directory.Delete(_workDirectory, recursive: true);
     }
 
+    /// <summary>
+    /// Moves, copies and the trash work across pods with PostgreSQL: of two folders moved into each other at
+    /// once only one moves, a copy shares its blob, and the cleanup deletes a blob once no node uses it.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task MovesCopiesAndDeletesAcrossPods()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        var manualTimeProvider = new Fakes.ManualTimeProvider();
+        await using var firstPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false) { TimeProvider = manualTimeProvider };
+        await using var secondPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false) { TimeProvider = manualTimeProvider };
+        var subject = "mover-" + Guid.NewGuid().ToString("N");
+        using var firstClient = TestUsers.CreateClient(firstPod, subject);
+        using var secondClient = TestUsers.CreateClient(secondPod, subject);
+        var left = await TusTestClient.CreateFolderInRootAsync(firstClient, "Left");
+        var right = await TusTestClient.CreateFolderInRootAsync(firstClient, "Right");
+        var file = await FileOperationTests.UploadAsync(firstClient, left.Id, "a.bin", TusTestClient.RandomBytes(1000));
+
+        var copy = await FileOperationTests.CopyAsync(secondClient, file.Id, right.Id);
+        var moves = await Task.WhenAll(
+            firstClient.PatchAsJsonAsync($"/api/files/{left.Id}", new { parentId = right.Id }),
+            secondClient.PatchAsJsonAsync($"/api/files/{right.Id}", new { parentId = left.Id }));
+        Assert.Single(moves, m => m.StatusCode == System.Net.HttpStatusCode.NoContent);
+        Assert.All(moves, m => m.Dispose());
+
+        await FileOperationTests.DeleteAsync(firstClient, file.Id);
+        var trashItem = Assert.Single((await secondClient.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!);
+        using var removed = await secondClient.DeleteAsync($"/api/files/trash/{trashItem.Id}");
+        manualTimeProvider.Advance(TimeSpan.FromHours(2));
+        var storageCleanup = firstPod.Services.GetRequiredService<Storage.StorageCleanup>();
+        var keptForTheCopy = await storageCleanup.RunOnceAsync(CancellationToken.None);
+        await FileOperationTests.DeleteAsync(secondClient, copy.Id);
+        using var emptied = await firstClient.DeleteAsync("/api/files/trash");
+        manualTimeProvider.Advance(TimeSpan.FromHours(2));
+        var deleted = await storageCleanup.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(file.Id, trashItem.Id);
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal(0, keptForTheCopy.BlobCount);
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, emptied.StatusCode);
+        Assert.Equal(1, deleted.BlobCount);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_workDirectory, "blobs", "blobs")));
+    }
+
     private Dictionary<string, string> Settings()
     {
         return new Dictionary<string, string>

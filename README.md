@@ -237,6 +237,16 @@ redirect URI uses `https`.
   an upload can continue it, and only while it is active: 24 hours without bytes and it answers 404,
   and the client starts over. Once an hour one pod discards such uploads and their bytes.
 - **Disabled accounts** get 403 on every request.
+- **Rename, move, copy, delete.** Taking a folder or file out of a folder (rename, move, delete)
+  needs `Write` on that folder; putting one in (move, copy) needs `Write` on the target. Moves stay
+  within one person's space (copy across spaces); the tree never gets a cycle, also when two pods move
+  folders into each other at once. A copy shares the blobs of its source and counts against the target
+  owner's quota (507 if it does not fit); grants and share links are not copied.
+- **Trash.** Delete moves a folder or file to the trash: it disappears with everything below it (also
+  from share links), frees its name, and keeps counting against the quota. The owner and the person who
+  deleted it see it in their trash and can restore it (a taken name gets a number) or remove it for good.
+  Once an hour one pod removes what is older than `Fily:Trash:RetentionDays` and deletes blobs that no
+  node has used for an hour.
 - **Share links.** People with `Share` access can create one public link per folder or file
   (`/s/{token}`, 128 random bits), with an optional password and expiry date. Anyone with the link
   can view and download the node and everything below it, without signing in; nothing outside it,
@@ -250,6 +260,7 @@ redirect URI uses `https`.
 | --- | --- |
 | `Fily:Users:AdminGroup` | The group whose members administer Fily; default `fily-admins` (chart: `users.adminGroup`) |
 | `Fily:Users:DefaultQuotaBytes` | The quota of accounts without their own; empty for no limit (chart: `users.defaultQuotaGigabytes`) |
+| `Fily:Trash:RetentionDays` | Days a deleted folder or file stays in the trash before it is removed for good; default 30 (chart: `trash.retentionDays`) |
 
 The bundled Keycloak (chart and `eng/dev`) sends the `groups` claim and puts the demo user into
 `fily-admins`. With another identity provider, add the groups to the id token or the userinfo

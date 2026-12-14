@@ -76,6 +76,10 @@ users:
   adminGroup: fily-admins
   defaultQuotaGigabytes: ""
 
+# Deleted folders and files stay in their owner's trash for this many days, then they are removed for good.
+trash:
+  retentionDays: 30
+
 # Or let the chart run a Keycloak with a realm "fily", the client and one demo user, who is in the
 # admin group (development and trials only: in-memory database, one pod). Its admin password and
 # the demo user's password are in the secret <release>-keycloak.

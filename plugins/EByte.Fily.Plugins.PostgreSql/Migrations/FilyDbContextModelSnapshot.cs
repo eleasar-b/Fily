@@ -16,7 +16,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214200515_AddShareLinks";
+    public override string LastMigrationId => "20261214220133_AddTrashAndOrphanedBlobs";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -147,9 +147,22 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint")
                     .HasColumnName("size");
 
+                b.Property<DateTimeOffset?>("Trashed")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("trashed");
+
+                b.Property<Guid?>("TrashedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("trashed_by");
+
                 b.HasKey("Id");
 
+                b.HasIndex("BlobId");
+
                 b.HasIndex("ParentId");
+
+                b.HasIndex("Trashed")
+                    .HasFilter("trashed is not null");
 
                 b.HasIndex(new[] { "OwnerId" }, "ix_fily_nodes_home")
                     .IsUnique()
@@ -262,6 +275,23 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("fily_data_protection_keys");
             });
 
+        modelBuilder.Entity("EByte.Fily.Plugins.PostgreSql.Metadata.OrphanedBlob", b =>
+            {
+                b.Property<string>("BlobId")
+                    .HasColumnType("text")
+                    .HasColumnName("blob_id");
+
+                b.Property<DateTimeOffset>("Orphaned")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("orphaned");
+
+                b.HasKey("BlobId");
+
+                b.HasIndex("Orphaned");
+
+                b.ToTable("fily_orphaned_blobs");
+            });
+
         modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Grant", b =>
             {
                 b.HasOne("EByte.Fily.Contracts.Metadata.Node", null)
@@ -276,7 +306,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("EByte.Fily.Contracts.Metadata.Node", null)
                     .WithMany()
                     .HasForeignKey("ParentId")
-                    .OnDelete(DeleteBehavior.Restrict);
+                    .OnDelete(DeleteBehavior.Cascade);
             });
 
         modelBuilder.Entity("EByte.Fily.Contracts.Sharing.ShareLink", b =>

@@ -19,6 +19,7 @@ internal sealed class FilesExceptionFilterAttribute : ExceptionFilterAttribute
             AccessDeniedException or ShareLinkLockedException => StatusCodes.Status403Forbidden,
             TooManyAttemptsException => StatusCodes.Status429TooManyRequests,
             NameConflictException => StatusCodes.Status409Conflict,
+            QuotaExceededException => StatusCodes.Status507InsufficientStorage,
             ArgumentException => StatusCodes.Status400BadRequest,
             _ => null,
         };

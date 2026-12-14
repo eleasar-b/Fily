@@ -1,7 +1,9 @@
 using System.Text.Json.Serialization;
 using EByte.Fily.Contracts;
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Identity;
+using EByte.Fily.Host.Storage;
 using EByte.Fily.Host.Uploads;
 using EByte.Fily.Host.Users;
 using EByte.Splicer;
@@ -13,6 +15,8 @@ var services = webApplicationBuilder.Services;
 services.AddSplicer(splicerOptions => splicerOptions
         .ExposeHostService<IConfiguration>()
         .ExposeHostService<IFilyStores>()
+        .ExposeHostService<IQuotaPolicy>()
+        .ExposeHostService<TimeProvider>()
         .ExposeHostService<IDataProtectionProvider>()
         .SharedAssemblies.Add("EByte.Fily.Contracts"))
     .AddPluginControllers();
@@ -22,9 +26,12 @@ services.AddSingleton(TimeProvider.System);
 services.AddSingleton<FilyStores>();
 services.AddSingleton<IFilyStores>(serviceProvider => serviceProvider.GetRequiredService<FilyStores>());
 services.AddSingleton<QuotaPolicy>();
+services.AddSingleton<IQuotaPolicy>(serviceProvider => serviceProvider.GetRequiredService<QuotaPolicy>());
 services.AddSingleton<LeaseFileLockProvider>();
 services.AddSingleton<ExpiredUploadCleanup>();
 services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<ExpiredUploadCleanup>());
+services.AddSingleton<StorageCleanup>();
+services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<StorageCleanup>());
 services.AddFilyIdentity();
 
 var webApplication = webApplicationBuilder.Build();

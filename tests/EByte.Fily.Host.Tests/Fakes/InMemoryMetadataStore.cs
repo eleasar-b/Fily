@@ -12,6 +12,7 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
     private readonly Dictionary<Guid, UploadSession> _uploadSessions = [];
     private readonly List<Grant> _grants = [];
     private readonly Dictionary<Guid, ShareLink> _shareLinks = [];
+    private readonly Dictionary<string, DateTimeOffset> _orphanedBlobs = [];
 
     /// <summary>Gets or sets whether the next <see cref="TryCompleteUploadAsync"/> fails, as if the database were gone.</summary>
     public bool FailNextCompletion { get; set; }
@@ -237,14 +238,182 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         }
     }
 
+    public Task<IReadOnlyList<Node>> GetDescendantsAsync(Guid nodeId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<Node>>(Descendants(nodeId));
+        }
+    }
+
+    public Task<AddNodesResult> TryAddNodesAsync(IReadOnlyList<Node> nodes, long? quotaBytes, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var ownerId = nodes[0].OwnerId;
+            var usedBytes = _nodes.Values.Where(n => n.OwnerId == ownerId).Sum(n => n.Size)
+                + _uploadSessions.Values.Where(u => u.OwnerId == ownerId && u.LastActivity > DateTimeOffset.UtcNow - UploadSession.Lifetime).Sum(u => u.Length);
+            if (usedBytes + nodes.Sum(n => n.Size) > quotaBytes)
+            {
+                return Task.FromResult(AddNodesResult.QuotaExceeded);
+            }
+
+            if (!TryAdd(nodes[0]))
+            {
+                return Task.FromResult(AddNodesResult.NameTaken);
+            }
+
+            foreach (var node in nodes.Skip(1))
+            {
+                _nodes.Add(node.Id, node);
+            }
+
+            foreach (var node in nodes.Where(n => n.BlobId is not null))
+            {
+                _orphanedBlobs.Remove(node.BlobId!);
+            }
+
+            return Task.FromResult(AddNodesResult.Added);
+        }
+    }
+
+    public Task<MoveResult> TryMoveNodeAsync(Guid nodeId, Guid parentId, string name, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var node = _nodes[nodeId];
+            var target = _nodes.GetValueOrDefault(parentId);
+            if (target is null || target.Kind != NodeKind.Folder || target.OwnerId != node.OwnerId || target.Id == nodeId || Descendants(nodeId).Any(n => n.Id == parentId))
+            {
+                return Task.FromResult(MoveResult.Refused);
+            }
+
+            if (IsNameTaken(parentId, name, nodeId))
+            {
+                return Task.FromResult(MoveResult.NameTaken);
+            }
+
+            _nodes[nodeId] = node with { ParentId = parentId, Name = name };
+            return Task.FromResult(MoveResult.Moved);
+        }
+    }
+
+    public Task TrashNodeAsync(Guid nodeId, Guid trashedBy, DateTimeOffset trashed, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _nodes[nodeId] = _nodes[nodeId] with { Trashed = trashed, TrashedBy = trashedBy };
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<bool> TryRestoreNodeAsync(Guid nodeId, string name, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var node = _nodes[nodeId];
+            if (IsNameTaken(node.ParentId, name, nodeId))
+            {
+                return Task.FromResult(false);
+            }
+
+            _nodes[nodeId] = node with { Name = name, Trashed = null, TrashedBy = null };
+            return Task.FromResult(true);
+        }
+    }
+
+    public Task<IReadOnlyList<Node>> GetTrashAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<Node>>([.. _nodes.Values.Where(n => n.Trashed is not null && (n.OwnerId == userId || n.TrashedBy == userId))]);
+        }
+    }
+
+    public Task<IReadOnlyList<Node>> GetExpiredTrashAsync(DateTimeOffset trashedBefore, int limit, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<Node>>([.. _nodes.Values.Where(n => n.Trashed <= trashedBefore).OrderBy(n => n.Trashed).Take(limit)]);
+        }
+    }
+
+    public Task RemoveNodeAsync(Guid nodeId, DateTimeOffset orphaned, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (!_nodes.TryGetValue(nodeId, out var node))
+            {
+                return Task.CompletedTask;
+            }
+
+            List<Node> removed = [node, .. Descendants(nodeId)];
+            foreach (var removedNode in removed)
+            {
+                _nodes.Remove(removedNode.Id);
+                _grants.RemoveAll(g => g.NodeId == removedNode.Id);
+                _shareLinks.Remove(removedNode.Id);
+            }
+
+            foreach (var blobId in removed.Select(n => n.BlobId).OfType<string>().Where(b => !_nodes.Values.Any(n => n.BlobId == b)))
+            {
+                _orphanedBlobs.TryAdd(blobId, orphaned);
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<IReadOnlyList<string>> GetOrphanedBlobsAsync(DateTimeOffset orphanedBefore, int limit, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<string>>([.. _orphanedBlobs
+                .Where(o => o.Value <= orphanedBefore && !_nodes.Values.Any(n => n.BlobId == o.Key))
+                .OrderBy(o => o.Value)
+                .Select(o => o.Key)
+                .Take(limit)]);
+        }
+    }
+
+    public Task RemoveOrphanedBlobAsync(string blobId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _orphanedBlobs.Remove(blobId);
+            return Task.CompletedTask;
+        }
+    }
+
     private bool TryAdd(Node node)
     {
-        if (_nodes.Values.Any(n => n.ParentId == node.ParentId && string.Equals(n.Name, node.Name, StringComparison.OrdinalIgnoreCase)))
+        if (IsNameTaken(node.ParentId, node.Name, node.Id))
         {
             return false;
         }
 
         _nodes.Add(node.Id, node);
         return true;
+    }
+
+    private bool IsNameTaken(Guid? parentId, string name, Guid exceptId)
+    {
+        return _nodes.Values.Any(n => n.Id != exceptId && n.ParentId == parentId && n.Trashed is null && string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private List<Node> Descendants(Guid nodeId)
+    {
+        var descendants = new List<Node>();
+        var queue = new Queue<Guid>([nodeId]);
+        while (queue.TryDequeue(out var parentId))
+        {
+            foreach (var child in _nodes.Values.Where(n => n.ParentId == parentId))
+            {
+                descendants.Add(child);
+                queue.Enqueue(child.Id);
+            }
+        }
+
+        return descendants;
     }
 }

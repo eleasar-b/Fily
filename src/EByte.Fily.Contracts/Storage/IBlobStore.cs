@@ -50,4 +50,13 @@ public interface IBlobStore
     /// <returns>A readable stream of the blob's content; the caller disposes it.</returns>
     /// <exception cref="FileNotFoundException">There is no blob with that id.</exception>
     Task<Stream> OpenReadAsync(string blobId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes a blob. Deleting one that does not exist does nothing. Only the host's cleanup calls it, once
+    /// no node has used the blob for a while.
+    /// </summary>
+    /// <param name="blobId">The blob's id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the blob is deleted.</returns>
+    Task DeleteAsync(string blobId, CancellationToken cancellationToken);
 }
