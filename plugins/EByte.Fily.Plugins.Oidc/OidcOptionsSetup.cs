@@ -34,6 +34,10 @@ internal static class OidcOptionsSetup
         openIdConnectOptions.TokenValidationParameters.NameClaimType = "name";
         openIdConnectOptions.GetClaimsFromUserInfoEndpoint = true;
 
+        // Fily gives access to groups and makes members of the admin group administrators; some
+        // identity providers send the groups only from the userinfo endpoint.
+        openIdConnectOptions.ClaimActions.MapJsonKey("groups", "groups");
+
         // The code comes back in the query of a top-level GET, so SameSite=Lax cookies are enough and
         // plain HTTP works in development; form_post would need SameSite=None, which needs HTTPS.
         openIdConnectOptions.ResponseMode = "query";

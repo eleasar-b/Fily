@@ -1,10 +1,15 @@
 using EByte.Fily.Contracts;
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Uploads;
+using EByte.Fily.Plugins.Files.Access;
 
 namespace EByte.Fily.Plugins.Files;
 
-/// <summary>Reads and changes the file tree through the stores that plug-ins provide.</summary>
+/// <summary>
+/// Reads and changes the file tree through the stores that plug-ins provide, for one person at a
+/// time. A node the person may not read does not exist for them (<see cref="NodeNotFoundException"/>).
+/// </summary>
 public sealed class FileService
 {
     private const int MaxNameAttempts = 1000;
@@ -21,45 +26,101 @@ public sealed class FileService
         _timeProvider = timeProvider;
     }
 
-    /// <summary>Returns the root folder.</summary>
+    /// <summary>Returns a person's home folder, the root of their space.</summary>
+    /// <param name="userAccount">The person.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The root folder.</returns>
-    public Task<Node> GetRootAsync(CancellationToken cancellationToken)
+    /// <returns>The home folder.</returns>
+    public async Task<NodeItem> GetHomeAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
-        return _filyStores.Metadata.GetOrCreateRootAsync(cancellationToken);
+        return NodeItem.From(await _filyStores.Metadata.GetOrCreateHomeAsync(userAccount.Id, cancellationToken), AccessLevel.Manage);
     }
 
     /// <summary>Returns a folder.</summary>
     /// <param name="folderId">The folder's id.</param>
+    /// <param name="userAccount">The person; they need read access.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The folder.</returns>
-    /// <exception cref="NodeNotFoundException">There is no folder with that id.</exception>
-    public Task<Node> GetFolderAsync(Guid folderId, CancellationToken cancellationToken)
+    /// <exception cref="NodeNotFoundException">There is no folder with that id that the person may read.</exception>
+    public async Task<NodeItem> GetFolderAsync(Guid folderId, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        return GetNodeAsync(folderId, NodeKind.Folder, cancellationToken);
+        var nodeAccess = await GetAccessAsync(folderId, NodeKind.Folder, userAccount, AccessLevel.Read, cancellationToken);
+        return NodeItem.From(nodeAccess.Node, nodeAccess.AccessLevel);
+    }
+
+    /// <summary>Returns a folder and the folders above it that the person may read, for breadcrumbs.</summary>
+    /// <param name="folderId">The folder's id.</param>
+    /// <param name="userAccount">The person; they need read access.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The folders, the highest the person may read first and the folder last.</returns>
+    /// <exception cref="NodeNotFoundException">There is no folder with that id that the person may read.</exception>
+    public async Task<IReadOnlyList<NodeItem>> GetPathAsync(Guid folderId, UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        var nodeAccess = await GetAccessAsync(folderId, NodeKind.Folder, userAccount, AccessLevel.Read, cancellationToken);
+        var nodeItems = new List<NodeItem>();
+        for (var i = nodeAccess.Path.Count - 1; i >= 0; i--)
+        {
+            var accessLevel = AccessResolver.Resolve(nodeAccess.Path.Take(i + 1).ToList(), nodeAccess.Grants, userAccount);
+            if (accessLevel < AccessLevel.Read)
+            {
+                break;
+            }
+
+            nodeItems.Insert(0, NodeItem.From(nodeAccess.Path[i], accessLevel));
+        }
+
+        return nodeItems;
     }
 
     /// <summary>Returns the nodes in a folder, folders first, then by name.</summary>
     /// <param name="folderId">The folder's id.</param>
+    /// <param name="userAccount">The person; they need read access.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The folder's children.</returns>
-    /// <exception cref="NodeNotFoundException">There is no folder with that id.</exception>
-    public async Task<IReadOnlyList<Node>> GetChildrenAsync(Guid folderId, CancellationToken cancellationToken)
+    /// <exception cref="NodeNotFoundException">There is no folder with that id that the person may read.</exception>
+    public async Task<IReadOnlyList<NodeItem>> GetChildrenAsync(Guid folderId, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        await GetFolderAsync(folderId, cancellationToken);
-        var nodes = await _filyStores.Metadata.GetChildrenAsync(folderId, cancellationToken);
-        return [.. nodes.OrderBy(n => n.Kind).ThenBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)];
+        var nodeAccess = await GetAccessAsync(folderId, NodeKind.Folder, userAccount, AccessLevel.Read, cancellationToken);
+        var metadata = _filyStores.Metadata;
+        var nodes = await metadata.GetChildrenAsync(folderId, cancellationToken);
+        var grants = nodeAccess.Grants.Concat(await metadata.GetGrantsAsync([.. nodes.Select(n => n.Id)], cancellationToken)).ToList();
+        return [.. nodes
+            .Select(n => NodeItem.From(n, AccessResolver.Resolve([.. nodeAccess.Path, n], grants, userAccount)))
+            .Where(n => n.Access >= AccessLevel.Read)
+            .OrderBy(n => n.Kind)
+            .ThenBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    /// <summary>Returns the folders and files that others have given the person access to.</summary>
+    /// <param name="userAccount">The person.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The nodes, folders first, then by name.</returns>
+    public async Task<IReadOnlyList<NodeItem>> GetSharedWithMeAsync(UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        var nodes = await _filyStores.Metadata.GetGrantedNodesAsync(userAccount.Id, userAccount.Groups, cancellationToken);
+        var nodeItems = new List<NodeItem>();
+        foreach (var node in nodes.Where(n => n.OwnerId != userAccount.Id).DistinctBy(n => n.Id))
+        {
+            var nodeAccess = await TryGetAccessAsync(node.Id, userAccount, cancellationToken);
+            if (nodeAccess?.AccessLevel >= AccessLevel.Read)
+            {
+                nodeItems.Add(NodeItem.From(nodeAccess.Node, nodeAccess.AccessLevel));
+            }
+        }
+
+        return [.. nodeItems.OrderBy(n => n.Kind).ThenBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
     /// <summary>Creates a folder.</summary>
     /// <param name="parentId">The id of the folder to create it in.</param>
     /// <param name="name">The new folder's name.</param>
+    /// <param name="userAccount">The person; they need write access to the parent.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The new folder.</returns>
     /// <exception cref="ArgumentException">The name is not allowed.</exception>
-    /// <exception cref="NodeNotFoundException">There is no folder with id <paramref name="parentId"/>.</exception>
+    /// <exception cref="NodeNotFoundException">There is no folder with id <paramref name="parentId"/> that the person may read.</exception>
+    /// <exception cref="AccessDeniedException">The person may not write to the parent.</exception>
     /// <exception cref="NameConflictException">The parent already holds a node with that name.</exception>
-    public async Task<Node> CreateFolderAsync(Guid parentId, string name, CancellationToken cancellationToken)
+    public async Task<NodeItem> CreateFolderAsync(Guid parentId, string name, UserAccount userAccount, CancellationToken cancellationToken)
     {
         var problem = NodeName.Validate(name);
         if (problem is not null)
@@ -67,25 +128,27 @@ public sealed class FileService
             throw new ArgumentException(problem, nameof(name));
         }
 
-        await GetFolderAsync(parentId, cancellationToken);
+        var parentAccess = await GetAccessAsync(parentId, NodeKind.Folder, userAccount, AccessLevel.Write, cancellationToken);
         var now = _timeProvider.GetUtcNow();
-        var folder = new Node(Guid.NewGuid(), parentId, NodeKind.Folder, name, 0, null, now, now);
+        var folder = new Node(Guid.NewGuid(), parentId, parentAccess.Node.OwnerId, NodeKind.Folder, name, 0, null, now, now);
         if (!await _filyStores.Metadata.TryAddNodeAsync(folder, cancellationToken))
         {
             throw new NameConflictException($"The folder already holds a node named '{name}'.");
         }
 
-        return folder;
+        // A new folder has no grants of its own, so it has the parent's access.
+        return NodeItem.From(folder, parentAccess.AccessLevel);
     }
 
     /// <summary>Returns a file and opens its content.</summary>
     /// <param name="fileId">The file's id.</param>
+    /// <param name="userAccount">The person; they need read access.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The file and its content; the caller disposes the stream.</returns>
-    /// <exception cref="NodeNotFoundException">There is no file with that id.</exception>
-    public async Task<(Node File, Stream Content)> OpenFileAsync(Guid fileId, CancellationToken cancellationToken)
+    /// <exception cref="NodeNotFoundException">There is no file with that id that the person may read.</exception>
+    public async Task<(Node File, Stream Content)> OpenFileAsync(Guid fileId, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var file = await GetNodeAsync(fileId, NodeKind.File, cancellationToken);
+        var file = (await GetAccessAsync(fileId, NodeKind.File, userAccount, AccessLevel.Read, cancellationToken)).Node;
         var content = await _filyStores.Blobs.OpenReadAsync(file.BlobId!, cancellationToken);
         return (file, content);
     }
@@ -106,7 +169,7 @@ public sealed class FileService
         for (var attempt = 1; attempt <= MaxNameAttempts; attempt++)
         {
             var name = attempt == 1 ? fileName : NodeName.WithNumber(fileName, attempt);
-            var file = new Node(Guid.NewGuid(), parentId, NodeKind.File, name, uploadSession.Length, blobId, now, now);
+            var file = new Node(Guid.NewGuid(), parentId, uploadSession.OwnerId, NodeKind.File, name, uploadSession.Length, blobId, now, now);
             if (await _filyStores.Metadata.TryCompleteUploadAsync(uploadSession.Id, file, cancellationToken))
             {
                 return file;
@@ -116,14 +179,42 @@ public sealed class FileService
         throw new NameConflictException($"Found no free name for '{fileName}'.");
     }
 
-    private async Task<Node> GetNodeAsync(Guid nodeId, NodeKind nodeKind, CancellationToken cancellationToken)
+    /// <summary>Returns a node with the person's access to it, which must be at least <paramref name="requiredAccessLevel"/>.</summary>
+    /// <param name="nodeId">The node's id.</param>
+    /// <param name="nodeKind">The kind the node must have.</param>
+    /// <param name="userAccount">The person.</param>
+    /// <param name="requiredAccessLevel">The access the person needs.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The node with its path and grants.</returns>
+    /// <exception cref="NodeNotFoundException">There is no such node that the person may read.</exception>
+    /// <exception cref="AccessDeniedException">The person may read the node but has less than the required access.</exception>
+    internal async Task<NodeAccess> GetAccessAsync(Guid nodeId, NodeKind? nodeKind, UserAccount userAccount, AccessLevel requiredAccessLevel, CancellationToken cancellationToken)
     {
-        var node = await _filyStores.Metadata.GetNodeAsync(nodeId, cancellationToken);
-        if (node is null || node.Kind != nodeKind)
+        var nodeAccess = await TryGetAccessAsync(nodeId, userAccount, cancellationToken);
+        if (nodeAccess is null || nodeAccess.AccessLevel < AccessLevel.Read || (nodeKind is not null && nodeAccess.Node.Kind != nodeKind))
         {
-            throw new NodeNotFoundException($"There is no {nodeKind.ToString().ToLowerInvariant()} with id {nodeId}.");
+            var what = nodeKind?.ToString().ToLowerInvariant() ?? "folder or file";
+            throw new NodeNotFoundException($"There is no {what} with id {nodeId}.");
         }
 
-        return node;
+        if (nodeAccess.AccessLevel < requiredAccessLevel)
+        {
+            throw new AccessDeniedException($"You need {requiredAccessLevel} access to '{nodeAccess.Node.Name}' for this.");
+        }
+
+        return nodeAccess;
+    }
+
+    private async Task<NodeAccess?> TryGetAccessAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        var metadata = _filyStores.Metadata;
+        var path = await metadata.GetPathAsync(nodeId, cancellationToken);
+        if (path.Count == 0)
+        {
+            return null;
+        }
+
+        var grants = path[^1].OwnerId == userAccount.Id ? [] : await metadata.GetGrantsAsync([.. path.Select(n => n.Id)], cancellationToken);
+        return new NodeAccess(path, grants, AccessResolver.Resolve(path, grants, userAccount));
     }
 }

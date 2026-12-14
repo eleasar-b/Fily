@@ -1,4 +1,4 @@
-{{- if not .Values.blobs.existingClaim }}
+{{- if and (eq (include "fily.blobStore" .) "fileSystem") (not .Values.blobs.existingClaim) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

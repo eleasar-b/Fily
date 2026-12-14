@@ -16,6 +16,7 @@ Status: early development.
 | `plugins/EByte.Fily.Plugins.PostgreSql` | Metadata store (EF Core, migrations applied at start), leases (advisory locks) and Data Protection keys on PostgreSQL |
 | `plugins/EByte.Fily.Plugins.Oidc` | Sign-in with an OpenID Connect identity provider |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
+| `plugins/EByte.Fily.Plugins.S3Blobs` | Blob store in an S3 bucket (Amazon S3, MinIO, Ceph, SeaweedFS, Garage) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
 | `Dockerfile` | The image: host plus built-in plug-ins in `/app/plugins` |
 | `charts/fily` | Helm chart |
@@ -26,18 +27,21 @@ Status: early development.
 ## Run it
 
 Needs the .NET 11 SDK, Node.js 22 (the build runs `npm install` and `vite build` for plug-in
-frontends) and, for the PostgreSQL tests and local runs, Docker for a PostgreSQL database and a
-Keycloak (`eng/dev/compose.yaml`; `appsettings.Development.json` points at both).
+frontends) and, for the PostgreSQL and S3 tests and local runs, Docker for a PostgreSQL database, a
+Keycloak and a SeaweedFS as S3 server (`eng/dev/compose.yaml`; `appsettings.Development.json`
+points at PostgreSQL and Keycloak).
 
 ```sh
 docker compose -f eng/dev/compose.yaml up -d
-FILY_TEST_POSTGRES="Host=localhost;Username=fily;Password=fily;Database=fily" dotnet test
+FILY_TEST_POSTGRES="Host=localhost;Username=fily;Password=fily;Database=fily" \
+  FILY_TEST_S3=http://fily:fily-secret@localhost:8333/fily dotnet test
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/EByte.Fily.Host
 # web UI: http://localhost:5000/, sign in as demo / demo
 curl localhost:5000/healthz/ready
 ```
 
-Without `FILY_TEST_POSTGRES` the tests that need PostgreSQL are skipped.
+Without `FILY_TEST_POSTGRES` the tests that need PostgreSQL are skipped, without `FILY_TEST_S3`
+the tests of the S3 blob store.
 
 Every plug-in copies itself into `artifacts/plugins` when it is built. The host loads every plug-in
 folder below `Fily:PluginDirectory` (default: `plugins` next to the app; in Development
@@ -65,8 +69,9 @@ started. What the pods share:
   (`database.existingSecret`, key `connectionString`, and `postgresql.enabled=false`), and set
   `tcp_keepalives_idle=10`, `tcp_keepalives_interval=5` and `tcp_keepalives_count=3` on the server,
   so the leases of a pod on a lost node free up within about 25 seconds.
-- **A blob volume** mounted by every pod (`blobs.*`). With more than one node it must be
-  ReadWriteMany (NFS, CephFS, a cloud file share).
+- **A blob store** for file content (`blobs.store`, see [Blob stores](#blob-stores)): an S3
+  bucket (`s3`), or a volume every pod mounts (`fileSystem`, the default), which with more than
+  one node must be ReadWriteMany (NFS, CephFS, a cloud file share).
 
 Sign-in needs an OpenID Connect identity provider (see [Sign-in](#sign-in)): `oidc.authority`
 and a secret with the client secret (`oidc.existingSecret`, key `clientSecret`), or
@@ -74,8 +79,25 @@ and a secret with the client secret (`oidc.existingSecret`, key `clientSecret`),
 
 `eng/kind/test.sh` builds the image, installs the chart with Keycloak on a kind cluster, signs in
 through Keycloak's login form, starts a tus upload, kills every pod while a part is on the wire,
-finishes the upload on the new pods with the same session, compares the file and signs out. CI
-runs it for every pull request.
+finishes the upload on the new pods with the same session, compares the file and signs out. With
+`--blobs s3` it stores the file in a SeaweedFS in the cluster instead of a volume. CI runs both
+for every pull request.
+
+### Blob stores
+
+The image holds both blob store plug-ins; `Fily:BlobStore` (the chart sets it from `blobs.store`)
+names the one in use, `Fily.FileSystemBlobs` (the default) or `Fily.S3Blobs`.
+
+The S3 plug-in (`Fily:S3Blobs:*`, chart `blobs.s3.*`) needs an existing bucket. Without
+`AccessKey` and `SecretKey` it uses the AWS SDK's default credentials, such as IAM roles for
+service accounts. An upload is an S3 multipart upload straight into the blob's key
+`blobs/<id>`. S3 parts are at least 5 MiB, but a tus request can end anywhere, so the bytes after
+the last full part wait in a tail object `uploads/<id>/tail-<part>` until the next request fills
+the part. Nothing lives on a pod, so any pod can continue any upload, also after a pod died
+mid-request. An upload has at most 10,000 parts: the default part size of 16 MiB
+(`PartSizeMiB`, 5 to 512) allows files up to 160 GiB; each upload request holds one part in
+memory. Add a lifecycle rule to the bucket that
+aborts incomplete multipart uploads after some days, for uploads nobody finishes.
 
 ## CI
 
@@ -85,8 +107,8 @@ private repository this needs GitHub Pro):
 | Job | What it checks |
 | --- | --- |
 | Lint and scan | `dotnet format --verify-no-changes`, ESLint on the Files app (`npm run lint`), `helm lint` and kubeconform on the rendered chart, Trivy on the npm dependencies |
-| Build and test | `dotnet test` against PostgreSQL, with a coverage report on the run's summary page |
-| Kubernetes (kind) | `eng/kind/test.sh` |
+| Build and test | `dotnet test` against PostgreSQL and SeaweedFS (S3), with a coverage report on the run's summary page |
+| Kubernetes (kind) | `eng/kind/test.sh`, once with each blob store |
 | Image | Builds the image for `linux/amd64` and `linux/arm64`; Trivy on the image, including the NuGet packages of the host and the plug-ins |
 
 Trivy fails a build on critical findings that have a fix; the log lists the high ones too.
@@ -166,6 +188,39 @@ shell's own files. Pages without one go to the identity provider; API calls get 
 The plug-in stops the pod at start when the authority or the client id is missing. Behind a proxy
 that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect URI uses `https`.
 
+## Accounts, access and quotas
+
+- **Accounts.** The first request of a new person creates their account, keyed by the identity
+  provider's issuer and `sub`; later requests keep name, email and groups (the `groups` claim) in
+  step with the session. Members of `Fily:Users:AdminGroup` (default `fily-admins`) are
+  administrators. Accounts live in the user store plug-in (`IUserStore`, PostgreSQL).
+- **Spaces.** Every account has its own home folder; everything below it belongs to the account
+  and counts against its quota. Upgrading from 0.1 deletes the files stored so far: they had no
+  owner. Their blobs stay in the blob store; start with an empty one to get the space back.
+- **Access.** The owner may do everything. Others need a grant on the folder or file, or on a
+  folder above it: `Read` (view, download), `Write` (also upload, create folders), `Share` (also
+  share links, later), `Manage` (also change access). Grants go to a person or to a group of the
+  identity provider. For each person or group the grant closest to the node counts; someone in
+  several groups gets the highest. Folders and files a person may not read answer 404, missing
+  rights 403. Administrators manage accounts, not other people's files.
+- **Quotas.** Per account: its own quota, or `Fily:Users:DefaultQuotaBytes` (empty: no limit). A tus
+  upload is checked when it starts, against the files and the unfinished uploads (sent bytes in the
+  last 24 hours) of the target folder's owner, so an upload into a shared folder counts against the
+  owner. The check and the new upload are one step across all pods (a PostgreSQL advisory lock per
+  owner); an upload that does not fit gets 400 before any byte is sent. Only the person who started
+  an upload can continue it, and only while it is active: 24 hours without bytes and it answers 404,
+  and the client starts over.
+- **Disabled accounts** get 403 on every request.
+
+| Setting | What |
+| --- | --- |
+| `Fily:Users:AdminGroup` | The group whose members administer Fily; default `fily-admins` (chart: `users.adminGroup`) |
+| `Fily:Users:DefaultQuotaBytes` | The quota of accounts without their own; empty for no limit (chart: `users.defaultQuotaGigabytes`) |
+
+The bundled Keycloak (chart and `eng/dev`) sends the `groups` claim and puts the demo user into
+`fily-admins`. With another identity provider, add the groups to the id token or the userinfo
+response, as names without a path.
+
 ## Web UI
 
 The host serves a small shell (`src/EByte.Fily.Host/wwwroot`): top bar, navigation, the design
@@ -183,9 +238,9 @@ A plug-in gets a frontend like the Files plug-in does:
 | Member | What |
 | --- | --- |
 | `fily.styles` | A `CSSStyleSheet` with the design system; add it to a shadow root (`adoptedStyleSheets`) so the app looks like the rest |
-| `fily.registerNavigation({path, label, icon, element})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path |
+| `fily.registerNavigation({path, label, icon, element, section})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path. `section: "Administration"` puts it under that heading |
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
-| `fily.user` | The signed-in person: `{subject, name, email}` |
+| `fily.user` | The signed-in person: `{id, subject, name, email, isAdmin}` |
 
 The other extension points (file actions, New menu, file viewers) come later.
 
@@ -195,15 +250,24 @@ Every call needs a session (see [Sign-in](#sign-in)).
 
 | Method and path | What |
 | --- | --- |
-| `GET /api/me` | The signed-in person: `subject`, `name`, `email` |
+| `GET /api/me` | The signed-in person: `id`, `subject`, `name`, `email`, `isAdmin` |
 | `POST /auth/sign-out` | Ends the session here and at the identity provider |
 | `GET /api/session/heartbeat` | Keeps the session alive and checks it at the identity provider (204) |
-| `GET /api/files/folders/root` | The root folder |
+| `GET /api/directory?query=` | People and groups whose name (or email) contains the query, to give access to |
+| `GET /api/admin/users` | Administrators: every account with groups, quota and used bytes, and the default quota |
+| `PUT /api/admin/users/{id}` `{"quotaBytes": null, "isDisabled": false}` | Administrators: sets an account's own quota (`null`: the default) and disables or enables it |
+| `GET /api/files/folders/root` | The signed-in person's home folder |
+| `GET /api/files/folders/{id}` | A folder; every folder and file comes with `ownerId` and the caller's `access` |
+| `GET /api/files/folders/{id}/path` | The folder and the folders above it that the caller may read, for breadcrumbs |
 | `GET /api/files/folders/{id}/children` | A folder's folders and files |
-| `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder |
+| `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder (`Write`) |
+| `GET /api/files/shared` | The folders and files others have given the caller access to |
 | `GET /api/files/{id}/content` | Downloads a file |
+| `GET /api/files/{id}/access` | Owner and grants of a folder or file, inherited ones with the folder they come from (`Manage`) |
+| `PUT /api/files/{id}/access` `{"principalKind": "User", "principalId": "...", "accessLevel": "Read"}` | Adds or changes a grant (`Manage`); `principalKind` `Group` takes a group name |
+| `DELETE /api/files/{id}/access?principalKind=&principalId=` | Removes a grant (`Manage`) |
 | `GET /api/shell/apps` | The plug-in frontends for the web UI |
-| `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint of the host. The files plug-in checks and completes uploads: metadata `filename` (required), `parentId` (default: root). A taken name gets a number: `report (2).pdf`. |
+| `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint of the host. The files plug-in checks and completes uploads: metadata `filename` (required), `parentId` (default: the uploader's home folder; needs `Write`). A taken name gets a number: `report (2).pdf`. |
 
 Any pod can continue any upload: the upload's state lives in PostgreSQL and the blob store, and a
 lease (a PostgreSQL advisory lock) makes sure only one pod writes to an upload at a time.

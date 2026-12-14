@@ -45,8 +45,47 @@ spec:
                 secretKeyRef:
                   name: {{ include "fily.databaseSecret" . }}
                   key: connectionString
+            {{- if eq (include "fily.blobStore" .) "s3" }}
+            {{- with .Values.blobs.s3 }}
+            - name: Fily__BlobStore
+              value: Fily.S3Blobs
+            - name: Fily__S3Blobs__Bucket
+              value: {{ required "Set blobs.s3.bucket to the bucket that holds the files" .bucket | quote }}
+            - name: Fily__S3Blobs__ServiceUrl
+              value: {{ .serviceUrl | quote }}
+            - name: Fily__S3Blobs__Region
+              value: {{ .region | quote }}
+            - name: Fily__S3Blobs__KeyPrefix
+              value: {{ .keyPrefix | quote }}
+            - name: Fily__S3Blobs__ForcePathStyle
+              value: {{ .forcePathStyle | quote }}
+            - name: Fily__S3Blobs__PartSizeMiB
+              value: {{ .partSizeMiB | quote }}
+            {{- if .existingSecret }}
+            - name: Fily__S3Blobs__AccessKey
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: accessKey
+            - name: Fily__S3Blobs__SecretKey
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: secretKey
+            {{- end }}
+            {{- end }}
+            {{- else }}
+            - name: Fily__BlobStore
+              value: Fily.FileSystemBlobs
             - name: Fily__FileSystemBlobs__RootPath
               value: /data/blobs
+            {{- end }}
+            - name: Fily__Users__AdminGroup
+              value: {{ .Values.users.adminGroup | quote }}
+            {{- with .Values.users.defaultQuotaGigabytes }}
+            - name: Fily__Users__DefaultQuotaBytes
+              value: {{ mul (int64 .) 1073741824 | quote }}
+            {{- end }}
             {{- if .Values.keycloak.enabled }}
             - name: Fily__Oidc__Authority
               value: "http://{{ include "fily.fullname" . }}-keycloak:8080/realms/fily"
@@ -98,13 +137,17 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
+            {{- if eq (include "fily.blobStore" .) "fileSystem" }}
             - name: blobs
               mountPath: /data
+            {{- end }}
             - name: tmp
               mountPath: /tmp
       volumes:
+        {{- if eq (include "fily.blobStore" .) "fileSystem" }}
         - name: blobs
           persistentVolumeClaim:
             claimName: {{ .Values.blobs.existingClaim | default (printf "%s-blobs" (include "fily.fullname" .)) }}
+        {{- end }}
         - name: tmp
           emptyDir: {}

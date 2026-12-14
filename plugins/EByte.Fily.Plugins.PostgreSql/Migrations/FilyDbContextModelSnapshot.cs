@@ -16,7 +16,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213231240_AddDataProtectionKeys";
+    public override string LastMigrationId => "20261214193214_AddUploadLastActivity";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,86 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("EByte.Fily.Contracts.Identity.UserAccount", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("Created")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created");
+
+                b.Property<string>("Email")
+                    .HasColumnType("text")
+                    .HasColumnName("email");
+
+                b.PrimitiveCollection<string[]>("Groups")
+                    .IsRequired()
+                    .HasColumnType("text[]")
+                    .HasColumnName("groups");
+
+                b.Property<bool>("IsAdmin")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_admin");
+
+                b.Property<bool>("IsDisabled")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_disabled");
+
+                b.Property<string>("Issuer")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("issuer");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<long?>("QuotaBytes")
+                    .HasColumnType("bigint")
+                    .HasColumnName("quota_bytes");
+
+                b.Property<string>("Subject")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("subject");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Issuer", "Subject")
+                    .IsUnique();
+
+                b.ToTable("fily_users");
+            });
+
+        modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Grant", b =>
+            {
+                b.Property<Guid>("NodeId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("node_id");
+
+                b.Property<short>("PrincipalKind")
+                    .HasColumnType("smallint")
+                    .HasColumnName("principal_kind");
+
+                b.Property<string>("PrincipalId")
+                    .HasColumnType("text")
+                    .HasColumnName("principal_id");
+
+                b.Property<short>("AccessLevel")
+                    .HasColumnType("smallint")
+                    .HasColumnName("access_level");
+
+                b.HasKey("NodeId", "PrincipalKind", "PrincipalId");
+
+                b.HasIndex("PrincipalKind", "PrincipalId");
+
+                b.ToTable("fily_grants");
+            });
 
         modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Node", b =>
             {
@@ -55,6 +135,10 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("name");
 
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
                 b.Property<Guid?>("ParentId")
                     .HasColumnType("uuid")
                     .HasColumnName("parent_id");
@@ -65,12 +149,13 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                var index = b.HasIndex("ParentId")
+                b.HasIndex("ParentId");
+
+                b.HasIndex(new[] { "OwnerId" }, "ix_fily_nodes_home")
                     .IsUnique()
-                    .HasDatabaseName("ix_fily_nodes_single_root")
                     .HasFilter("parent_id is null");
 
-                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
+                b.HasIndex(new[] { "OwnerId" }, "ix_fily_nodes_owner");
 
                 b.ToTable("fily_nodes");
             });
@@ -91,6 +176,14 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created");
 
+                b.Property<Guid>("CreatedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by");
+
+                b.Property<DateTimeOffset>("LastActivity")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_activity");
+
                 b.Property<long>("Length")
                     .HasColumnType("bigint")
                     .HasColumnName("length");
@@ -100,7 +193,13 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("metadata");
 
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
                 b.HasKey("Id");
+
+                b.HasIndex("OwnerId");
 
                 b.ToTable("fily_upload_sessions");
             });
@@ -126,6 +225,15 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("fily_data_protection_keys");
+            });
+
+        modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Grant", b =>
+            {
+                b.HasOne("EByte.Fily.Contracts.Metadata.Node", null)
+                    .WithMany()
+                    .HasForeignKey("NodeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Node", b =>

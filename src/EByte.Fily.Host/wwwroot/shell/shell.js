@@ -13,11 +13,17 @@ applyTheme();
 
 // The design system's classes as a stylesheet that plug-ins adopt in their shadow roots.
 const styles = new CSSStyleSheet();
-const [css, user] = await Promise.all([
+const [css, meResponse] = await Promise.all([
   fetch("/shell/fily.css").then(response => response.text()),
-  fetch("/api/me").then(response => response.json()),
+  fetch("/api/me"),
 ]);
 styles.replaceSync(css);
+if (!meResponse.ok) {
+  // A disabled account gets 403 with a sentence that says so.
+  main.textContent = meResponse.status === 403 ? await meResponse.text() : `Fily could not load your account (${meResponse.status}).`;
+  throw new Error(main.textContent);
+}
+const user = await meResponse.json();
 
 document.getElementById("user-name").textContent = user.name;
 document.getElementById("user-initials").textContent = user.name.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
@@ -26,14 +32,15 @@ window.fily = Object.freeze({
   /** The design system's fy-* classes; add it to a shadow root's adoptedStyleSheets. */
   styles,
 
-  /** The signed-in person: { subject, name, email }. */
+  /** The signed-in person: { id, subject, name, email, isAdmin }. */
   user: Object.freeze(user),
 
   /**
    * Adds an entry to the navigation.
-   * @param {{ path: string, label: string, icon?: string, element: string }} entry
+   * @param {{ path: string, label: string, icon?: string, element: string, section?: "Administration" }} entry
    *   path: the URL path the app owns, such as "/files"; element: the custom element to render;
    *   it gets the rest of the path in its "route" property. icon: SVG path data (24x24).
+   *   section: "Administration" puts the entry below the apps, under that heading.
    */
   registerNavigation(entry) {
     navigationEntries.push(entry);
@@ -57,16 +64,23 @@ function render() {
     return;
   }
 
-  nav.replaceChildren(...navigationEntries.map(entry => {
-    const link = document.createElement("a");
-    link.href = entry.path;
-    link.innerHTML = `<svg class="fy-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${entry.icon ?? ""}"/></svg>`;
-    link.append(entry.label);
+  const link = entry => {
+    const a = document.createElement("a");
+    a.href = entry.path;
+    a.innerHTML = `<svg class="fy-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${entry.icon ?? ""}"/></svg>`;
+    a.append(entry.label);
     if (entry === current) {
-      link.setAttribute("aria-current", "page");
+      a.setAttribute("aria-current", "page");
     }
-    return link;
-  }));
+    return a;
+  };
+  const admin = navigationEntries.filter(e => e.section === "Administration");
+  const label = document.createElement("div");
+  label.className = "fy-shell__navlabel";
+  label.textContent = "Administration";
+  nav.replaceChildren(
+    ...navigationEntries.filter(e => !admin.includes(e)).map(link),
+    ...(admin.length > 0 ? [label, ...admin.map(link)] : []));
 
   let element = main.firstElementChild;
   if (element?.localName !== current.element) {
@@ -105,4 +119,7 @@ setInterval(async () => {
 // Load every plug-in frontend; one that fails must not take the others down.
 const apps = await (await fetch("/api/shell/apps")).json();
 await Promise.all(apps.map(app => import(app.entry).catch(error => console.error(`Plug-in ${app.key}: ${error}`))));
+if (user.isAdmin) {
+  await import("/shell/admin-users.js");
+}
 render();

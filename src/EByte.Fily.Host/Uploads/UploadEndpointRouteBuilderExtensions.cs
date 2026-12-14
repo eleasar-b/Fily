@@ -1,3 +1,6 @@
+using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Users;
 using tusdotnet;
 using tusdotnet.Models;
 using tusdotnet.Models.Configuration;
@@ -18,7 +21,11 @@ internal static class UploadEndpointRouteBuilderExtensions
         return endpoints.MapTus(UploadPath, httpContext =>
         {
             var serviceProvider = httpContext.RequestServices;
-            var filyTusStore = serviceProvider.GetRequiredService<FilyTusStore>();
+            var filyTusStore = new FilyTusStore(
+                serviceProvider.GetRequiredService<FilyStores>(),
+                serviceProvider.GetRequiredService<TimeProvider>(),
+                serviceProvider.GetRequiredService<QuotaPolicy>(),
+                httpContext.GetUserAccount());
             return Task.FromResult(new DefaultTusConfiguration
             {
                 Store = filyTusStore,

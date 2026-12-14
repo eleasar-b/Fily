@@ -39,7 +39,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Creates a server that loads plug-ins.</summary>
     /// <param name="pluginDirectory">The folder to load plug-ins from.</param>
     /// <param name="settings">Configuration settings for the plug-ins.</param>
-    /// <param name="fakeMetadataAndLeases">Whether to use fakes for the metadata store, the leases and the Data Protection keys instead of a plug-in.</param>
+    /// <param name="fakeMetadataAndLeases">Whether to use fakes for the metadata and user stores, the leases and the Data Protection keys instead of a plug-in.</param>
     /// <param name="fakeBlobs">Whether to use a fake blob store instead of a plug-in.</param>
     public FilyTestServer(string pluginDirectory, IReadOnlyDictionary<string, string> settings, bool fakeMetadataAndLeases, bool fakeBlobs)
     {
@@ -52,6 +52,9 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets the fake metadata store, so a test can make it fail.</summary>
     public InMemoryMetadataStore MetadataStore { get; } = new();
 
+    /// <summary>Gets the fake user store.</summary>
+    public InMemoryUserStore UserStore { get; } = new();
+
     /// <summary>Gets the fake blob store, so a test can step in while it writes.</summary>
     public InMemoryBlobStore BlobStore { get; } = new();
 
@@ -63,6 +66,9 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
 
     /// <summary>Gets the fake sign-in provider, used unless <see cref="FakeSignIn"/> is <see langword="false"/>.</summary>
     public FakeSignInProvider SignInProvider { get; } = new();
+
+    /// <summary>Gets the quota of accounts without their own; <see langword="null"/> for no limit.</summary>
+    public long? DefaultQuotaBytes { get; init; }
 
     /// <summary>Gets the clock the host uses, if it is not the system clock.</summary>
     public TimeProvider? TimeProvider { get; init; }
@@ -86,11 +92,17 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
             builder.UseSetting(key, value);
         }
 
+        if (DefaultQuotaBytes is not null)
+        {
+            builder.UseSetting("Fily:Users:DefaultQuotaBytes", DefaultQuotaBytes.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         builder.ConfigureTestServices(services =>
         {
             if (_fakeMetadataAndLeases)
             {
                 services.AddSingleton<IMetadataStore>(MetadataStore);
+                services.AddSingleton<IUserStore>(UserStore);
                 services.AddSingleton<ILeaseProvider>(LeaseProvider);
                 services.AddSingleton<IXmlRepository, InMemoryXmlRepository>();
             }

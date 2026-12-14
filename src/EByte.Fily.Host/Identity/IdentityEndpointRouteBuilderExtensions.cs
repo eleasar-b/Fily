@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
 using Microsoft.AspNetCore.Authentication;
 
@@ -15,11 +14,10 @@ internal static class IdentityEndpointRouteBuilderExtensions
     /// <param name="endpoints">The application's endpoint route builder.</param>
     public static void MapIdentity(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/me", (ClaimsPrincipal claimsPrincipal) =>
+        endpoints.MapGet("/api/me", (HttpContext httpContext) =>
         {
-            var subject = claimsPrincipal.FindFirstValue("sub") ?? claimsPrincipal.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
-            var name = claimsPrincipal.FindFirstValue("name") ?? claimsPrincipal.FindFirstValue("preferred_username") ?? claimsPrincipal.Identity?.Name ?? subject;
-            return new CurrentUser(subject, name, claimsPrincipal.FindFirstValue("email"));
+            var userAccount = httpContext.GetUserAccount();
+            return new CurrentUser(userAccount.Id, userAccount.Subject, userAccount.Name, userAccount.Email, userAccount.IsAdmin);
         });
 
         // The shell calls it every few minutes, so the session check runs here and not in a request the person waits for.

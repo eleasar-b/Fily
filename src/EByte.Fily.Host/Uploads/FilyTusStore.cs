@@ -1,6 +1,8 @@
 using System.Text;
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Users;
 using tusdotnet.Extensions.Store;
 using tusdotnet.Interfaces;
 using tusdotnet.Models;
@@ -11,33 +13,51 @@ namespace EByte.Fily.Host.Uploads;
 /// The tus store of the host. It keeps no state of its own: the upload sessions live in the
 /// metadata store and the bytes in the blob store, so any pod can continue any upload. A tus file
 /// id is an upload session's id. What an upload becomes is up to the <see cref="IUploadHandler"/>.
+/// There is one store per request: it sees only the uploads of the person who sent the request.
 /// </summary>
 internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminationStore
 {
     private readonly FilyStores _filyStores;
     private readonly TimeProvider _timeProvider;
+    private readonly QuotaPolicy _quotaPolicy;
+    private readonly UserAccount _userAccount;
 
-    /// <summary>Creates the store.</summary>
+    /// <summary>Creates the store for a request.</summary>
     /// <param name="filyStores">The stores and the upload handler.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
-    public FilyTusStore(FilyStores filyStores, TimeProvider timeProvider)
+    /// <param name="quotaPolicy">Decides how much storage the uploads' owners may use.</param>
+    /// <param name="userAccount">The person who sent the request.</param>
+    public FilyTusStore(FilyStores filyStores, TimeProvider timeProvider, QuotaPolicy quotaPolicy, UserAccount userAccount)
     {
         _filyStores = filyStores;
         _timeProvider = timeProvider;
+        _quotaPolicy = quotaPolicy;
+        _userAccount = userAccount;
     }
 
     /// <inheritdoc />
     public async Task<string> CreateFileAsync(long uploadLength, string metadata, CancellationToken cancellationToken)
     {
-        var problem = await _filyStores.UploadHandler.ValidateAsync(Decode(metadata), cancellationToken);
-        if (problem is not null)
+        var uploadValidation = await _filyStores.UploadHandler.ValidateAsync(Decode(metadata), _userAccount, cancellationToken);
+        if (uploadValidation.Problem is not null)
         {
-            throw new TusStoreException(problem);
+            throw new TusStoreException(uploadValidation.Problem);
         }
 
+        var owner = uploadValidation.OwnerId == _userAccount.Id ? _userAccount : await _filyStores.Users.GetUserAsync(uploadValidation.OwnerId, cancellationToken)
+            ?? throw new TusStoreException("The target folder's owner does not exist.");
         var blobUploadId = await _filyStores.Blobs.StartUploadAsync(cancellationToken);
-        var uploadSession = new UploadSession(Guid.NewGuid(), uploadLength, blobUploadId, metadata, _timeProvider.GetUtcNow());
-        await _filyStores.Metadata.AddUploadSessionAsync(uploadSession, cancellationToken);
+        var now = _timeProvider.GetUtcNow();
+        var uploadSession = new UploadSession(Guid.NewGuid(), uploadLength, blobUploadId, metadata, owner.Id, _userAccount.Id, now, now);
+        if (!await _filyStores.Metadata.TryAddUploadSessionAsync(uploadSession, _quotaPolicy.GetQuotaBytes(owner), cancellationToken))
+        {
+            await _filyStores.Blobs.AbortUploadAsync(blobUploadId, cancellationToken);
+            // tusdotnet answers 400 Bad Request; it keeps 413 to itself.
+            throw new TusStoreException(owner.Id == _userAccount.Id
+                ? "The upload does not fit into your storage quota."
+                : "The upload does not fit into the storage quota of the folder's owner.");
+        }
+
         return ToFileId(uploadSession.Id);
     }
 
@@ -83,6 +103,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
     public async Task<long> AppendDataAsync(string fileId, Stream stream, CancellationToken cancellationToken)
     {
         var uploadSession = await RequireAsync(fileId, cancellationToken);
+        await _filyStores.Metadata.TouchUploadSessionAsync(uploadSession.Id, _timeProvider.GetUtcNow(), cancellationToken);
         var blobs = _filyStores.Blobs;
         var offset = await blobs.GetUploadedLengthAsync(uploadSession.BlobUploadId, cancellationToken);
         // Stop writing as soon as the upload's lease is lost: another pod may own the upload now.
@@ -136,8 +157,16 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
 
     private async Task<UploadSession?> FindAsync(string fileId, CancellationToken cancellationToken)
     {
-        return Guid.TryParseExact(fileId, "N", out var uploadSessionId)
-            ? await _filyStores.Metadata.GetUploadSessionAsync(uploadSessionId, cancellationToken)
+        if (!Guid.TryParseExact(fileId, "N", out var uploadSessionId))
+        {
+            return null;
+        }
+
+        // Another person's upload does not exist for this one, and neither does an expired one: it
+        // no longer counts against the quota, so finishing it would get around the quota.
+        var uploadSession = await _filyStores.Metadata.GetUploadSessionAsync(uploadSessionId, cancellationToken);
+        return uploadSession?.CreatedBy == _userAccount.Id && _timeProvider.GetUtcNow() - uploadSession.LastActivity < UploadSession.Lifetime
+            ? uploadSession
             : null;
     }
 

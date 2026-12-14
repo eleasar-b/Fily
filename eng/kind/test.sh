@@ -2,14 +2,28 @@
 # Installs Fily with two replicas and the bundled Keycloak on a kind cluster, signs in through
 # Keycloak's login form, starts a tus upload, kills the pods while a part of the file is on the
 # wire, finishes the upload on the new pods with the same session and checks the file. Signs out.
-# Needs docker, kind, kubectl and helm. Usage: eng/kind/test.sh [--keep] (keep the cluster).
+# Needs docker, kind, kubectl and helm.
+# Usage: eng/kind/test.sh [--keep] [--blobs fileSystem|s3]
+#   --keep   keep the cluster
+#   --blobs  the blob store: a shared volume (default), or S3 on a SeaweedFS in the cluster
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+
+keep=false
+blobs=fileSystem
+while (( $# )); do
+  case "$1" in
+    --keep) keep=true ;;
+    --blobs) blobs=$2; shift ;;
+    *) echo "Unknown option $1"; exit 2 ;;
+  esac
+  shift
+done
 
 cluster=fily-test
 repository=fily-kind-test
 work=$(mktemp -d)
-trap 'rm -rf "$work"; [[ "${1:-}" == "--keep" ]] || kind delete cluster --name "$cluster" >/dev/null 2>&1' EXIT
+trap 'rm -rf "$work"; $keep || kind delete cluster --name "$cluster" >/dev/null 2>&1' EXIT
 
 kind get clusters 2>/dev/null | grep -qx "$cluster" || kind create cluster --name "$cluster" --config eng/kind/cluster.yaml
 kubectl config use-context "kind-$cluster" >/dev/null
@@ -23,9 +37,17 @@ kind load image-archive "$work/image.tar" --name "$cluster"
 
 node=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cluster-control-plane")
 base="http://$node:30080"
+if [[ "$blobs" == s3 ]]; then
+  kubectl apply -f eng/kind/seaweedfs.yaml
+  kubectl rollout status deployment/seaweedfs --timeout 3m
+  blobSettings=(--set blobs.store=s3 --set blobs.s3.bucket=fily --set blobs.s3.serviceUrl=http://seaweedfs:8333
+    --set blobs.s3.existingSecret=fily-s3 --set blobs.s3.partSizeMiB=5)
+else
+  blobSettings=(--set blobs.store=fileSystem --set blobs.accessMode=ReadWriteOnce)
+fi
 helm upgrade --install fily charts/fily --wait --timeout 5m \
-  --set image.repository="$repository" --set image.tag="$tag" \
-  --set service.type=NodePort --set service.nodePort=30080 --set blobs.accessMode=ReadWriteOnce \
+  --set image.repository="$repository" --set image.tag="$tag" "${blobSettings[@]}" \
+  --set service.type=NodePort --set service.nodePort=30080 \
   --set url="$base" --set keycloak.enabled=true --set keycloak.url="http://$node:30081" \
   --set keycloak.service.type=NodePort --set keycloak.service.nodePort=30081
 kubectl rollout status statefulset/fily-postgresql --timeout 3m
@@ -49,7 +71,7 @@ page=$(curl -L --data-urlencode username=demo --data-urlencode "password=$passwo
 grep -q "/shell/shell.js" <<< "$page" || { echo "Sign-in did not end on the Fily shell"; echo "$page" | head -40; exit 1; }
 curl -f "$base/api/me"; echo
 
-echo "Upload through $base"
+echo "Upload through $base to the $blobs blob store"
 head -c $((48 * 1024 * 1024)) /dev/urandom > "$work/file"
 size=$(stat -c %s "$work/file")
 name="kind-test-$(date +%s).bin"

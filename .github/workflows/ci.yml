@@ -66,6 +66,8 @@ jobs:
           helm template fily charts/fily --set postgresql.enabled=false --set database.existingSecret=fily-db \
             --set oidc.authority=https://login.example.com/realms/fily --set oidc.existingSecret=fily-oidc \
             --set imagePullSecrets[0].name=ghcr | kubeconform -strict -summary
+          helm template fily charts/fily $trial --set blobs.store=s3 --set blobs.s3.bucket=fily \
+            --set blobs.s3.existingSecret=fily-s3 | kubeconform -strict -summary
 
       # The npm dependencies; the NuGet ones are scanned in the image (deps.json files)
       - name: Trivy (dependencies)
@@ -97,10 +99,18 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
+      # Services cannot take arguments, so the S3-compatible server starts here
+      - name: Start SeaweedFS (S3)
+        run: |
+          docker run -d --name seaweedfs -p 8333:8333 -e AWS_ACCESS_KEY_ID=fily -e AWS_SECRET_ACCESS_KEY=fily-secret \
+            chrislusf/seaweedfs:4.57 mini -dir=/data -bucket=fily
+          for attempt in $(seq 1 30); do curl -s -o /dev/null http://localhost:8333 && break; sleep 2; done
+
       - name: Build and test
         run: dotnet test -c Release --collect:"XPlat Code Coverage" --results-directory coverage
         env:
           FILY_TEST_POSTGRES: Host=localhost;Username=fily;Password=fily;Database=fily
+          FILY_TEST_S3: http://fily:fily-secret@localhost:8333/fily
 
       # Coverage of the host and the contracts (plug-ins load from artifacts/plugins and are not
       # instrumented), shown on the run's summary page
@@ -113,8 +123,12 @@ jobs:
           cat coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
 
   kind:
-    name: Kubernetes (kind)
+    name: Kubernetes (kind, ${{ matrix.blobs }} blobs)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        blobs: [fileSystem, s3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -126,7 +140,7 @@ jobs:
           sudo install kind /usr/local/bin/kind && rm kind
 
       - name: Sign in, and kill pods during an upload
-        run: eng/kind/test.sh
+        run: eng/kind/test.sh --blobs "${{ matrix.blobs }}"
 
   image:
     name: Image

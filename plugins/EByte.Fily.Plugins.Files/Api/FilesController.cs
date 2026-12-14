@@ -1,30 +1,40 @@
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Plugins.Files.Access;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EByte.Fily.Plugins.Files.Api;
 
-/// <summary>The HTTP API for folders and files, below <c>/api/files</c>.</summary>
+/// <summary>
+/// The HTTP API for folders and files, below <c>/api/files</c>. Every call acts for the signed-in
+/// person: folders and files they may not read answer 404, missing rights 403.
+/// </summary>
 [ApiController]
 [FilesExceptionFilter]
 [Route("")]
 public sealed class FilesController : ControllerBase
 {
     private readonly FileService _fileService;
+    private readonly AccessService _accessService;
 
     /// <summary>Creates the controller.</summary>
     /// <param name="fileService">Reads and changes the file tree.</param>
-    public FilesController(FileService fileService)
+    /// <param name="accessService">Shows and changes who has access.</param>
+    public FilesController(FileService fileService, AccessService accessService)
     {
         _fileService = fileService;
+        _accessService = accessService;
     }
 
-    /// <summary>Returns the root folder.</summary>
+    private UserAccount UserAccount => HttpContext.GetUserAccount();
+
+    /// <summary>Returns the signed-in person's home folder.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns>The root folder.</returns>
+    /// <returns>The home folder.</returns>
     [HttpGet("folders/root")]
-    public Task<Node> GetRoot(CancellationToken cancellationToken)
+    public Task<NodeItem> GetRoot(CancellationToken cancellationToken)
     {
-        return _fileService.GetRootAsync(cancellationToken);
+        return _fileService.GetHomeAsync(UserAccount, cancellationToken);
     }
 
     /// <summary>Returns a folder.</summary>
@@ -32,9 +42,19 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The folder.</returns>
     [HttpGet("folders/{folderId:guid}")]
-    public Task<Node> GetFolder(Guid folderId, CancellationToken cancellationToken)
+    public Task<NodeItem> GetFolder(Guid folderId, CancellationToken cancellationToken)
     {
-        return _fileService.GetFolderAsync(folderId, cancellationToken);
+        return _fileService.GetFolderAsync(folderId, UserAccount, cancellationToken);
+    }
+
+    /// <summary>Returns a folder and the folders above it that the person may read.</summary>
+    /// <param name="folderId">The folder's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The highest readable folder first, the folder last.</returns>
+    [HttpGet("folders/{folderId:guid}/path")]
+    public Task<IReadOnlyList<NodeItem>> GetPath(Guid folderId, CancellationToken cancellationToken)
+    {
+        return _fileService.GetPathAsync(folderId, UserAccount, cancellationToken);
     }
 
     /// <summary>Returns the folders and files in a folder.</summary>
@@ -42,9 +62,9 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>Folders first, then files, each by name.</returns>
     [HttpGet("folders/{folderId:guid}/children")]
-    public Task<IReadOnlyList<Node>> GetChildren(Guid folderId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<NodeItem>> GetChildren(Guid folderId, CancellationToken cancellationToken)
     {
-        return _fileService.GetChildrenAsync(folderId, cancellationToken);
+        return _fileService.GetChildrenAsync(folderId, UserAccount, cancellationToken);
     }
 
     /// <summary>Creates a folder.</summary>
@@ -53,10 +73,19 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The new folder.</returns>
     [HttpPost("folders/{folderId:guid}/children")]
-    public async Task<ActionResult<Node>> CreateFolder(Guid folderId, CreateFolderRequest createFolderRequest, CancellationToken cancellationToken)
+    public async Task<ActionResult<NodeItem>> CreateFolder(Guid folderId, CreateFolderRequest createFolderRequest, CancellationToken cancellationToken)
     {
-        var folder = await _fileService.CreateFolderAsync(folderId, createFolderRequest.Name, cancellationToken);
+        var folder = await _fileService.CreateFolderAsync(folderId, createFolderRequest.Name, UserAccount, cancellationToken);
         return CreatedAtAction(nameof(GetFolder), new { folderId = folder.Id }, folder);
+    }
+
+    /// <summary>Returns the folders and files others have given the signed-in person access to.</summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>Folders first, then files, each by name.</returns>
+    [HttpGet("shared")]
+    public Task<IReadOnlyList<NodeItem>> GetSharedWithMe(CancellationToken cancellationToken)
+    {
+        return _fileService.GetSharedWithMeAsync(UserAccount, cancellationToken);
     }
 
     /// <summary>Downloads a file.</summary>
@@ -66,7 +95,40 @@ public sealed class FilesController : ControllerBase
     [HttpGet("{fileId:guid}/content")]
     public async Task<IActionResult> GetContent(Guid fileId, CancellationToken cancellationToken)
     {
-        var (file, content) = await _fileService.OpenFileAsync(fileId, cancellationToken);
+        var (file, content) = await _fileService.OpenFileAsync(fileId, UserAccount, cancellationToken);
         return File(content, "application/octet-stream", file.Name, enableRangeProcessing: content.CanSeek);
+    }
+
+    /// <summary>Returns who has access to a folder or file; needs manage access.</summary>
+    /// <param name="nodeId">The folder's or file's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The owner and the grants.</returns>
+    [HttpGet("{nodeId:guid}/access")]
+    public Task<AccessList> GetAccess(Guid nodeId, CancellationToken cancellationToken)
+    {
+        return _accessService.GetAccessListAsync(nodeId, UserAccount, cancellationToken);
+    }
+
+    /// <summary>Gives a person or group access to a folder or file; needs manage access.</summary>
+    /// <param name="nodeId">The folder's or file's id.</param>
+    /// <param name="setGrantRequest">Whom to give which access.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>Who has access now.</returns>
+    [HttpPut("{nodeId:guid}/access")]
+    public Task<AccessList> SetAccess(Guid nodeId, SetGrantRequest setGrantRequest, CancellationToken cancellationToken)
+    {
+        return _accessService.SetGrantAsync(nodeId, setGrantRequest, UserAccount, cancellationToken);
+    }
+
+    /// <summary>Removes a person's or group's grant on a folder or file; needs manage access.</summary>
+    /// <param name="nodeId">The folder's or file's id.</param>
+    /// <param name="principalKind">Whether <paramref name="principalId"/> is a person or a group.</param>
+    /// <param name="principalId">The person's account id or the group's name.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>Who has access now.</returns>
+    [HttpDelete("{nodeId:guid}/access")]
+    public Task<AccessList> RemoveAccess(Guid nodeId, [FromQuery] PrincipalKind principalKind, [FromQuery] string principalId, CancellationToken cancellationToken)
+    {
+        return _accessService.RemoveGrantAsync(nodeId, principalKind, principalId, UserAccount, cancellationToken);
     }
 }

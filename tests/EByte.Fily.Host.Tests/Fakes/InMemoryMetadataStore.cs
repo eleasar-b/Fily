@@ -9,22 +9,23 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, Node> _nodes = [];
     private readonly Dictionary<Guid, UploadSession> _uploadSessions = [];
+    private readonly List<Grant> _grants = [];
 
     /// <summary>Gets or sets whether the next <see cref="TryCompleteUploadAsync"/> fails, as if the database were gone.</summary>
     public bool FailNextCompletion { get; set; }
 
-    public Task<Node> GetOrCreateRootAsync(CancellationToken cancellationToken)
+    public Task<Node> GetOrCreateHomeAsync(Guid ownerId, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
-            var root = _nodes.Values.FirstOrDefault(n => n.ParentId is null);
-            if (root is null)
+            var home = _nodes.Values.FirstOrDefault(n => n.ParentId is null && n.OwnerId == ownerId);
+            if (home is null)
             {
-                root = new Node(Guid.NewGuid(), null, NodeKind.Folder, string.Empty, 0, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
-                _nodes.Add(root.Id, root);
+                home = new Node(Guid.NewGuid(), null, ownerId, NodeKind.Folder, string.Empty, 0, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+                _nodes.Add(home.Id, home);
             }
 
-            return Task.FromResult(root);
+            return Task.FromResult(home);
         }
     }
 
@@ -33,6 +34,20 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         lock (_lock)
         {
             return Task.FromResult(_nodes.GetValueOrDefault(nodeId));
+        }
+    }
+
+    public Task<IReadOnlyList<Node>> GetPathAsync(Guid nodeId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var path = new List<Node>();
+            for (var node = _nodes.GetValueOrDefault(nodeId); node is not null; node = node.ParentId is { } parentId ? _nodes[parentId] : null)
+            {
+                path.Insert(0, node);
+            }
+
+            return Task.FromResult<IReadOnlyList<Node>>(path);
         }
     }
 
@@ -52,12 +67,19 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         }
     }
 
-    public Task AddUploadSessionAsync(UploadSession uploadSession, CancellationToken cancellationToken)
+    public Task<bool> TryAddUploadSessionAsync(UploadSession uploadSession, long? quotaBytes, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
+            var usedBytes = _nodes.Values.Where(n => n.OwnerId == uploadSession.OwnerId).Sum(n => n.Size)
+                + _uploadSessions.Values.Where(u => u.OwnerId == uploadSession.OwnerId && u.LastActivity > uploadSession.Created - UploadSession.Lifetime).Sum(u => u.Length);
+            if (usedBytes + uploadSession.Length > quotaBytes)
+            {
+                return Task.FromResult(false);
+            }
+
             _uploadSessions.Add(uploadSession.Id, uploadSession);
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 
@@ -66,6 +88,19 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         lock (_lock)
         {
             return Task.FromResult(_uploadSessions.GetValueOrDefault(uploadSessionId));
+        }
+    }
+
+    public Task TouchUploadSessionAsync(Guid uploadSessionId, DateTimeOffset lastActivity, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (_uploadSessions.TryGetValue(uploadSessionId, out var uploadSession))
+            {
+                _uploadSessions[uploadSessionId] = uploadSession with { LastActivity = lastActivity };
+            }
+
+            return Task.CompletedTask;
         }
     }
 
@@ -95,6 +130,52 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
 
             _uploadSessions.Remove(uploadSessionId);
             return Task.FromResult(true);
+        }
+    }
+
+    public Task<IReadOnlyDictionary<Guid, long>> GetUsedBytesAsync(CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyDictionary<Guid, long>>(_nodes.Values.GroupBy(n => n.OwnerId).ToDictionary(g => g.Key, g => g.Sum(n => n.Size)));
+        }
+    }
+
+    public Task<IReadOnlyList<Grant>> GetGrantsAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<Grant>>([.. _grants.Where(g => nodeIds.Contains(g.NodeId))]);
+        }
+    }
+
+    public Task SetGrantAsync(Grant grant, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _grants.RemoveAll(g => g with { AccessLevel = grant.AccessLevel } == grant);
+            _grants.Add(grant);
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task RemoveGrantAsync(Guid nodeId, PrincipalKind principalKind, string principalId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _grants.RemoveAll(g => g.NodeId == nodeId && g.PrincipalKind == principalKind && g.PrincipalId == principalId);
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<IReadOnlyList<Node>> GetGrantedNodesAsync(Guid userId, IReadOnlyCollection<string> groups, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var userIdText = userId.ToString();
+            return Task.FromResult<IReadOnlyList<Node>>([.. _grants
+                .Where(g => g.PrincipalKind == PrincipalKind.User ? g.PrincipalId == userIdText : groups.Contains(g.PrincipalId))
+                .Select(g => _nodes[g.NodeId])]);
         }
     }
 

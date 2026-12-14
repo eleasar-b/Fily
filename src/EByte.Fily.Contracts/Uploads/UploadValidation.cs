@@ -1,0 +1,23 @@
+namespace EByte.Fily.Contracts.Uploads;
+
+/// <summary>The answer of an <see cref="IUploadHandler"/> to a new upload.</summary>
+/// <param name="OwnerId">The account whose quota the upload counts against; empty if it is refused.</param>
+/// <param name="Problem">Why the upload is refused; <see langword="null"/> if it is accepted.</param>
+public sealed record UploadValidation(Guid OwnerId, string? Problem)
+{
+    /// <summary>Accepts an upload.</summary>
+    /// <param name="ownerId">The account whose quota the upload counts against.</param>
+    /// <returns>The acceptance.</returns>
+    public static UploadValidation Accept(Guid ownerId)
+    {
+        return new UploadValidation(ownerId, null);
+    }
+
+    /// <summary>Refuses an upload.</summary>
+    /// <param name="problem">Why, in words for the person who uploads.</param>
+    /// <returns>The refusal.</returns>
+    public static UploadValidation Refuse(string problem)
+    {
+        return new UploadValidation(Guid.Empty, problem);
+    }
+}

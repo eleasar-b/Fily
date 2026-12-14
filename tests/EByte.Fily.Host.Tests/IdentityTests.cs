@@ -65,7 +65,7 @@ public sealed class IdentityTests
         Assert.Equal(HttpStatusCode.OK, httpResponseMessage.StatusCode);
     }
 
-    /// <summary><c>/api/me</c> returns the signed-in person from the session's claims.</summary>
+    /// <summary><c>/api/me</c> returns the signed-in person's account, created from the session's claims.</summary>
     [Fact]
     public async Task ReturnsTheSignedInPerson()
     {
@@ -74,7 +74,8 @@ public sealed class IdentityTests
 
         var currentUser = await httpClient.GetFromJsonAsync<CurrentUserDto>("/api/me");
 
-        Assert.Equal(new CurrentUserDto(TestAuthenticationHandler.Subject, "Ada Lovelace", "ada@example.com"), currentUser);
+        Assert.NotEqual(Guid.Empty, currentUser!.Id);
+        Assert.Equal(new CurrentUserDto(currentUser.Id, TestAuthenticationHandler.Subject, "Ada Lovelace", "ada@example.com", false), currentUser);
     }
 
     /// <summary>Signing out ends the session cookie and goes to the provider's sign-out.</summary>

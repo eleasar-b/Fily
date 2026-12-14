@@ -1,7 +1,7 @@
 // Calls to the Files plug-in's API below /api/files.
 
 async function request(path, init) {
-  const response = await fetch(`/api/files${path}`, init);
+  const response = await fetch(path.startsWith("/api/") ? path : `/api/files${path}`, init);
   if (response.status === 401) {
     // The session ended; reloading sends the browser through sign-in and back here.
     location.reload();
@@ -37,12 +37,35 @@ export function contentUrl(fileId) {
   return `/api/files/${fileId}/content`;
 }
 
-/** The folder and its parents up to the root, root first. */
-// shortcut: one request per level, replace with a path endpoint (recursive CTE) when folders get deep.
-export async function getPath(folder) {
-  const path = [folder];
-  while (path[0].parentId) {
-    path.unshift(await getFolder(path[0].parentId));
-  }
-  return path;
+/** The folder and the folders above it that the person may read, highest first. */
+export function getPath(folderId) {
+  return request(`/folders/${folderId}/path`);
+}
+
+/** The folders and files others have given the person access to. */
+export function getShared() {
+  return request("/shared");
+}
+
+/** Who has access to a folder or file: { owner, entries }. */
+export function getAccess(nodeId) {
+  return request(`/${nodeId}/access`);
+}
+
+export function setAccess(nodeId, principalKind, principalId, accessLevel) {
+  return request(`/${nodeId}/access`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ principalKind, principalId, accessLevel }),
+  });
+}
+
+export function removeAccess(nodeId, principalKind, principalId) {
+  const query = new URLSearchParams({ principalKind, principalId });
+  return request(`/${nodeId}/access?${query}`, { method: "DELETE" });
+}
+
+/** People and groups whose name contains the query: [{ kind, id, name, email }]. */
+export function searchDirectory(query) {
+  return request(`/api/directory?${new URLSearchParams({ query })}`);
 }
