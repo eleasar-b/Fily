@@ -15,6 +15,9 @@ internal static class TestPlugins
     /// <summary>The PostgreSQL metadata store, leases and Data Protection keys.</summary>
     public const string PostgreSql = "EByte.Fily.Plugins.PostgreSql";
 
+    /// <summary>The S3 blob store.</summary>
+    public const string S3Blobs = "EByte.Fily.Plugins.S3Blobs";
+
     /// <summary>Copies plug-ins into a plug-in folder.</summary>
     /// <param name="pluginDirectory">The folder to copy them into; it is created if needed.</param>
     /// <param name="pluginNames">The plug-ins' folder names.</param>
