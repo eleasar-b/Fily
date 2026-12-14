@@ -12,9 +12,11 @@ using Microsoft.AspNetCore.DataProtection.Repositories;
 namespace EByte.Fily.Host.Hosting;
 
 /// <summary>
-/// Finds the stores that plug-ins provide. It looks them up on every call and never keeps them, so
-/// a plug-in can be unloaded and replaced while the host runs. A service registered in the host's
-/// own container wins, which tests use to put in fakes.
+/// Gives access to the stores that plug-ins provide. The infrastructure stores (metadata, users,
+/// blobs, leases, event bus, Data Protection keys) are checked and bound once, after the
+/// infrastructure plug-ins have loaded; those plug-ins are never unloaded, so keeping them is safe.
+/// Services of feature plug-ins, which can be unloaded, are looked up on every call. A service
+/// registered in the host's own container wins, which tests use to put in fakes.
 /// </summary>
 internal sealed class FilyStores : IFilyStores
 {
@@ -33,30 +35,36 @@ internal sealed class FilyStores : IFilyStores
     private readonly IServiceProvider _serviceProvider;
     private readonly PluginHost _pluginHost;
     private readonly IConfiguration _configuration;
+    private IMetadataStore? _metadataStore;
+    private IUserStore? _userStore;
+    private IBlobStore? _blobStore;
+    private ILeaseProvider? _leaseProvider;
+    private IXmlRepository? _dataProtectionKeys;
+    private IEventBus? _eventBus;
 
-    /// <summary>Creates the lookup.</summary>
+    /// <summary>Creates the stores; they are usable once <see cref="BindInfrastructure"/> has run.</summary>
     /// <param name="serviceProvider">The host's services.</param>
     /// <param name="pluginHost">The plug-in host.</param>
-    /// <param name="configuration">The configuration that names the blob store plug-in.</param>
+    /// <param name="configuration">The configuration that names the blob store and event bus plug-ins.</param>
     public FilyStores(IServiceProvider serviceProvider, PluginHost pluginHost, IConfiguration configuration)
     {
         _serviceProvider = serviceProvider;
         _pluginHost = pluginHost;
         _configuration = configuration;
-        Events = new PluginEventBus(RequireEventBus);
+        Events = new PluginEventBus(() => _eventBus ?? throw NotBound());
     }
 
     /// <summary>Gets the metadata store.</summary>
-    public IMetadataStore Metadata => Require<IMetadataStore>();
+    public IMetadataStore Metadata => _metadataStore ?? throw NotBound();
 
     /// <summary>Gets the store of the people who have signed in.</summary>
-    public IUserStore Users => Require<IUserStore>();
+    public IUserStore Users => _userStore ?? throw NotBound();
 
     /// <summary>Gets the blob store.</summary>
-    public IBlobStore Blobs => RequireBlobStore();
+    public IBlobStore Blobs => _blobStore ?? throw NotBound();
 
     /// <summary>Gets the lease provider.</summary>
-    public ILeaseProvider Leases => Require<ILeaseProvider>();
+    public ILeaseProvider Leases => _leaseProvider ?? throw NotBound();
 
     /// <summary>Gets the event bus that reaches every pod; it ends a plug-in's subscriptions when the plug-in is unloaded.</summary>
     public IEventBus Events { get; }
@@ -65,7 +73,7 @@ internal sealed class FilyStores : IFilyStores
     public IUploadHandler UploadHandler => Require<IUploadHandler>();
 
     /// <summary>Gets the store of the Data Protection keys that all pods share.</summary>
-    public IXmlRepository DataProtectionKeys => Require<IXmlRepository>();
+    public IXmlRepository DataProtectionKeys => _dataProtectionKeys ?? throw NotBound();
 
     /// <summary>Gets the plug-in that signs people in.</summary>
     public ISignInProvider SignInProvider => Require<ISignInProvider>();
@@ -78,25 +86,35 @@ internal sealed class FilyStores : IFilyStores
         return Find<ISignInProvider>();
     }
 
-    /// <summary>Returns the store of the Data Protection keys, if a plug-in provides one.</summary>
-    /// <returns>The key store, or <see langword="null"/>.</returns>
-    public IXmlRepository? FindDataProtectionKeys()
+    /// <summary>
+    /// Checks that every infrastructure store is provided exactly once (or chosen by its setting) and
+    /// binds the stores for the host's lifetime. Runs after the infrastructure plug-ins have loaded and
+    /// before the other plug-ins load.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A store is missing, provided twice, or its setting names an unsuitable plug-in; the message lists every problem.</exception>
+    public void BindInfrastructure()
     {
-        return Find<IXmlRepository>();
-    }
-
-    private IBlobStore RequireBlobStore()
-    {
-        var pluginKey = _configuration[BlobStorePluginKey];
-        if (string.IsNullOrWhiteSpace(pluginKey) || _serviceProvider.GetService<IBlobStore>() is not null)
+        var problems = new List<string>();
+        _metadataStore = BindSingle<IMetadataStore>("metadata store", problems);
+        _userStore = BindSingle<IUserStore>("user store", problems);
+        _leaseProvider = BindSingle<ILeaseProvider>("lease provider", problems);
+        _dataProtectionKeys = BindSingle<IXmlRepository>("Data Protection key store", problems);
+        _blobStore = string.IsNullOrWhiteSpace(_configuration[BlobStorePluginKey])
+            ? BindSingle<IBlobStore>("blob store", problems)
+            : BindSelected<IBlobStore>(BlobStorePluginKey, _configuration[BlobStorePluginKey]!, "blob store", problems);
+        _eventBus = BindEventBus(problems);
+        if (problems.Count > 0)
         {
-            return Require<IBlobStore>();
+            throw new InvalidOperationException("Fily cannot start: " + string.Join(" ", problems));
         }
-
-        return RequireFromPlugin<IBlobStore>(BlobStorePluginKey, pluginKey, "blob store");
     }
 
-    private IEventBus RequireEventBus()
+    private static InvalidOperationException NotBound()
+    {
+        return new InvalidOperationException("The infrastructure plug-ins are not loaded yet.");
+    }
+
+    private IEventBus? BindEventBus(List<string> problems)
     {
         if (_serviceProvider.GetService<IEventBus>() is { } eventBus)
         {
@@ -104,33 +122,87 @@ internal sealed class FilyStores : IFilyStores
         }
 
         var pluginKey = _configuration[EventBusPluginKey];
-        if (string.IsNullOrWhiteSpace(pluginKey))
+        if (!string.IsNullOrWhiteSpace(pluginKey))
         {
-            pluginKey = FindDatabasePluginKey()
-                ?? throw new InvalidOperationException($"No database plug-in is loaded, so there is no default event bus. Install one, or set {EventBusPluginKey} to the plug-in that provides the event bus.");
+            return BindSelected<IEventBus>(EventBusPluginKey, pluginKey, "event bus", problems);
         }
 
-        return RequireFromPlugin<IEventBus>(EventBusPluginKey, pluginKey, "event bus");
+        // The default is the bus of the database plug-in, the one that provides the metadata store.
+        var databasePluginKeys = FindProviders<IMetadataStore>();
+        if (databasePluginKeys.Count != 1)
+        {
+            problems.Add($"Without a database plug-in there is no default event bus; install one, or set {EventBusPluginKey} to the plug-in that provides the event bus.");
+            return null;
+        }
+
+        return BindSelected<IEventBus>(EventBusPluginKey, databasePluginKeys[0], "event bus", problems);
     }
 
-    // The database plug-in is the one that provides the metadata store.
-    private string? FindDatabasePluginKey()
-    {
-        return _pluginHost.Plugins
-            .FirstOrDefault(p => !p.IsContractPackage && _pluginHost.GetPluginServices(p.Key).GetService<IMetadataStore>() is not null)
-            ?.Key;
-    }
-
-    private TService RequireFromPlugin<TService>(string settingKey, string pluginKey, string serviceName)
+    private TService? BindSingle<TService>(string serviceName, List<string> problems)
         where TService : class
     {
-        if (!_pluginHost.IsLoaded(pluginKey))
+        if (_serviceProvider.GetService<TService>() is { } hostService)
         {
-            throw new InvalidOperationException($"{settingKey} names the plug-in {pluginKey}, which is not loaded.");
+            return hostService;
         }
 
-        return _pluginHost.GetPluginServices(pluginKey).GetService<TService>()
-            ?? throw new InvalidOperationException($"{settingKey} names the plug-in {pluginKey}, which provides no {serviceName}.");
+        var pluginKeys = FindProviders<TService>();
+        if (pluginKeys.Count == 1)
+        {
+            return _pluginHost.GetPluginServices(pluginKeys[0]).GetRequiredService<TService>();
+        }
+
+        problems.Add(pluginKeys.Count == 0
+            ? $"No infrastructure plug-in provides the {serviceName} ({typeof(TService).Name}); install one, such as EByte.Fily.Plugins.PostgreSql, EByte.Fily.Plugins.FileSystemBlobs or EByte.Fily.Plugins.S3Blobs."
+            : $"The plug-ins {string.Join(", ", pluginKeys)} all provide the {serviceName} ({typeof(TService).Name}); install only one.");
+        return null;
+    }
+
+    private TService? BindSelected<TService>(string settingKey, string pluginKey, string serviceName, List<string> problems)
+        where TService : class
+    {
+        if (_serviceProvider.GetService<TService>() is { } hostService)
+        {
+            return hostService;
+        }
+
+        if (!_pluginHost.IsLoaded(pluginKey))
+        {
+            problems.Add($"{settingKey} names the plug-in {pluginKey}, which is not loaded as an infrastructure plug-in.");
+            return null;
+        }
+
+        var service = _pluginHost.GetPluginServices(pluginKey).GetService<TService>();
+        if (service is null)
+        {
+            problems.Add($"{settingKey} names the plug-in {pluginKey}, which provides no {serviceName}.");
+        }
+
+        return service;
+    }
+
+    private List<string> FindProviders<TService>()
+        where TService : class
+    {
+        return _pluginHost.Plugins
+            .Where(p => !p.IsContractPackage && Provides<TService>(p.Key))
+            .Select(p => p.Key)
+            .ToList();
+    }
+
+    private bool Provides<TService>(string pluginKey)
+        where TService : class
+    {
+        try
+        {
+            return _pluginHost.GetPluginServices(pluginKey).GetService<TService>() is not null;
+        }
+        catch (InvalidOperationException)
+        {
+            // It registered one but cannot create it, such as an unconfigured S3 store next to the file
+            // system store: it still counts, so the message says that two plug-ins compete.
+            return true;
+        }
     }
 
     private TService? Find<TService>()
@@ -144,6 +216,6 @@ internal sealed class FilyStores : IFilyStores
     {
         return Find<TService>()
             ?? throw new InvalidOperationException(
-                $"No plug-in provides {typeof(TService).Name}. Install one that does, such as EByte.Fily.Plugins.Files, EByte.Fily.Plugins.PostgreSql, EByte.Fily.Plugins.FileSystemBlobs, EByte.Fily.Plugins.S3Blobs or EByte.Fily.Plugins.Oidc.");
+                $"No plug-in provides {typeof(TService).Name}. Install one that does, such as EByte.Fily.Plugins.Files or EByte.Fily.Plugins.Oidc.");
     }
 }

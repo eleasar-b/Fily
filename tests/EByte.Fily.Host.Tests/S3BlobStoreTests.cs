@@ -1,7 +1,6 @@
 using Amazon.S3.Model;
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Storage;
-using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -134,24 +133,6 @@ public sealed class S3BlobStoreTests : IDisposable
 
         Assert.Equal(60, await blobStore.GetUploadedLengthAsync(uploadId, CancellationToken.None));
         await blobStore.AbortUploadAsync(uploadId, CancellationToken.None);
-    }
-
-    /// <summary>The S3 plug-in (AWS SDK) can be unloaded completely after it served requests.</summary>
-    [S3Fact]
-    public async Task UnloadsTheS3PluginAfterUse()
-    {
-        await using var filyTestServer = new FilyTestServer(PluginDirectory(), S3FactAttribute.Settings(5), fakeMetadataAndLeases: true, fakeBlobs: false);
-        using var httpClient = filyTestServer.CreateClient();
-        var location = await TusTestClient.CreateUploadAsync(httpClient, "a.txt", 3);
-        await TusTestClient.PatchAsync(httpClient, location, 0, "abc"u8.ToArray());
-        var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
-        Assert.Equal("abc"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
-
-        // Leave the stack frames of the last request, which the test server ran on this thread.
-        await Task.Yield();
-        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Fily.S3Blobs");
-
-        Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
     }
 
     /// <inheritdoc />

@@ -39,7 +39,9 @@ var webApplication = webApplicationBuilder.Build();
 // Fails here, before anything else starts, when the key encryption key is missing or invalid.
 webApplication.Services.GetRequiredService<KeyEncryptionKeyRing>();
 webApplication.Services.GetRequiredService<PluginHost>().LoadPluginsFrom(
-    PluginDirectory.Resolve(webApplication.Configuration, webApplication.Environment), webApplication.Logger);
+    PluginDirectory.Resolve(webApplication.Configuration, webApplication.Environment),
+    webApplication.Logger,
+    webApplication.Services.GetRequiredService<FilyStores>().BindInfrastructure);
 
 webApplication.UseFilyReverseProxy();
 // The shell's own files are public: they hold no data, and the browser needs them before sign-in finishes.

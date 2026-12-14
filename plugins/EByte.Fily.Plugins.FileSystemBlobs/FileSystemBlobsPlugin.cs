@@ -1,3 +1,4 @@
+using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Plugins.FileSystemBlobs;
 using EByte.Splicer;
@@ -5,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 [assembly: SplicerPlugin("5d0f3c2a-7b1e-4c9d-8a6f-2e4b9c1d7f30", "Fily.FileSystemBlobs", DisplayName = "File system blob store")]
+[assembly: FilyPlugin(Stage = PluginStage.Infrastructure)]
 
 namespace EByte.Fily.Plugins.FileSystemBlobs;
 
