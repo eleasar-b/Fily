@@ -82,9 +82,11 @@ public sealed class FileService
         var nodeAccess = await GetAccessAsync(folderId, NodeKind.Folder, userAccount, AccessLevel.Read, cancellationToken);
         var metadata = _filyStores.Metadata;
         var nodes = await metadata.GetChildrenAsync(folderId, cancellationToken);
-        var grants = nodeAccess.Grants.Concat(await metadata.GetGrantsAsync([.. nodes.Select(n => n.Id)], cancellationToken)).ToList();
+        Guid[] nodeIds = [.. nodes.Select(n => n.Id)];
+        var grants = nodeAccess.Grants.Concat(await metadata.GetGrantsAsync(nodeIds, cancellationToken)).ToList();
+        var linkedNodeIds = (await metadata.GetShareLinksAsync(nodeIds, cancellationToken)).Select(s => s.NodeId).ToHashSet();
         return [.. nodes
-            .Select(n => NodeItem.From(n, AccessResolver.Resolve([.. nodeAccess.Path, n], grants, userAccount)))
+            .Select(n => NodeItem.From(n, AccessResolver.Resolve([.. nodeAccess.Path, n], grants, userAccount)) with { HasLink = linkedNodeIds.Contains(n.Id) })
             .Where(n => n.Access >= AccessLevel.Read)
             .OrderBy(n => n.Kind)
             .ThenBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)];

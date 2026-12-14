@@ -8,4 +8,5 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="Name">The node's name.</param>
 /// <param name="Size">The file size.</param>
 /// <param name="Access">The caller's access: Read, Write, Share or Manage.</param>
-internal sealed record NodeDto(Guid Id, Guid? ParentId, Guid OwnerId, string Kind, string Name, long Size, string Access);
+/// <param name="HasLink">Whether the node has a share link; only folder listings fill it in.</param>
+internal sealed record NodeDto(Guid Id, Guid? ParentId, Guid OwnerId, string Kind, string Name, long Size, string Access, bool HasLink = false);

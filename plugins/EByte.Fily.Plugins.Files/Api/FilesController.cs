@@ -1,6 +1,7 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
+using EByte.Fily.Plugins.Files.Sharing;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EByte.Fily.Plugins.Files.Api;
@@ -16,14 +17,17 @@ public sealed class FilesController : ControllerBase
 {
     private readonly FileService _fileService;
     private readonly AccessService _accessService;
+    private readonly ShareLinkService _shareLinkService;
 
     /// <summary>Creates the controller.</summary>
     /// <param name="fileService">Reads and changes the file tree.</param>
     /// <param name="accessService">Shows and changes who has access.</param>
-    public FilesController(FileService fileService, AccessService accessService)
+    /// <param name="shareLinkService">Shows and changes share links.</param>
+    public FilesController(FileService fileService, AccessService accessService, ShareLinkService shareLinkService)
     {
         _fileService = fileService;
         _accessService = accessService;
+        _shareLinkService = shareLinkService;
     }
 
     private UserAccount UserAccount => HttpContext.GetUserAccount();
@@ -130,5 +134,37 @@ public sealed class FilesController : ControllerBase
     public Task<AccessList> RemoveAccess(Guid nodeId, [FromQuery] PrincipalKind principalKind, [FromQuery] string principalId, CancellationToken cancellationToken)
     {
         return _accessService.RemoveGrantAsync(nodeId, principalKind, principalId, UserAccount, cancellationToken);
+    }
+
+    /// <summary>Returns a folder's or file's share link; needs share access.</summary>
+    /// <param name="nodeId">The folder's or file's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The link, or 204 if it has none.</returns>
+    [HttpGet("{nodeId:guid}/link")]
+    public Task<ShareLinkItem?> GetLink(Guid nodeId, CancellationToken cancellationToken)
+    {
+        return _shareLinkService.GetAsync(nodeId, UserAccount, cancellationToken);
+    }
+
+    /// <summary>Creates a folder's or file's share link or changes its expiry and password; needs share access.</summary>
+    /// <param name="nodeId">The folder's or file's id.</param>
+    /// <param name="setShareLinkRequest">The link's settings.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The link.</returns>
+    [HttpPut("{nodeId:guid}/link")]
+    public Task<ShareLinkItem> SetLink(Guid nodeId, SetShareLinkRequest setShareLinkRequest, CancellationToken cancellationToken)
+    {
+        return _shareLinkService.SetAsync(nodeId, setShareLinkRequest, UserAccount, cancellationToken);
+    }
+
+    /// <summary>Removes a folder's or file's share link; needs share access.</summary>
+    /// <param name="nodeId">The folder's or file's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>204.</returns>
+    [HttpDelete("{nodeId:guid}/link")]
+    public async Task<IActionResult> RemoveLink(Guid nodeId, CancellationToken cancellationToken)
+    {
+        await _shareLinkService.RemoveAsync(nodeId, UserAccount, cancellationToken);
+        return NoContent();
     }
 }

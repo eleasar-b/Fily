@@ -126,6 +126,39 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(System.Net.HttpStatusCode.OK, headResponse.StatusCode);
     }
 
+    /// <summary>
+    /// Share links work across pods with PostgreSQL: a link created on one pod and unlocked on the other
+    /// opens on the first, and changing its settings keeps its URL.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task OpensShareLinksAcrossPods()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        await using var firstPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        await using var secondPod = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        using var owner = TestUsers.CreateClient(firstPod, "owner-" + Guid.NewGuid().ToString("N"));
+        using var firstVisitor = firstPod.CreateClient();
+        using var secondVisitor = secondPod.CreateClient();
+        firstVisitor.DefaultRequestHeaders.Add(Fakes.TestAuthenticationHandler.AnonymousHeader, "1");
+        secondVisitor.DefaultRequestHeaders.Add(Fakes.TestAuthenticationHandler.AnonymousHeader, "1");
+        var folder = await TusTestClient.CreateFolderInRootAsync(owner, "Shared");
+
+        using var created = await owner.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { passwordRequired = true, password = "pw" });
+        var link = (await created.Content.ReadFromJsonAsync<ShareLinkDto>())!;
+        using var changed = await owner.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { expires = DateTimeOffset.UtcNow.AddDays(2), passwordRequired = true });
+        var changedLink = (await changed.Content.ReadFromJsonAsync<ShareLinkDto>())!;
+        using var unlock = await secondVisitor.PostAsJsonAsync($"{link.Api}/unlock", new { password = "pw" });
+        firstVisitor.DefaultRequestHeaders.Add("Cookie", unlock.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        var share = await firstVisitor.GetFromJsonAsync<PublicShareDto>(link.Api);
+        var listed = Assert.Single((await owner.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.ParentId}/children"))!, n => n.Id == folder.Id);
+
+        Assert.Equal((link.Path, true), (changedLink.Path, changedLink.HasPassword));
+        Assert.NotNull(changedLink.Expires);
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, unlock.StatusCode);
+        Assert.False(share!.Locked);
+        Assert.True(listed.HasLink);
+    }
+
     /// <summary>A profile update from an old copy of an account keeps what an administrator set meanwhile.</summary>
     [PostgreSqlFact]
     public async Task KeepsAdministratorSettingsWhenTheProfileChanges()

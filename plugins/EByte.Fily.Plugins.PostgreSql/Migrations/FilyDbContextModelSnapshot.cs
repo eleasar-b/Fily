@@ -16,7 +16,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214193214_AddUploadLastActivity";
+    public override string LastMigrationId => "20261214200515_AddShareLinks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -160,6 +160,41 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("fily_nodes");
             });
 
+        modelBuilder.Entity("EByte.Fily.Contracts.Sharing.ShareLink", b =>
+            {
+                b.Property<Guid>("NodeId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("node_id");
+
+                b.Property<DateTimeOffset>("Created")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created");
+
+                b.Property<Guid>("CreatedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by");
+
+                b.Property<DateTimeOffset?>("Expires")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires");
+
+                b.Property<string>("PasswordHash")
+                    .HasColumnType("text")
+                    .HasColumnName("password_hash");
+
+                b.Property<string>("Token")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("token");
+
+                b.HasKey("NodeId");
+
+                b.HasIndex("Token")
+                    .IsUnique();
+
+                b.ToTable("fily_share_links");
+            });
+
         modelBuilder.Entity("EByte.Fily.Contracts.Uploads.UploadSession", b =>
             {
                 b.Property<Guid>("Id")
@@ -242,6 +277,15 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("EByte.Fily.Contracts.Sharing.ShareLink", b =>
+            {
+                b.HasOne("EByte.Fily.Contracts.Metadata.Node", null)
+                    .WithMany()
+                    .HasForeignKey("NodeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 #pragma warning restore 612, 618
     }

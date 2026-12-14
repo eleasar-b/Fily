@@ -35,6 +35,7 @@
 /* Badge */
 .fy-badge { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px 8px; border-radius: var(--radius-sm); font-size: 12px; line-height: 16px; font-weight: 500; border: 1px solid currentColor; }
 .fy-badge--shared { color: var(--accent); }
+.fy-badge .fy-icon { width: 14px; height: 14px; }
 .fy-badge--success { color: var(--success); }
 .fy-badge--warning { color: var(--warning); }
 .fy-badge--danger { color: var(--danger); }

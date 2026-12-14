@@ -10,7 +10,7 @@ async function request(path, init) {
     const problem = await response.json().catch(() => null);
     throw new Error(problem?.detail ?? `${response.status} ${response.statusText}`);
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 
 export function getRoot() {
@@ -68,4 +68,26 @@ export function removeAccess(nodeId, principalKind, principalId) {
 /** People and groups whose name contains the query: [{ kind, id, name, email }]. */
 export function searchDirectory(query) {
   return request(`/api/directory?${new URLSearchParams({ query })}`);
+}
+
+/** A folder's or file's share link: { nodeId, path, created, expires, hasPassword }, or null if it has none. */
+export function getLink(nodeId) {
+  return request(`/${nodeId}/link`);
+}
+
+/**
+ * Creates a share link or changes its settings; its URL stays.
+ * @param {{ expires: string | null, passwordRequired: boolean, password: string | null }} settings
+ *   password: null keeps the current one.
+ */
+export function setLink(nodeId, settings) {
+  return request(`/${nodeId}/link`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+}
+
+export function removeLink(nodeId) {
+  return request(`/${nodeId}/link`, { method: "DELETE" });
 }
