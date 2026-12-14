@@ -61,6 +61,9 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets a value indicating whether the fake sign-in provider is used instead of a plug-in; default <see langword="true"/>.</summary>
     public bool FakeSignIn { get; init; } = true;
 
+    /// <summary>Gets the clock the host uses, if it is not the system clock.</summary>
+    public TimeProvider? TimeProvider { get; init; }
+
     /// <inheritdoc />
     public override async ValueTask DisposeAsync()
     {
@@ -97,6 +100,11 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
             if (FakeSignIn)
             {
                 services.AddSingleton<ISignInProvider, FakeSignInProvider>();
+            }
+
+            if (TimeProvider is not null)
+            {
+                services.AddSingleton(TimeProvider);
             }
 
             services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>(TestAuthenticationHandler.SchemeName, null);

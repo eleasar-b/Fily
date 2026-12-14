@@ -91,6 +91,48 @@ public sealed class IdentityTests
         Assert.Contains(httpResponseMessage.Headers.GetValues("Set-Cookie"), c => c.StartsWith("fily_session=;", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// A session ends 24 hours after sign-in even while it is in use, although every request renews
+    /// its cookie, so access revoked at the identity provider does not last forever.
+    /// </summary>
+    [Fact]
+    public async Task SessionEndsADayAfterSignIn()
+    {
+        var manualTimeProvider = new ManualTimeProvider();
+        await using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider };
+        using var httpClient = AnonymousClient(filyTestServer);
+        await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
+
+        // Every 5 hours a request renews the 8-hour cookie, up to 20 hours after sign-in.
+        for (var hours = 5; hours <= 20; hours += 5)
+        {
+            manualTimeProvider.Advance(TimeSpan.FromHours(5));
+            using var activeResponse = await httpClient.GetAsync("/api/me");
+            Assert.Equal(HttpStatusCode.OK, activeResponse.StatusCode);
+        }
+
+        manualTimeProvider.Advance(TimeSpan.FromHours(5));
+        using var httpResponseMessage = await httpClient.GetAsync("/api/me");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, httpResponseMessage.StatusCode);
+    }
+
+    /// <summary>
+    /// Signing out works without a session, such as from a page left open until its session ended,
+    /// instead of sending the browser through sign-in back to a sign-out it cannot reach.
+    /// </summary>
+    [Fact]
+    public async Task SignsOutWithoutASession()
+    {
+        await using var filyTestServer = new FilyTestServer();
+        using var httpClient = AnonymousClient(filyTestServer);
+
+        using var httpResponseMessage = await httpClient.PostAsync("/auth/sign-out", null);
+
+        Assert.Equal(HttpStatusCode.Redirect, httpResponseMessage.StatusCode);
+        Assert.Equal(FakeSignInProvider.SignOutUrl, httpResponseMessage.Headers.Location!.ToString());
+    }
+
     /// <summary>Signing out needs a POST, so a link on another site cannot sign people out.</summary>
     [Fact]
     public async Task SignOutIsNoGet()

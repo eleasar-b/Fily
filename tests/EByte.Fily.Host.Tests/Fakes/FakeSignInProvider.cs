@@ -1,10 +1,14 @@
+using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 
 namespace EByte.Fily.Host.Tests.Fakes;
 
-/// <summary>A sign-in provider that redirects to a made-up identity provider and answers <see cref="CallbackPath"/>.</summary>
+/// <summary>
+/// A sign-in provider that redirects to a made-up identity provider and answers <see cref="CallbackPath"/>
+/// by signing in a test person to the host's session.
+/// </summary>
 internal sealed class FakeSignInProvider : ISignInProvider
 {
     /// <summary>The made-up identity provider's sign-in page.</summary>
@@ -31,6 +35,8 @@ internal sealed class FakeSignInProvider : ISignInProvider
             return false;
         }
 
+        var claimsIdentity = new ClaimsIdentity([new Claim("sub", "fake-subject"), new Claim("name", "Grace Hopper")], "Fake", "name", "role");
+        await httpContext.SignInAsync(IdentityDefaults.SessionScheme, new ClaimsPrincipal(claimsIdentity));
         await httpContext.Response.WriteAsync("callback");
         return true;
     }

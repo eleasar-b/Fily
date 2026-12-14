@@ -138,7 +138,8 @@ Entra ID, Authentik, ...). Every page and API needs a session, except the health
 shell's own files. Pages without one go to the identity provider; API calls get 401.
 
 - **The host** keeps the session in a cookie (`fily_session`, HttpOnly, SameSite=Lax, 8 hours,
-  sliding). Its Data Protection keys come from a store plug-in (PostgreSQL), so every pod reads every
+  sliding, and at most 24 hours after sign-in, so access revoked at the identity provider ends within a
+  day). Its Data Protection keys come from a store plug-in (PostgreSQL), so every pod reads every
   pod's cookies.
 - **A sign-in provider plug-in** (`ISignInProvider`) starts and ends sessions. The OIDC plug-in runs
   ASP.NET Core's OpenID Connect handler: authorization code flow with PKCE, the code returned in the

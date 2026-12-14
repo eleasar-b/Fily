@@ -27,6 +27,6 @@ internal static class IdentityEndpointRouteBuilderExtensions
             // The provider first: it may need the session's tokens, which the cookie holds.
             await httpContext.SignOutAsync(SignInProviderAuthenticationHandler.SchemeName, new AuthenticationProperties { RedirectUri = "/" });
             await httpContext.SignOutAsync(IdentityDefaults.SessionScheme);
-        });
+        }).AllowAnonymous(); // A session that ended while the page was open must not send the browser through sign-in to a GET here.
     }
 }

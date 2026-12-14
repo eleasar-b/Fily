@@ -1,18 +1,22 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using EByte.Fily.Contracts.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace EByte.Fily.Host.Tests.Fakes;
 
-/// <summary>Signs every request in as a test user, unless it carries the header <see cref="AnonymousHeader"/>.</summary>
+/// <summary>
+/// Signs every request in as a test user. A request with the header <see cref="AnonymousHeader"/> gets
+/// only what the real session cookie says, so a test can sign in through the sign-in provider.
+/// </summary>
 internal sealed class TestAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     /// <summary>The scheme's name.</summary>
     public const string SchemeName = "Test";
 
-    /// <summary>A request header that makes the request anonymous.</summary>
+    /// <summary>A request header that leaves the request to the session cookie.</summary>
     public const string AnonymousHeader = "X-Test-Anonymous";
 
     /// <summary>The test user's subject.</summary>
@@ -32,7 +36,7 @@ internal sealed class TestAuthenticationHandler : AuthenticationHandler<Authenti
     {
         if (Request.Headers.ContainsKey(AnonymousHeader))
         {
-            return Task.FromResult(AuthenticateResult.NoResult());
+            return Context.AuthenticateAsync(IdentityDefaults.SessionScheme);
         }
 
         var claimsIdentity = new ClaimsIdentity([new Claim("sub", Subject), new Claim("name", "Ada Lovelace"), new Claim("email", "ada@example.com")], SchemeName, "name", "role");
