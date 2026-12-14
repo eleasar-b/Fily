@@ -1,0 +1,59 @@
+# A small S3-compatible server for eng/kind/test.sh --blobs s3: SeaweedFS in one pod, data in
+# memory-backed scratch space, bucket "fily", keys in the secret fily-s3. Tests only.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: fily-s3
+stringData:
+  accessKey: fily
+  secretKey: fily-kind-test
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seaweedfs
+spec:
+  selector:
+    matchLabels:
+      app: seaweedfs
+  template:
+    metadata:
+      labels:
+        app: seaweedfs
+    spec:
+      containers:
+        - name: seaweedfs
+          image: chrislusf/seaweedfs:4.57
+          args: ["mini", "-dir=/data", "-bucket=fily"]
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: fily-s3
+                  key: accessKey
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: fily-s3
+                  key: secretKey
+          ports:
+            - containerPort: 8333
+          readinessProbe:
+            tcpSocket:
+              port: 8333
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seaweedfs
+spec:
+  selector:
+    app: seaweedfs
+  ports:
+    - port: 8333

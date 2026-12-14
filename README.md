@@ -16,6 +16,7 @@ Status: early development.
 | `plugins/EByte.Fily.Plugins.PostgreSql` | Metadata store (EF Core, migrations applied at start), leases (advisory locks) and Data Protection keys on PostgreSQL |
 | `plugins/EByte.Fily.Plugins.Oidc` | Sign-in with an OpenID Connect identity provider |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
+| `plugins/EByte.Fily.Plugins.S3Blobs` | Blob store in an S3 bucket (Amazon S3, MinIO, Ceph, SeaweedFS, Garage) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
 | `Dockerfile` | The image: host plus built-in plug-ins in `/app/plugins` |
 | `charts/fily` | Helm chart |
@@ -26,18 +27,21 @@ Status: early development.
 ## Run it
 
 Needs the .NET 11 SDK, Node.js 22 (the build runs `npm install` and `vite build` for plug-in
-frontends) and, for the PostgreSQL tests and local runs, Docker for a PostgreSQL database and a
-Keycloak (`eng/dev/compose.yaml`; `appsettings.Development.json` points at both).
+frontends) and, for the PostgreSQL and S3 tests and local runs, Docker for a PostgreSQL database, a
+Keycloak and a SeaweedFS as S3 server (`eng/dev/compose.yaml`; `appsettings.Development.json`
+points at PostgreSQL and Keycloak).
 
 ```sh
 docker compose -f eng/dev/compose.yaml up -d
-FILY_TEST_POSTGRES="Host=localhost;Username=fily;Password=fily;Database=fily" dotnet test
+FILY_TEST_POSTGRES="Host=localhost;Username=fily;Password=fily;Database=fily" \
+  FILY_TEST_S3=http://fily:fily-secret@localhost:8333/fily dotnet test
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/EByte.Fily.Host
 # web UI: http://localhost:5000/, sign in as demo / demo
 curl localhost:5000/healthz/ready
 ```
 
-Without `FILY_TEST_POSTGRES` the tests that need PostgreSQL are skipped.
+Without `FILY_TEST_POSTGRES` the tests that need PostgreSQL are skipped, without `FILY_TEST_S3`
+the tests of the S3 blob store.
 
 Every plug-in copies itself into `artifacts/plugins` when it is built. The host loads every plug-in
 folder below `Fily:PluginDirectory` (default: `plugins` next to the app; in Development
@@ -65,8 +69,9 @@ started. What the pods share:
   (`database.existingSecret`, key `connectionString`, and `postgresql.enabled=false`), and set
   `tcp_keepalives_idle=10`, `tcp_keepalives_interval=5` and `tcp_keepalives_count=3` on the server,
   so the leases of a pod on a lost node free up within about 25 seconds.
-- **A blob volume** mounted by every pod (`blobs.*`). With more than one node it must be
-  ReadWriteMany (NFS, CephFS, a cloud file share).
+- **A blob store** for file content (`blobs.store`, see [Blob stores](#blob-stores)): an S3
+  bucket (`s3`), or a volume every pod mounts (`fileSystem`, the default), which with more than
+  one node must be ReadWriteMany (NFS, CephFS, a cloud file share).
 
 Sign-in needs an OpenID Connect identity provider (see [Sign-in](#sign-in)): `oidc.authority`
 and a secret with the client secret (`oidc.existingSecret`, key `clientSecret`), or
@@ -74,8 +79,24 @@ and a secret with the client secret (`oidc.existingSecret`, key `clientSecret`),
 
 `eng/kind/test.sh` builds the image, installs the chart with Keycloak on a kind cluster, signs in
 through Keycloak's login form, starts a tus upload, kills every pod while a part is on the wire,
-finishes the upload on the new pods with the same session, compares the file and signs out. CI
-runs it for every pull request.
+finishes the upload on the new pods with the same session, compares the file and signs out. With
+`--blobs s3` it stores the file in a SeaweedFS in the cluster instead of a volume. CI runs both
+for every pull request.
+
+### Blob stores
+
+The image holds both blob store plug-ins; `Fily:BlobStore` (the chart sets it from `blobs.store`)
+names the one in use, `Fily.FileSystemBlobs` or `Fily.S3Blobs`.
+
+The S3 plug-in (`Fily:S3Blobs:*`, chart `blobs.s3.*`) needs an existing bucket. Without
+`AccessKey` and `SecretKey` it uses the AWS SDK's default credentials, such as IAM roles for
+service accounts. An upload is an S3 multipart upload straight into the blob's key
+`blobs/<id>`. S3 parts are at least 5 MiB, but a tus request can end anywhere, so the bytes after
+the last full part wait in a tail object `uploads/<id>/tail-<part>` until the next request fills
+the part. Nothing lives on a pod, so any pod can continue any upload, also after a pod died
+mid-request. An upload has at most 10,000 parts: the default part size of 16 MiB
+(`PartSizeMiB`, 5 to 5120) allows files up to 160 GiB. Add a lifecycle rule to the bucket that
+aborts incomplete multipart uploads after some days, for uploads nobody finishes.
 
 ## CI
 
@@ -85,8 +106,8 @@ private repository this needs GitHub Pro):
 | Job | What it checks |
 | --- | --- |
 | Lint and scan | `dotnet format --verify-no-changes`, ESLint on the Files app (`npm run lint`), `helm lint` and kubeconform on the rendered chart, Trivy on the npm dependencies |
-| Build and test | `dotnet test` against PostgreSQL, with a coverage report on the run's summary page |
-| Kubernetes (kind) | `eng/kind/test.sh` |
+| Build and test | `dotnet test` against PostgreSQL and SeaweedFS (S3), with a coverage report on the run's summary page |
+| Kubernetes (kind) | `eng/kind/test.sh`, once with each blob store |
 | Image | Builds the image for `linux/amd64` and `linux/arm64`; Trivy on the image, including the NuGet packages of the host and the plug-ins |
 
 Trivy fails a build on critical findings that have a fix; the log lists the high ones too.
