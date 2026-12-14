@@ -3,6 +3,7 @@ using EByte.Fily.Contracts;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Identity;
 using EByte.Fily.Host.Uploads;
+using EByte.Fily.Host.Users;
 using EByte.Splicer;
 using EByte.Splicer.AspNetCore;
 using Microsoft.AspNetCore.DataProtection;
@@ -20,7 +21,7 @@ services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(jsonOptions => jsonOpti
 services.AddSingleton(TimeProvider.System);
 services.AddSingleton<FilyStores>();
 services.AddSingleton<IFilyStores>(serviceProvider => serviceProvider.GetRequiredService<FilyStores>());
-services.AddSingleton<FilyTusStore>();
+services.AddSingleton<QuotaPolicy>();
 services.AddSingleton<LeaseFileLockProvider>();
 services.AddFilyIdentity();
 
@@ -31,11 +32,13 @@ webApplication.Services.GetRequiredService<PluginHost>().LoadPluginsFrom(
 // The shell's own files are public: they hold no data, and the browser needs them before sign-in finishes.
 webApplication.UseStaticFiles();
 webApplication.UseAuthentication();
+webApplication.UseMiddleware<UserAccountMiddleware>();
 webApplication.UseAuthorization();
 webApplication.MapPluginControllers();
 webApplication.MapPluginStaticFiles();
 webApplication.MapFilyHealthChecks();
 webApplication.MapUploads();
 webApplication.MapIdentity();
+webApplication.MapUsers();
 webApplication.MapShell();
 webApplication.Run();

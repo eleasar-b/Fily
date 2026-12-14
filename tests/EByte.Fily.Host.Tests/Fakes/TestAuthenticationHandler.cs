@@ -8,8 +8,10 @@ using Microsoft.Extensions.Options;
 namespace EByte.Fily.Host.Tests.Fakes;
 
 /// <summary>
-/// Signs every request in as a test user. A request with the header <see cref="AnonymousHeader"/> gets
-/// only what the real session cookie says, so a test can sign in through the sign-in provider.
+/// Signs every request in as a test user: Ada Lovelace (<see cref="Subject"/>), or the subject in
+/// <see cref="UserHeader"/> with the groups in <see cref="GroupsHeader"/>. A request with the header
+/// <see cref="AnonymousHeader"/> gets only what the real session cookie says, so a test can sign in
+/// through the sign-in provider.
 /// </summary>
 internal sealed class TestAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
@@ -18,6 +20,12 @@ internal sealed class TestAuthenticationHandler : AuthenticationHandler<Authenti
 
     /// <summary>A request header that leaves the request to the session cookie.</summary>
     public const string AnonymousHeader = "X-Test-Anonymous";
+
+    /// <summary>A request header with the subject of another test user, who is also their name.</summary>
+    public const string UserHeader = "X-Test-User";
+
+    /// <summary>A request header with the test user's groups, separated by commas.</summary>
+    public const string GroupsHeader = "X-Test-Groups";
 
     /// <summary>The test user's subject.</summary>
     public const string Subject = "test-subject";
@@ -39,7 +47,16 @@ internal sealed class TestAuthenticationHandler : AuthenticationHandler<Authenti
             return Context.AuthenticateAsync(IdentityDefaults.SessionScheme);
         }
 
-        var claimsIdentity = new ClaimsIdentity([new Claim("sub", Subject), new Claim("name", "Ada Lovelace"), new Claim("email", "ada@example.com")], SchemeName, "name", "role");
+        var subject = Request.Headers[UserHeader].FirstOrDefault();
+        List<Claim> claims = subject is null
+            ? [new Claim("sub", Subject), new Claim("name", "Ada Lovelace"), new Claim("email", "ada@example.com")]
+            : [new Claim("sub", subject), new Claim("name", subject)];
+        foreach (var group in Request.Headers[GroupsHeader].FirstOrDefault()?.Split(',') ?? [])
+        {
+            claims.Add(new Claim("groups", group));
+        }
+
+        var claimsIdentity = new ClaimsIdentity(claims, SchemeName, "name", "role");
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(claimsIdentity), SchemeName)));
     }
 }

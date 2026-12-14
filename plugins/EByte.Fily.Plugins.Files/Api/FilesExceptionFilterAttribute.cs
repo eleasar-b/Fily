@@ -1,3 +1,4 @@
+using EByte.Fily.Plugins.Files.Access;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -14,6 +15,7 @@ internal sealed class FilesExceptionFilterAttribute : ExceptionFilterAttribute
         int? statusCode = context.Exception switch
         {
             NodeNotFoundException => StatusCodes.Status404NotFound,
+            AccessDeniedException => StatusCodes.Status403Forbidden,
             NameConflictException => StatusCodes.Status409Conflict,
             ArgumentException => StatusCodes.Status400BadRequest,
             _ => null,

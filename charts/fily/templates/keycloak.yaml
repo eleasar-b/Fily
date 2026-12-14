@@ -19,7 +19,18 @@
     "redirectUris" (list (printf "%s/signin-oidc" $filyUrl))
     "attributes" (dict
       "pkce.code.challenge.method" "S256"
-      "post.logout.redirect.uris" (printf "%s/signout-callback-oidc" $filyUrl))))
+      "post.logout.redirect.uris" (printf "%s/signout-callback-oidc" $filyUrl))
+    "protocolMappers" (list (dict
+      "name" "groups"
+      "protocol" "openid-connect"
+      "protocolMapper" "oidc-group-membership-mapper"
+      "config" (dict
+        "claim.name" "groups"
+        "full.path" "false"
+        "id.token.claim" "true"
+        "access.token.claim" "true"
+        "userinfo.token.claim" "true")))))
+  "groups" (list (dict "name" .Values.users.adminGroup))
   "users" (list (dict
     "username" .Values.keycloak.demoUser.username
     "enabled" true
@@ -27,9 +38,10 @@
     "emailVerified" true
     "firstName" "Demo"
     "lastName" "User"
+    "groups" (list (printf "/%s" .Values.users.adminGroup))
     "credentials" (list (dict "type" "password" "value" $demoPassword "temporary" false)))) }}
 # A Keycloak for development and trials: dev mode, in-memory database, a realm "fily" with the
-# client for Fily and one demo user, imported at every start. Production uses its own identity
+# client for Fily and one demo user in the admin group, imported at every start. Production uses its own identity
 # provider through oidc.*.
 apiVersion: v1
 kind: Secret

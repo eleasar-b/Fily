@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.Files;
+using EByte.Fily.Plugins.Files.Access;
 using EByte.Fily.Plugins.Files.Uploads;
 using EByte.Splicer;
 using EByte.Splicer.AspNetCore;
@@ -18,6 +19,7 @@ public sealed class FilesPlugin : IPlugin
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<FileService>();
+        services.AddSingleton<AccessService>();
         services.AddSingleton<IUploadHandler, FileUploadHandler>();
     }
 }

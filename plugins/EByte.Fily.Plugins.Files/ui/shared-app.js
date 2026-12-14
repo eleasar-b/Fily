@@ -1,0 +1,48 @@
+import { LitElement, html } from "lit";
+import { formatSize } from "./format.js";
+import { contentUrl, getShared } from "./api.js";
+import { icons } from "./icons.js";
+import { icon } from "./svg-icon.js";
+
+/** Shared with me: the folders and files others have given the person access to. */
+class SharedApp extends LitElement {
+  static properties = {
+    route: {},
+    _nodes: { state: true },
+    _error: { state: true },
+  };
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.shadowRoot.adoptedStyleSheets = [window.fily.styles];
+    getShared().then(nodes => { this._nodes = nodes; }, error => { this._error = error.message; });
+  }
+
+  render() {
+    return html`
+      <div class="fy fy-stack">
+        <div class="fy-shell__bar">
+          <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">Shared with me</h1>
+        </div>
+        ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
+        <table class="fy-files">
+          <thead><tr><th>Name</th><th>Size</th><th>Access</th></tr></thead>
+          <tbody>
+            ${(this._nodes ?? []).map(node => html`
+              <tr>
+                <td class="fy-name">
+                  ${node.kind === "Folder"
+                    ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="/files/${node.id}" style="color: inherit">${node.name}</a></span>`
+                    : html`<span>${icon(icons.file)}<a href=${contentUrl(node.id)} download=${node.name} style="color: inherit">${node.name}</a></span>`}
+                </td>
+                <td>${node.kind === "Folder" ? "" : formatSize(node.size)}</td>
+                <td>${node.access}</td>
+              </tr>`)}
+          </tbody>
+        </table>
+        ${this._nodes?.length === 0 ? html`<p class="fy-muted">Nobody has shared anything with you yet.</p>` : null}
+      </div>`;
+  }
+}
+
+customElements.define("fily-shared-app", SharedApp);

@@ -63,9 +63,16 @@ oidc:
   existingSecret: ""
   requireHttpsMetadata: true
 
-# Or let the chart run a Keycloak with a realm "fily", the client and one demo user (development
-# and trials only: in-memory database, one pod). Its admin password and the demo user's password
-# are in the secret <release>-keycloak.
+# Accounts are created at the first sign-in. Members of adminGroup (the identity provider's "groups"
+# claim, group names without a path) manage accounts and quotas. defaultQuotaGigabytes: the storage
+# each account may use (whole gigabytes) unless an administrator sets its own; empty for no limit.
+users:
+  adminGroup: fily-admins
+  defaultQuotaGigabytes: ""
+
+# Or let the chart run a Keycloak with a realm "fily", the client and one demo user, who is in the
+# admin group (development and trials only: in-memory database, one pod). Its admin password and
+# the demo user's password are in the secret <release>-keycloak.
 keycloak:
   enabled: false
   image: keycloak/keycloak:26.8.2
