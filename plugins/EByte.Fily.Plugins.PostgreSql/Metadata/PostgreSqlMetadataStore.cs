@@ -89,7 +89,7 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
             var ownerId = uploadSession.OwnerId;
             await filyDbContext.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({QuotaLockKey(ownerId)})", cancellationToken);
             // shortcut: abandoned sessions and their blobs are never deleted, only ignored here; add a cleanup job when storage matters.
-            var since = uploadSession.Created - TimeSpan.FromHours(24);
+            var since = uploadSession.Created - UploadSession.Lifetime;
             var usedBytes = await filyDbContext.Nodes.Where(n => n.OwnerId == ownerId).SumAsync(n => n.Size, cancellationToken)
                 + await filyDbContext.UploadSessions.Where(u => u.OwnerId == ownerId && u.Created > since).SumAsync(u => u.Length, cancellationToken);
             if (usedBytes + uploadSession.Length > quotaBytes)

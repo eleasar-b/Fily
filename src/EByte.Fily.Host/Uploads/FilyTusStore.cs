@@ -160,9 +160,12 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
             return null;
         }
 
-        // Another person's upload does not exist for this one.
+        // Another person's upload does not exist for this one, and neither does an expired one: it
+        // no longer counts against the quota, so finishing it would get around the quota.
         var uploadSession = await _filyStores.Metadata.GetUploadSessionAsync(uploadSessionId, cancellationToken);
-        return uploadSession?.CreatedBy == _userAccount.Id ? uploadSession : null;
+        return uploadSession?.CreatedBy == _userAccount.Id && _timeProvider.GetUtcNow() - uploadSession.Created < UploadSession.Lifetime
+            ? uploadSession
+            : null;
     }
 
     private async Task<UploadSession> RequireAsync(string fileId, CancellationToken cancellationToken)

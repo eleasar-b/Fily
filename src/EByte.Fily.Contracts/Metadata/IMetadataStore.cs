@@ -43,8 +43,8 @@ public interface IMetadataStore
 
     /// <summary>
     /// Records a new upload unless it does not fit into its owner's quota. The files of the owner
-    /// and their unfinished uploads started in the 24 hours before <see cref="UploadSession.Created"/>
-    /// count, so an abandoned upload stops counting after a day. The check and the insert are one
+    /// and their unfinished uploads younger than <see cref="UploadSession.Lifetime"/> count, so an
+    /// abandoned upload stops counting once it can no longer be continued. The check and the insert are one
     /// step across all pods.
     /// </summary>
     /// <param name="uploadSession">The upload.</param>

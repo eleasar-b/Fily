@@ -10,7 +10,7 @@ public sealed class UserTests
 {
     /// <summary>
     /// An upload that does not fit is refused before any byte; unfinished uploads count too, until
-    /// they are a day old.
+    /// they are a day old and can no longer be continued.
     /// </summary>
     [Fact]
     public async Task EnforcesTheQuotaWhenAnUploadStarts()
@@ -20,15 +20,17 @@ public sealed class UserTests
         using var httpClient = filyTestServer.CreateClient();
 
         using var tooLarge = await SendCreateAsync(httpClient, 1001);
-        await TusTestClient.CreateUploadAsync(httpClient, "a.bin", 600);
+        var expiring = await TusTestClient.CreateUploadAsync(httpClient, "a.bin", 600);
         using var notFitting = await SendCreateAsync(httpClient, 500);
         await TusTestClient.CreateUploadAsync(httpClient, "b.bin", 400);
         manualTimeProvider.Advance(TimeSpan.FromHours(25));
         await TusTestClient.CreateUploadAsync(httpClient, "c.bin", 1000);
+        using var expired = await TusTestClient.SendPatchAsync(httpClient, expiring, 0, TusTestClient.RandomBytes(600));
 
         Assert.Equal(HttpStatusCode.BadRequest, tooLarge.StatusCode);
         Assert.Contains("quota", await tooLarge.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(HttpStatusCode.BadRequest, notFitting.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, expired.StatusCode);
     }
 
     /// <summary>An upload into a shared folder counts against the folder owner's quota, not the uploader's.</summary>

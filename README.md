@@ -197,7 +197,8 @@ that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect UR
   last 24 hours) of the target folder's owner, so an upload into a shared folder counts against the
   owner. The check and the new upload are one step across all pods (a PostgreSQL advisory lock per
   owner); an upload that does not fit gets 400 before any byte is sent. Only the person who started
-  an upload can continue it.
+  an upload can continue it, and only for 24 hours; after that it answers 404 and the client starts
+  over.
 - **Disabled accounts** get 403 on every request.
 
 | Setting | What |

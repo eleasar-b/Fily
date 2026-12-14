@@ -15,4 +15,11 @@ public sealed record UploadSession(
     string Metadata,
     Guid OwnerId,
     Guid CreatedBy,
-    DateTimeOffset Created);
+    DateTimeOffset Created)
+{
+    /// <summary>
+    /// How long after <see cref="Created"/> an upload can be continued and counts against the quota.
+    /// Both end together, so an upload that no longer counts can never complete.
+    /// </summary>
+    public static readonly TimeSpan Lifetime = TimeSpan.FromHours(24);
+}
