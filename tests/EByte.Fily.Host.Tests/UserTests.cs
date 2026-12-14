@@ -105,8 +105,11 @@ public sealed class UserTests
         var userList = (await admin.GetFromJsonAsync<AdminUserListDto>("/api/admin/users"))!;
         using var updated = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}", new { quotaBytes = 5000, isDisabled = false });
         await TusTestClient.CreateUploadAsync(ada, "b.bin", 4000);
+        using var negative = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}", new { quotaBytes = -1, isDisabled = false });
+        using var notANumber = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}", new { quotaBytes = "abc", isDisabled = false });
 
         Assert.Equal(HttpStatusCode.Forbidden, adaLists.StatusCode);
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (negative.StatusCode, notANumber.StatusCode));
         Assert.Equal(1000, userList.DefaultQuotaBytes);
         var adaEntry = Assert.Single(userList.Users, u => u.Id == adaId);
         Assert.Equal((3L, 1000L, false), (adaEntry.UsedBytes, adaEntry.EffectiveQuotaBytes!.Value, adaEntry.IsAdmin));
