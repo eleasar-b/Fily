@@ -41,6 +41,19 @@ internal sealed class FakeSignInProvider : ISignInProvider
         return true;
     }
 
+    /// <summary>Gets or sets a value indicating whether the made-up identity provider still accepts sessions.</summary>
+    public bool SessionsValid { get; set; } = true;
+
+    /// <summary>Gets how often the host asked whether a session is still valid.</summary>
+    public int Revalidations { get; private set; }
+
+    /// <inheritdoc />
+    public Task<bool> RevalidateAsync(HttpContext httpContext, AuthenticationProperties authenticationProperties)
+    {
+        Revalidations++;
+        return Task.FromResult(SessionsValid);
+    }
+
     /// <inheritdoc />
     public Task SignOutAsync(HttpContext httpContext, AuthenticationProperties authenticationProperties)
     {

@@ -34,11 +34,12 @@ internal static class OidcOptionsSetup
         openIdConnectOptions.NonceCookie.SameSite = SameSiteMode.Lax;
         openIdConnectOptions.NonceCookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 
-        // Keep only the id token, which sign-out sends to the identity provider: a smaller cookie.
+        // Keep the id token, which sign-out sends to the identity provider, and the refresh token,
+        // which checks the session; not the access token, which Fily does not use: a smaller cookie.
         openIdConnectOptions.SaveTokens = true;
         openIdConnectOptions.Events.OnTicketReceived = ticketReceivedContext =>
         {
-            ticketReceivedContext.Properties?.StoreTokens(ticketReceivedContext.Properties.GetTokens().Where(t => t.Name == "id_token").ToList());
+            ticketReceivedContext.Properties?.StoreTokens(ticketReceivedContext.Properties.GetTokens().Where(t => t.Name is "id_token" or "refresh_token").ToList());
             return Task.CompletedTask;
         };
         openIdConnectOptions.Events.OnRemoteFailure = remoteFailureContext =>

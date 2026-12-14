@@ -92,29 +92,53 @@ public sealed class IdentityTests
     }
 
     /// <summary>
-    /// A session ends 24 hours after sign-in even while it is in use, although every request renews
-    /// its cookie, so access revoked at the identity provider does not last forever.
+    /// While a session is used, the host asks the identity provider about it every 15 minutes, and
+    /// the session lasts as long as the identity provider agrees, beyond a day if need be.
     /// </summary>
     [Fact]
-    public async Task SessionEndsADayAfterSignIn()
+    public async Task SessionLastsWhileTheIdentityProviderAgrees()
     {
         var manualTimeProvider = new ManualTimeProvider();
         await using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider };
         using var httpClient = AnonymousClient(filyTestServer);
         await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
 
-        // Every 5 hours a request renews the 8-hour cookie, up to 20 hours after sign-in.
-        for (var hours = 5; hours <= 20; hours += 5)
+        manualTimeProvider.Advance(TimeSpan.FromMinutes(10));
+        using (var httpResponseMessage = await httpClient.GetAsync("/api/me"))
         {
-            manualTimeProvider.Advance(TimeSpan.FromHours(5));
-            using var activeResponse = await httpClient.GetAsync("/api/me");
-            Assert.Equal(HttpStatusCode.OK, activeResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, httpResponseMessage.StatusCode);
         }
 
-        manualTimeProvider.Advance(TimeSpan.FromHours(5));
-        using var httpResponseMessage = await httpClient.GetAsync("/api/me");
+        Assert.Equal(0, filyTestServer.SignInProvider.Revalidations);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, httpResponseMessage.StatusCode);
+        // A request every 5 hours keeps the 8-hour cookie alive for 30 hours; each one checks the session.
+        for (var hours = 5; hours <= 30; hours += 5)
+        {
+            manualTimeProvider.Advance(TimeSpan.FromHours(5));
+            using var httpResponseMessage = await httpClient.GetAsync("/api/me");
+            Assert.Equal(HttpStatusCode.OK, httpResponseMessage.StatusCode);
+        }
+
+        Assert.Equal(6, filyTestServer.SignInProvider.Revalidations);
+    }
+
+    /// <summary>A session the identity provider has ended stops working at the next check.</summary>
+    [Fact]
+    public async Task SessionEndsWhenTheIdentityProviderEndsIt()
+    {
+        var manualTimeProvider = new ManualTimeProvider();
+        await using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider };
+        using var httpClient = AnonymousClient(filyTestServer);
+        await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
+
+        filyTestServer.SignInProvider.SessionsValid = false;
+        manualTimeProvider.Advance(TimeSpan.FromMinutes(16));
+        using var firstResponse = await httpClient.GetAsync("/api/me");
+        filyTestServer.SignInProvider.SessionsValid = true;
+        using var secondResponse = await httpClient.GetAsync("/api/me");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, firstResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, secondResponse.StatusCode);
     }
 
     /// <summary>

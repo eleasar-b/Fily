@@ -9,8 +9,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace EByte.Fily.Host.Tests.Fakes;
 
 /// <summary>
-/// An OpenID Connect server that only publishes its discovery document and an empty key set, on a
-/// free local port: enough for the handler to build the redirect to the sign-in page.
+/// An OpenID Connect server on a free local port that publishes its discovery document and an empty
+/// key set, and answers refresh token requests: enough for the redirect to the sign-in page and for
+/// session checks. Other refresh tokens get 503, as from an identity provider that is down.
 /// </summary>
 internal sealed class FakeOidcServer : IAsyncDisposable
 {
@@ -21,6 +22,18 @@ internal sealed class FakeOidcServer : IAsyncDisposable
         _webApplication = webApplication;
         Authority = authority;
     }
+
+    /// <summary>A refresh token the server accepts.</summary>
+    public const string ValidRefreshToken = "valid";
+
+    /// <summary>A refresh token of a session the server has ended.</summary>
+    public const string RevokedRefreshToken = "revoked";
+
+    /// <summary>The refresh token the server returns for <see cref="ValidRefreshToken"/>.</summary>
+    public const string NewRefreshToken = "new-refresh";
+
+    /// <summary>The id token the server returns for <see cref="ValidRefreshToken"/>.</summary>
+    public const string NewIdToken = "new-id";
 
     /// <summary>Gets the server's issuer URL.</summary>
     public string Authority { get; }
@@ -43,6 +56,16 @@ internal sealed class FakeOidcServer : IAsyncDisposable
                 ["end_session_endpoint"] = authority + "/logout",
                 ["jwks_uri"] = authority + "/jwks",
             });
+        });
+        webApplication.MapPost("/token", async (HttpContext httpContext) =>
+        {
+            var form = await httpContext.Request.ReadFormAsync();
+            return form["refresh_token"].ToString() switch
+            {
+                ValidRefreshToken => Results.Json(new { access_token = "access", refresh_token = NewRefreshToken, id_token = NewIdToken, token_type = "Bearer" }),
+                RevokedRefreshToken => Results.Json(new { error = "invalid_grant", error_description = "Session not active" }, statusCode: StatusCodes.Status400BadRequest),
+                _ => Results.StatusCode(StatusCodes.Status503ServiceUnavailable),
+            };
         });
         webApplication.MapGet("/jwks", () =>
         {

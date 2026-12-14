@@ -1,6 +1,9 @@
 using System.Net;
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Host.Tests.Fakes;
 using EByte.Splicer;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +41,33 @@ public sealed class OidcPluginTests : IDisposable
         Assert.Contains("email", query["scope"].ToString().Split(' '));
         var cookies = httpResponseMessage.Headers.GetValues("Set-Cookie").ToList();
         Assert.Contains(cookies, c => c.StartsWith(".AspNetCore.Correlation.", StringComparison.Ordinal) && c.Contains("samesite=lax", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// A session check uses the refresh token: valid sessions get the new tokens, a session the
+    /// identity provider ended is invalid, and an identity provider that is down ends no session.
+    /// </summary>
+    /// <param name="refreshToken">The session's refresh token.</param>
+    /// <param name="expectedValid">Whether the session is still valid.</param>
+    /// <param name="expectedRefreshToken">The session's refresh token afterwards.</param>
+    [Theory]
+    [InlineData(FakeOidcServer.ValidRefreshToken, true, FakeOidcServer.NewRefreshToken)]
+    [InlineData(FakeOidcServer.RevokedRefreshToken, false, FakeOidcServer.RevokedRefreshToken)]
+    [InlineData("unknown", true, "unknown")]
+    public async Task ChecksSessionsWithTheRefreshToken(string refreshToken, bool expectedValid, string expectedRefreshToken)
+    {
+        await using var fakeOidcServer = await FakeOidcServer.StartAsync();
+        await using var filyTestServer = Server(fakeOidcServer);
+        filyTestServer.CreateClient().Dispose();
+        var signInProvider = filyTestServer.Services.GetRequiredService<PluginHost>().GetService<ISignInProvider>()!;
+        var authenticationProperties = new AuthenticationProperties();
+        authenticationProperties.StoreTokens([new AuthenticationToken { Name = "id_token", Value = "old-id" }, new AuthenticationToken { Name = "refresh_token", Value = refreshToken }]);
+
+        var valid = await signInProvider.RevalidateAsync(new DefaultHttpContext(), authenticationProperties);
+
+        Assert.Equal(expectedValid, valid);
+        Assert.Equal(expectedRefreshToken, authenticationProperties.GetTokenValue("refresh_token"));
+        Assert.Equal(refreshToken == FakeOidcServer.ValidRefreshToken ? FakeOidcServer.NewIdToken : "old-id", authenticationProperties.GetTokenValue("id_token"));
     }
 
     /// <summary>The plug-in stops the pod at start when the identity provider is not configured.</summary>

@@ -61,6 +61,9 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets a value indicating whether the fake sign-in provider is used instead of a plug-in; default <see langword="true"/>.</summary>
     public bool FakeSignIn { get; init; } = true;
 
+    /// <summary>Gets the fake sign-in provider, used unless <see cref="FakeSignIn"/> is <see langword="false"/>.</summary>
+    public FakeSignInProvider SignInProvider { get; } = new();
+
     /// <summary>Gets the clock the host uses, if it is not the system clock.</summary>
     public TimeProvider? TimeProvider { get; init; }
 
@@ -99,7 +102,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
 
             if (FakeSignIn)
             {
-                services.AddSingleton<ISignInProvider, FakeSignInProvider>();
+                services.AddSingleton<ISignInProvider>(SignInProvider);
             }
 
             if (TimeProvider is not null)

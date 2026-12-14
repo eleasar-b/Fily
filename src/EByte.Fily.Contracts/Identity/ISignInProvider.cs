@@ -33,4 +33,17 @@ public interface ISignInProvider
     /// <param name="authenticationProperties">Where to return afterwards (<see cref="AuthenticationProperties.RedirectUri"/>).</param>
     /// <returns>A task that completes when the response is written.</returns>
     Task SignOutAsync(HttpContext httpContext, AuthenticationProperties authenticationProperties);
+
+    /// <summary>
+    /// Asks the identity provider whether a session is still valid, such as with its refresh token.
+    /// The host calls it every few minutes while the session is used. The provider may update the
+    /// tokens in <paramref name="authenticationProperties"/>; the host then renews the cookie.
+    /// </summary>
+    /// <param name="httpContext">The request that uses the session.</param>
+    /// <param name="authenticationProperties">The session's properties, with the tokens the provider stored at sign-in.</param>
+    /// <returns>
+    /// <see langword="false"/> only if the identity provider has ended or refused the session;
+    /// <see langword="true"/> if it is valid or the provider cannot tell, such as when it is unreachable.
+    /// </returns>
+    Task<bool> RevalidateAsync(HttpContext httpContext, AuthenticationProperties authenticationProperties);
 }

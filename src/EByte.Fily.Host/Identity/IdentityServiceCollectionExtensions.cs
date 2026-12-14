@@ -38,8 +38,8 @@ internal static class IdentityServiceCollectionExtensions
                 cookieAuthenticationOptions.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
                 cookieAuthenticationOptions.ExpireTimeSpan = TimeSpan.FromHours(8);
                 cookieAuthenticationOptions.SlidingExpiration = true;
-                cookieAuthenticationOptions.Events.OnSigningIn = SessionLifetime.OnSigningIn;
-                cookieAuthenticationOptions.Events.OnValidatePrincipal = SessionLifetime.OnValidatePrincipal;
+                cookieAuthenticationOptions.Events.OnSigningIn = SessionRevalidation.OnSigningIn;
+                cookieAuthenticationOptions.Events.OnValidatePrincipal = SessionRevalidation.OnValidatePrincipal;
             });
 
         services.AddAuthorizationBuilder()
