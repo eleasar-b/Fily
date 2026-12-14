@@ -92,11 +92,21 @@ public sealed class PublicShareService : IDisposable
     /// <exception cref="ShareLinkLockedException">The visitor has not entered the password.</exception>
     public async Task<PublicFolder> GetFolderAsync(string token, Guid folderId, string? unlockTicket, CancellationToken cancellationToken)
     {
-        var path = await GetNodeInLinkAsync(token, folderId, NodeKind.Folder, unlockTicket, cancellationToken);
-        var children = await _filyStores.Metadata.GetChildrenAsync(folderId, cancellationToken);
+        var (path, start, grants, creator) = await GetNodeInLinkAsync(token, folderId, NodeKind.Folder, unlockTicket, cancellationToken);
+        var metadata = _filyStores.Metadata;
+        var children = await metadata.GetChildrenAsync(folderId, cancellationToken);
+        if (path[^1].OwnerId != creator.Id)
+        {
+            grants = [.. grants, .. await metadata.GetGrantsAsync([.. children.Select(n => n.Id)], cancellationToken)];
+        }
+
         return new PublicFolder(
-            [.. path.Select(PublicNode.From)],
-            [.. children.OrderBy(n => n.Kind).ThenBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase).Select(PublicNode.From)]);
+            [.. path.Skip(start).Select(PublicNode.From)],
+            [.. children
+                .Where(n => AccessResolver.Resolve([.. path, n], grants, creator) >= AccessLevel.Share)
+                .OrderBy(n => n.Kind)
+                .ThenBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(PublicNode.From)]);
     }
 
     /// <summary>Returns a file inside a link and opens its content.</summary>
@@ -109,7 +119,7 @@ public sealed class PublicShareService : IDisposable
     /// <exception cref="ShareLinkLockedException">The visitor has not entered the password.</exception>
     public async Task<(Node File, Stream Content)> OpenFileAsync(string token, Guid fileId, string? unlockTicket, CancellationToken cancellationToken)
     {
-        var file = (await GetNodeInLinkAsync(token, fileId, NodeKind.File, unlockTicket, cancellationToken))[^1];
+        var file = (await GetNodeInLinkAsync(token, fileId, NodeKind.File, unlockTicket, cancellationToken)).Path[^1];
         return (file, await _filyStores.Blobs.OpenReadAsync(file.BlobId!, cancellationToken));
     }
 
@@ -142,20 +152,28 @@ public sealed class PublicShareService : IDisposable
             : (shareLink, path, creator);
     }
 
-    /// <summary>Returns the path from the shared node down to a node in it, if the visitor has opened the link.</summary>
-    private async Task<IReadOnlyList<Node>> GetNodeInLinkAsync(string token, Guid nodeId, NodeKind nodeKind, string? unlockTicket, CancellationToken cancellationToken)
+    /// <summary>
+    /// Returns a node in an opened link with what it takes to work out the creator's access below it.
+    /// Grants closer to the node than the link count: where they leave the creator less than share
+    /// access, the node is not part of the link.
+    /// </summary>
+    /// <returns>The node's full path, the index of the shared node in it, the grants on the path, and the creator.</returns>
+    private async Task<(IReadOnlyList<Node> Path, int Start, IReadOnlyList<Grant> Grants, UserAccount Creator)> GetNodeInLinkAsync(
+        string token, Guid nodeId, NodeKind nodeKind, string? unlockTicket, CancellationToken cancellationToken)
     {
-        var (shareLink, _, _) = await ResolveAsync(token, cancellationToken);
+        var (shareLink, _, creator) = await ResolveAsync(token, cancellationToken);
         if (!IsUnlocked(shareLink, unlockTicket))
         {
             throw new ShareLinkLockedException("Enter the link's password first.");
         }
 
-        var path = await _filyStores.Metadata.GetPathAsync(nodeId, cancellationToken);
+        var metadata = _filyStores.Metadata;
+        var path = await metadata.GetPathAsync(nodeId, cancellationToken);
         var start = path.Select(n => n.Id).ToList().IndexOf(shareLink.NodeId);
-        return start < 0 || path[^1].Kind != nodeKind
+        IReadOnlyList<Grant> grants = start < 0 || path[^1].OwnerId == creator.Id ? [] : await metadata.GetGrantsAsync([.. path.Select(n => n.Id)], cancellationToken);
+        return start < 0 || path[^1].Kind != nodeKind || AccessResolver.Resolve(path, grants, creator) < AccessLevel.Share
             ? throw new NodeNotFoundException($"There is no {nodeKind.ToString().ToLowerInvariant()} with id {nodeId} in this link.")
-            : [.. path.Skip(start)];
+            : (path, start, grants, creator);
     }
 
     private string CreateTicket(ShareLink shareLink)

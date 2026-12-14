@@ -47,7 +47,7 @@ public sealed class PublicSharesController : ControllerBase
     [HttpPost("unlock")]
     public async Task<IActionResult> Unlock(string token, UnlockRequest unlockRequest, CancellationToken cancellationToken)
     {
-        var unlockTicket = await _publicShareService.UnlockAsync(token, unlockRequest.Password ?? string.Empty, cancellationToken);
+        var unlockTicket = await _publicShareService.UnlockAsync(token, unlockRequest.Password, cancellationToken);
         Response.Cookies.Append(UnlockCookieName, unlockTicket, new CookieOptions
         {
             // Only this link's API gets it; the ticket inside expires on its own.

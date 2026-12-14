@@ -184,6 +184,36 @@ public sealed class ShareLinkTests
         Assert.Equal(HttpStatusCode.BadRequest, homeLink.StatusCode);
     }
 
+    /// <summary>
+    /// A closer grant that leaves the creator less than share access hides that folder from the link:
+    /// it is not listed, and neither it nor its files open.
+    /// </summary>
+    [Fact]
+    public async Task HidesFoldersTheCreatorMayNotShare()
+    {
+        using var filyTestServer = new FilyTestServer();
+        using var ada = filyTestServer.CreateClient();
+        using var bob = TestUsers.CreateClient(filyTestServer, "bob");
+        using var visitor = CreateVisitor(filyTestServer);
+        var bobId = (await AccessTests.GetUserIdAsync(bob)).ToString();
+        var projects = await TusTestClient.CreateFolderInRootAsync(ada, "Projects");
+        var archive = await TusTestClient.CreateFolderAsync(ada, projects.Id, "Archive");
+        await TusTestClient.CreateFolderAsync(ada, projects.Id, "Current");
+        await UploadAsync(ada, archive.Id, "old.txt", "old");
+        var oldFile = Assert.Single((await ada.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{archive.Id}/children"))!);
+        await AccessTests.SetAccessAsync(ada, projects.Id, "User", bobId, "Share");
+        await AccessTests.SetAccessAsync(ada, archive.Id, "User", bobId, "Read");
+
+        var link = await SetLinkAsync(bob, projects.Id, new { passwordRequired = false });
+        var top = await visitor.GetFromJsonAsync<PublicFolderDto>($"{link.Api}/folders/{projects.Id}");
+        using var archiveFolder = await visitor.GetAsync($"{link.Api}/folders/{archive.Id}");
+        using var archiveFile = await visitor.GetAsync($"{link.Api}/files/{oldFile.Id}/content");
+
+        Assert.Equal(["Current"], top!.Children.Select(n => n.Name));
+        Assert.Equal(HttpStatusCode.NotFound, archiveFolder.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, archiveFile.StatusCode);
+    }
+
     /// <summary>The share page and the plug-in frontends load without sign-in; the shell does not.</summary>
     [Fact]
     public async Task ServesTheSharePageWithoutSignIn()
