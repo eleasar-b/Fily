@@ -67,7 +67,7 @@ internal sealed class UserAccountMiddleware
         if (userAccount.Name != name || userAccount.Email != email || userAccount.IsAdmin != isAdmin || !userAccount.Groups.SequenceEqual(groups))
         {
             userAccount = userAccount with { Name = name, Email = email, Groups = groups, IsAdmin = isAdmin };
-            await userStore.UpdateUserAsync(userAccount, cancellationToken);
+            await userStore.UpdateProfileAsync(userAccount, cancellationToken);
         }
 
         return userAccount;

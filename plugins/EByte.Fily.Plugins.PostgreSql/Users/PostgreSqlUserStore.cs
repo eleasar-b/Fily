@@ -93,11 +93,29 @@ internal sealed class PostgreSqlUserStore : IUserStore
     }
 
     /// <inheritdoc />
-    public async Task UpdateUserAsync(UserAccount userAccount, CancellationToken cancellationToken)
+    public async Task UpdateProfileAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        filyDbContext.Users.Update(userAccount);
-        await filyDbContext.SaveChangesAsync(cancellationToken);
+        await filyDbContext.Users
+            .Where(u => u.Id == userAccount.Id)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(u => u.Name, userAccount.Name)
+                    .SetProperty(u => u.Email, userAccount.Email)
+                    .SetProperty(u => u.Groups, userAccount.Groups)
+                    .SetProperty(u => u.IsAdmin, userAccount.IsAdmin),
+                cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task UpdateSettingsAsync(UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await filyDbContext.Users
+            .Where(u => u.Id == userAccount.Id)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(u => u.QuotaBytes, userAccount.QuotaBytes)
+                    .SetProperty(u => u.IsDisabled, userAccount.IsDisabled),
+                cancellationToken);
     }
 
     private static Task<UserAccount?> FindAsync(FilyDbContext filyDbContext, UserAccount userAccount, CancellationToken cancellationToken)

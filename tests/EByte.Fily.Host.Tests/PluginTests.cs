@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Identity;
 using EByte.Splicer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
@@ -113,6 +114,23 @@ public sealed class PluginTests : IDisposable
 
         Assert.Equal(3, httpResponseMessages.Count(r => r.StatusCode == System.Net.HttpStatusCode.Created));
         Assert.All(httpResponseMessages, r => r.Dispose());
+    }
+
+    /// <summary>A profile update from an old copy of an account keeps what an administrator set meanwhile.</summary>
+    [PostgreSqlFact]
+    public async Task KeepsAdministratorSettingsWhenTheProfileChanges()
+    {
+        using var filyTestServer = new FilyTestServer(PluginDirectory(TestPlugins.PostgreSql), Settings(), fakeMetadataAndLeases: false, fakeBlobs: true);
+        var userStore = filyTestServer.Services.GetRequiredService<PluginHost>().GetService<IUserStore>()!;
+        var userAccount = await userStore.GetOrAddUserAsync(
+            new UserAccount(Guid.NewGuid(), "test", "ada-" + Guid.NewGuid().ToString("N"), "Ada", null, [], false, false, null, DateTimeOffset.UtcNow),
+            CancellationToken.None);
+
+        await userStore.UpdateSettingsAsync(userAccount with { IsDisabled = true, QuotaBytes = 5000 }, CancellationToken.None);
+        await userStore.UpdateProfileAsync(userAccount with { Name = "Ada L.", Groups = ["staff"] }, CancellationToken.None);
+
+        var stored = (await userStore.GetUserAsync(userAccount.Id, CancellationToken.None))!;
+        Assert.Equal(("Ada L.", "staff", true, 5000L), (stored.Name, Assert.Single(stored.Groups), stored.IsDisabled, stored.QuotaBytes!.Value));
     }
 
     /// <summary>A lease is exclusive within a pod and across pods, and free again once disposed.</summary>

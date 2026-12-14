@@ -71,11 +71,30 @@ internal sealed class InMemoryUserStore : IUserStore
         }
     }
 
-    public Task UpdateUserAsync(UserAccount userAccount, CancellationToken cancellationToken)
+    public Task UpdateProfileAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
-            _userAccounts[userAccount.Id] = userAccount;
+            _userAccounts[userAccount.Id] = _userAccounts[userAccount.Id] with
+            {
+                Name = userAccount.Name,
+                Email = userAccount.Email,
+                Groups = userAccount.Groups,
+                IsAdmin = userAccount.IsAdmin,
+            };
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task UpdateSettingsAsync(UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _userAccounts[userAccount.Id] = _userAccounts[userAccount.Id] with
+            {
+                QuotaBytes = userAccount.QuotaBytes,
+                IsDisabled = userAccount.IsDisabled,
+            };
             return Task.CompletedTask;
         }
     }

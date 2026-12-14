@@ -162,8 +162,8 @@ that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect UR
   step with the session. Members of `Fily:Users:AdminGroup` (default `fily-admins`) are
   administrators. Accounts live in the user store plug-in (`IUserStore`, PostgreSQL).
 - **Spaces.** Every account has its own home folder; everything below it belongs to the account
-  and counts against its quota. Files and folders that existed before accounts belong to the first
-  account that opens Files after the upgrade.
+  and counts against its quota. Upgrading from 0.1 deletes the files stored so far: they had no
+  owner. Their blobs stay in the blob store; start with an empty one to get the space back.
 - **Access.** The owner may do everything. Others need a grant on the folder or file, or on a
   folder above it: `Read` (view, download), `Write` (also upload, create folders), `Share` (also
   share links, later), `Manage` (also change access). Grants go to a person or to a group of the
@@ -171,10 +171,11 @@ that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect UR
   several groups gets the highest. Folders and files a person may not read answer 404, missing
   rights 403. Administrators manage accounts, not other people's files.
 - **Quotas.** Per account: its own quota, or `Fily:Users:DefaultQuotaBytes` (empty: no limit). A tus
-  upload is checked when it starts, against the files and unfinished uploads of the target folder's
-  owner, so an upload into a shared folder counts against the owner. The check and the new upload
-  are one step across all pods (a PostgreSQL advisory lock per owner); an upload that does not fit
-  gets 400 before any byte is sent. Only the person who started an upload can continue it.
+  upload is checked when it starts, against the files and the unfinished uploads (started in the
+  last 24 hours) of the target folder's owner, so an upload into a shared folder counts against the
+  owner. The check and the new upload are one step across all pods (a PostgreSQL advisory lock per
+  owner); an upload that does not fit gets 400 before any byte is sent. Only the person who started
+  an upload can continue it.
 - **Disabled accounts** get 403 on every request.
 
 | Setting | What |

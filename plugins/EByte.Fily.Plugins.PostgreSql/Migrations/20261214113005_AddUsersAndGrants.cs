@@ -29,10 +29,10 @@ public partial class _20261214113005_AddUsersAndGrants : Migration
             nullable: false,
             defaultValue: new Guid("00000000-0000-0000-0000-000000000000"));
 
-        // Unfinished uploads from before accounts have no uploader, so nobody could resume them.
-        migrationBuilder.Sql("delete from fily_upload_sessions;");
+        // Files and unfinished uploads from before accounts have no owner. Fily had no real users
+        // then, so they are dropped; their blobs stay in the blob store unreferenced.
+        migrationBuilder.Sql("truncate fily_upload_sessions, fily_nodes;");
 
-        // Existing nodes get the empty owner; the first account that opens its files adopts them.
         migrationBuilder.AddColumn<Guid>(
             name: "owner_id",
             table: "fily_nodes",

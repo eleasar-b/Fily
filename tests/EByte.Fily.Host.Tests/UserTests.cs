@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using EByte.Fily.Host.Tests.Fakes;
 using Xunit;
 
 namespace EByte.Fily.Host.Tests;
@@ -7,17 +8,23 @@ namespace EByte.Fily.Host.Tests;
 /// <summary>Tests of quotas, the administration of accounts and the directory.</summary>
 public sealed class UserTests
 {
-    /// <summary>An upload that does not fit is refused before any byte; unfinished uploads count too.</summary>
+    /// <summary>
+    /// An upload that does not fit is refused before any byte; unfinished uploads count too, until
+    /// they are a day old.
+    /// </summary>
     [Fact]
     public async Task EnforcesTheQuotaWhenAnUploadStarts()
     {
-        using var filyTestServer = new FilyTestServer { DefaultQuotaBytes = 1000 };
+        var manualTimeProvider = new ManualTimeProvider();
+        using var filyTestServer = new FilyTestServer { DefaultQuotaBytes = 1000, TimeProvider = manualTimeProvider };
         using var httpClient = filyTestServer.CreateClient();
 
         using var tooLarge = await SendCreateAsync(httpClient, 1001);
         await TusTestClient.CreateUploadAsync(httpClient, "a.bin", 600);
         using var notFitting = await SendCreateAsync(httpClient, 500);
         await TusTestClient.CreateUploadAsync(httpClient, "b.bin", 400);
+        manualTimeProvider.Advance(TimeSpan.FromHours(25));
+        await TusTestClient.CreateUploadAsync(httpClient, "c.bin", 1000);
 
         Assert.Equal(HttpStatusCode.BadRequest, tooLarge.StatusCode);
         Assert.Contains("quota", await tooLarge.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);

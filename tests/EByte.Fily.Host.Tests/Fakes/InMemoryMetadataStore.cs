@@ -72,7 +72,7 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         lock (_lock)
         {
             var usedBytes = _nodes.Values.Where(n => n.OwnerId == uploadSession.OwnerId).Sum(n => n.Size)
-                + _uploadSessions.Values.Where(u => u.OwnerId == uploadSession.OwnerId).Sum(u => u.Length);
+                + _uploadSessions.Values.Where(u => u.OwnerId == uploadSession.OwnerId && u.Created > uploadSession.Created - TimeSpan.FromHours(24)).Sum(u => u.Length);
             if (usedBytes + uploadSession.Length > quotaBytes)
             {
                 return Task.FromResult(false);

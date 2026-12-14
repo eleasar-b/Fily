@@ -47,9 +47,21 @@ public interface IUserStore
     /// <returns>The group names, sorted.</returns>
     Task<IReadOnlyList<string>> SearchGroupsAsync(string query, int limit, CancellationToken cancellationToken);
 
-    /// <summary>Saves an account's changed name, email, groups, flags or quota.</summary>
+    /// <summary>
+    /// Saves what the identity provider says about an account: name, email, groups and
+    /// <see cref="UserAccount.IsAdmin"/>. Leaves everything else as stored.
+    /// </summary>
     /// <param name="userAccount">The account, with the id of a stored one.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the account is saved.</returns>
-    Task UpdateUserAsync(UserAccount userAccount, CancellationToken cancellationToken);
+    Task UpdateProfileAsync(UserAccount userAccount, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Saves what an administrator sets on an account: <see cref="UserAccount.QuotaBytes"/> and
+    /// <see cref="UserAccount.IsDisabled"/>. Leaves everything else as stored.
+    /// </summary>
+    /// <param name="userAccount">The account, with the id of a stored one.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the account is saved.</returns>
+    Task UpdateSettingsAsync(UserAccount userAccount, CancellationToken cancellationToken);
 }

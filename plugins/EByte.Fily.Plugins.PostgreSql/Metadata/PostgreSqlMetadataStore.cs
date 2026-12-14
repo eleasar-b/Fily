@@ -31,14 +31,6 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
             return home;
         }
 
-        // The tree from before accounts existed (owner: empty id) becomes the first account's home.
-        await filyDbContext.Nodes.Where(n => n.OwnerId == Guid.Empty).ExecuteUpdateAsync(s => s.SetProperty(n => n.OwnerId, ownerId), cancellationToken);
-        home = await FindHomeAsync(filyDbContext, ownerId, cancellationToken);
-        if (home is not null)
-        {
-            return home;
-        }
-
         var now = DateTimeOffset.UtcNow;
         filyDbContext.Nodes.Add(new Node(Guid.NewGuid(), null, ownerId, NodeKind.Folder, string.Empty, 0, null, now, now));
         if (!await TrySaveAsync(filyDbContext, cancellationToken))
@@ -96,8 +88,10 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
             // One check at a time per owner, on every pod; the lock ends with the transaction.
             var ownerId = uploadSession.OwnerId;
             await filyDbContext.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({QuotaLockKey(ownerId)})", cancellationToken);
+            // shortcut: abandoned sessions and their blobs are never deleted, only ignored here; add a cleanup job when storage matters.
+            var since = uploadSession.Created - TimeSpan.FromHours(24);
             var usedBytes = await filyDbContext.Nodes.Where(n => n.OwnerId == ownerId).SumAsync(n => n.Size, cancellationToken)
-                + await filyDbContext.UploadSessions.Where(u => u.OwnerId == ownerId).SumAsync(u => u.Length, cancellationToken);
+                + await filyDbContext.UploadSessions.Where(u => u.OwnerId == ownerId && u.Created > since).SumAsync(u => u.Length, cancellationToken);
             if (usedBytes + uploadSession.Length > quotaBytes)
             {
                 return false;

@@ -67,7 +67,7 @@ internal static class UserEndpointRouteBuilderExtensions
             }
 
             userAccount = userAccount with { QuotaBytes = updateUserRequest.QuotaBytes, IsDisabled = updateUserRequest.IsDisabled };
-            await userStore.UpdateUserAsync(userAccount, cancellationToken);
+            await userStore.UpdateSettingsAsync(userAccount, cancellationToken);
             var usedBytes = await filyStores.Metadata.GetUsedBytesAsync(cancellationToken);
             return Results.Ok(ToAdminUser(userAccount, quotaPolicy, usedBytes.GetValueOrDefault(userId)));
         });
