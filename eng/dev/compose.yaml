@@ -2,7 +2,9 @@
 # demo), and an S3-compatible SeaweedFS with the bucket "fily" for the S3 blob store (key fily,
 # secret fily-secret; optional, Development uses the file system blob store). Start it with
 # "docker compose -f eng/dev/compose.yaml up -d", then run the host in Development (see README).
-# Keycloak's admin console: http://localhost:8081, admin / admin.
+# Keycloak's admin console: http://localhost:8081, admin / admin. The host in Development creates
+# its key encryption key in artifacts/data/keys/kek at the first start. Keep that file as long as the
+# database: Fily does not start when the database holds keys it cannot decrypt.
 services:
   postgresql:
     image: postgres:17

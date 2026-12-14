@@ -66,6 +66,13 @@ internal sealed class FilyStores : IFilyStores
         return Find<ISignInProvider>();
     }
 
+    /// <summary>Returns the store of the Data Protection keys, if a plug-in provides one.</summary>
+    /// <returns>The key store, or <see langword="null"/>.</returns>
+    public IXmlRepository? FindDataProtectionKeys()
+    {
+        return Find<IXmlRepository>();
+    }
+
     private IBlobStore RequireBlobStore()
     {
         var pluginKey = _configuration[BlobStorePluginKey];

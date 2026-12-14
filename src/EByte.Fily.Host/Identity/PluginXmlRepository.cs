@@ -8,7 +8,7 @@ namespace EByte.Fily.Host.Identity;
 /// Keeps the Data Protection keys, which protect the session cookie, in the store a plug-in provides
 /// (such as the PostgreSQL plug-in), so every pod uses the same keys and accepts every pod's cookies.
 /// </summary>
-internal sealed class PluginXmlRepository : IXmlRepository
+internal sealed class PluginXmlRepository : IDeletableXmlRepository
 {
     private readonly FilyStores _filyStores;
 
@@ -29,5 +29,12 @@ internal sealed class PluginXmlRepository : IXmlRepository
     public void StoreElement(XElement element, string friendlyName)
     {
         _filyStores.DataProtectionKeys.StoreElement(element, friendlyName);
+    }
+
+    /// <inheritdoc />
+    public bool DeleteElements(Action<IReadOnlyCollection<IDeletableElement>> chooseElements)
+    {
+        return _filyStores.DataProtectionKeys is IDeletableXmlRepository deletableXmlRepository
+            && deletableXmlRepository.DeleteElements(chooseElements);
     }
 }

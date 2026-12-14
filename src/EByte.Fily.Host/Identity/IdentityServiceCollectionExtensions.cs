@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Host.DataProtection;
 using EByte.Fily.Host.Hosting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -13,16 +14,22 @@ internal static class IdentityServiceCollectionExtensions
     /// <summary>
     /// Every endpoint needs a signed-in person unless it allows anonymous access. The session lives
     /// in a cookie protected with Data Protection keys from a plug-in's store, so any pod accepts it;
-    /// a sign-in provider plug-in (<see cref="ISignInProvider"/>) starts and ends sessions.
+    /// a sign-in provider plug-in (<see cref="ISignInProvider"/>) starts and ends sessions. The keys
+    /// are encrypted with a key encryption key from the configuration before they are stored.
     /// </summary>
     /// <param name="services">The host's services.</param>
     public static void AddFilyIdentity(this IServiceCollection services)
     {
         services.AddDataProtection().SetApplicationName("Fily");
-        services.AddOptions<KeyManagementOptions>().Configure<FilyStores>((keyManagementOptions, filyStores) =>
+        services.AddSingleton(serviceProvider => KeyEncryptionKeyRing.Load(serviceProvider.GetRequiredService<IConfiguration>()));
+        services.AddOptions<KeyManagementOptions>().Configure<FilyStores, KeyEncryptionKeyRing>((keyManagementOptions, filyStores, keyEncryptionKeyRing) =>
         {
             keyManagementOptions.XmlRepository = new PluginXmlRepository(filyStores);
+            keyManagementOptions.XmlEncryptor = new AesGcmXmlEncryptor(keyEncryptionKeyRing.Current);
         });
+        // First of all hosted services: Data Protection's own one loads the key ring at start, and a ring
+        // loaded before a new default key exists is only refreshed in the background.
+        services.Insert(0, ServiceDescriptor.Singleton<IHostedService, DataProtectionKeyMaintenance>());
 
         services.AddAuthentication(authenticationOptions =>
             {
