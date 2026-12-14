@@ -1,3 +1,4 @@
+using EByte.Fily.Contracts;
 using EByte.Splicer;
 
 namespace EByte.Fily.Host.Hosting;
@@ -6,21 +7,42 @@ namespace EByte.Fily.Host.Hosting;
 internal static class PluginHostExtensions
 {
     /// <summary>
-    /// Loads every plug-in below <paramref name="pluginDirectory"/>. A missing folder is not an error:
-    /// the host then starts without plug-ins and logs a warning.
+    /// Loads the plug-ins below <paramref name="pluginDirectory"/> in two phases: first the
+    /// <see cref="PluginStage.Infrastructure"/> plug-ins, then <paramref name="afterInfrastructure"/>
+    /// runs, then every other plug-in. A missing folder is not an error: the host then loads no
+    /// plug-ins, logs a warning and still runs <paramref name="afterInfrastructure"/>.
     /// </summary>
     /// <param name="pluginHost">The plug-in host.</param>
     /// <param name="pluginDirectory">The folder that holds one sub-folder per plug-in.</param>
     /// <param name="logger">The logger for start-up messages.</param>
-    public static void LoadPluginsFrom(this PluginHost pluginHost, string pluginDirectory, ILogger logger)
+    /// <param name="afterInfrastructure">Runs between the phases, such as the check that every required service is there.</param>
+    public static void LoadPluginsFrom(this PluginHost pluginHost, string pluginDirectory, ILogger logger, Action afterInfrastructure)
     {
         if (!Directory.Exists(pluginDirectory))
         {
             HostingLog.PluginDirectoryMissing(logger, pluginDirectory);
+            afterInfrastructure();
             return;
         }
 
-        var pluginDescriptors = pluginHost.LoadAll(pluginDirectory);
-        HostingLog.PluginsLoaded(logger, pluginDescriptors.Count, pluginDirectory);
+        var infrastructurePlugins = pluginHost.LoadAll(pluginDirectory, IsInfrastructure);
+        afterInfrastructure();
+
+        // Without a filter, so Splicer also reports folders it cannot read; it skips what is already loaded.
+        var featurePlugins = pluginHost.LoadAll(pluginDirectory);
+        HostingLog.PluginsLoaded(logger, infrastructurePlugins.Count, featurePlugins.Count, pluginDirectory);
+    }
+
+    /// <summary>Returns whether a plug-in declares itself an infrastructure plug-in.</summary>
+    /// <param name="pluginDescriptor">The plug-in, read but not loaded.</param>
+    /// <returns><see langword="true"/> for <see cref="PluginStage.Infrastructure"/>.</returns>
+    public static bool IsInfrastructure(PluginDescriptor pluginDescriptor)
+    {
+        var filyPluginAttribute = pluginDescriptor.AssemblyAttributes.FirstOrDefault(a => a.TypeName == typeof(FilyPluginAttribute).FullName);
+        // Splicer decodes enum arguments as their underlying number.
+        return filyPluginAttribute is not null
+            && filyPluginAttribute.NamedArguments.TryGetValue(nameof(FilyPluginAttribute.Stage), out var stage)
+            && stage is int stageNumber
+            && (PluginStage)stageNumber == PluginStage.Infrastructure;
     }
 }

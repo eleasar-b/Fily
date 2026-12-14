@@ -50,6 +50,20 @@ Every plug-in copies itself into `artifacts/plugins` when it is built. The host 
 folder below `Fily:PluginDirectory` (default: `plugins` next to the app; in Development
 `artifacts/plugins`). Without that folder it starts with no plug-ins.
 
+## Plug-in stages
+
+Fily loads its plug-ins in two phases. A plug-in that marks itself with
+`[assembly: FilyPlugin(Stage = PluginStage.Infrastructure)]` loads first: the database (metadata and
+user stores, leases, event bus, Data Protection keys) and the blob stores. Then Fily checks that it
+has exactly one metadata store, user store, lease provider, Data Protection key store, blob store
+(or the one `Fily:BlobStore` names) and event bus (the database plug-in's, or the one
+`Fily:EventBus` names), and stops with a message that lists every problem if not. Only then do the
+other plug-ins, feature plug-ins such as Files and OIDC, load.
+
+Infrastructure plug-ins read only settings from the deployment (environment variables, files) and
+are never unloaded while Fily runs, so the host keeps their stores; a new version needs a restart.
+Feature plug-ins may be unloaded and reloaded at any time and must keep working when that happens.
+
 ## Kubernetes
 
 ```sh
@@ -114,8 +128,8 @@ PostgreSQL is LISTEN/NOTIFY on one extra connection per pod, so no further servi
 Delivery is at most once: a pod whose bus connection is down misses the events of that time. The
 bus therefore signals every (re)connection (`SubscribeConnected`), and a consumer reloads its state
 there, for example by comparing a version number in the database. Events are not part of a
-database transaction: publish after the commit. A plug-in's subscriptions end when the plug-in is
-unloaded.
+database transaction: publish after the commit. A feature plug-in's subscriptions end when the
+plug-in is unloaded.
 
 ## Behind a reverse proxy
 

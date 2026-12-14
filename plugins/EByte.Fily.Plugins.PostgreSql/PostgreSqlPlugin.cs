@@ -1,3 +1,4 @@
+using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
@@ -18,6 +19,7 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 
 [assembly: SplicerPlugin("b8e2a6d4-3c1f-4e7a-9b5d-0f6c8a2e4d17", "Fily.PostgreSql", DisplayName = "PostgreSQL metadata store, accounts, leases, event bus and Data Protection keys")]
+[assembly: FilyPlugin(Stage = PluginStage.Infrastructure)]
 
 namespace EByte.Fily.Plugins.PostgreSql;
 
