@@ -31,6 +31,7 @@ var webApplication = webApplicationBuilder.Build();
 webApplication.Services.GetRequiredService<PluginHost>().LoadPluginsFrom(
     PluginDirectory.Resolve(webApplication.Configuration, webApplication.Environment), webApplication.Logger);
 
+webApplication.UseFilyReverseProxy();
 // The shell's own files are public: they hold no data, and the browser needs them before sign-in finishes.
 webApplication.UseStaticFiles();
 webApplication.UseAuthentication();
