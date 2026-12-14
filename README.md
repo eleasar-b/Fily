@@ -213,7 +213,8 @@ that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect UR
 - **Disabled accounts** get 403 on every request.
 - **Share links.** People with `Share` access can create one public link per folder or file
   (`/s/{token}`, 128 random bits), with an optional password and expiry date. Anyone with the link
-  can view and download the node and everything below it, without signing in; nothing outside it.
+  can view and download the node and everything below it, without signing in; nothing outside it,
+  and nothing below it where a closer grant leaves the creator less than `Share`.
   A link works only while it has not expired and its creator may still share the node, so taking
   that access away, or disabling the account, stops it. The right password sets a cookie for that
   link only, valid for 12 hours or until the password changes. Ten password attempts per link in
