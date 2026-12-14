@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -8,7 +9,10 @@ namespace EByte.Fily.Host.Tests;
 /// <summary>The files plug-in can be unloaded completely after it served requests.</summary>
 public sealed class UnloadTests
 {
-    /// <summary>After an upload and a listing, unloading the files plug-in frees it and its API is gone.</summary>
+    /// <summary>
+    /// After an upload, a listing and a share link opened with its password, unloading the files
+    /// plug-in frees it and its API is gone.
+    /// </summary>
     [Fact]
     public async Task UnloadsTheFilesPluginAfterUse()
     {
@@ -16,7 +20,19 @@ public sealed class UnloadTests
         using var httpClient = filyTestServer.CreateClient();
         var location = await TusTestClient.CreateUploadAsync(httpClient, "a.txt", 3);
         await TusTestClient.PatchAsync(httpClient, location, 0, "abc"u8.ToArray());
-        Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
+        var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
+
+        // Every response is disposed: an undisposed TestServer response keeps its request, and so the plug-in, alive.
+        using (var createLink = await httpClient.PutAsJsonAsync($"/api/files/{file.Id}/link", new { passwordRequired = true, password = "pw" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, createLink.StatusCode);
+        }
+
+        var link = (await httpClient.GetFromJsonAsync<ShareLinkDto>($"/api/files/{file.Id}/link"))!;
+        using (var unlock = await httpClient.PostAsJsonAsync($"{link.Api}/unlock", new { password = "pw" }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, unlock.StatusCode);
+        }
 
         // The test server finishes a request on this thread, so this method can run on top of the
         // stack frames of the request that just ended; they would keep the plug-in alive.

@@ -1,9 +1,10 @@
+using EByte.Fily.Contracts.Sharing;
 using EByte.Fily.Contracts.Uploads;
 
 namespace EByte.Fily.Contracts.Metadata;
 
 /// <summary>
-/// Stores the file tree, its grants and the unfinished uploads. Exactly one plug-in provides it; every pod of a
+/// Stores the file tree, its grants and share links, and the unfinished uploads. Exactly one plug-in provides it; every pod of a
 /// deployment uses the same store.
 /// </summary>
 public interface IMetadataStore
@@ -126,4 +127,32 @@ public interface IMetadataStore
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The nodes, in no particular order.</returns>
     Task<IReadOnlyList<Node>> GetGrantedNodesAsync(Guid userId, IReadOnlyCollection<string> groups, CancellationToken cancellationToken);
+
+    /// <summary>Returns a share link by its token.</summary>
+    /// <param name="token">The link's token, compared exactly.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The link, or <see langword="null"/> if there is none with that token.</returns>
+    Task<ShareLink?> GetShareLinkAsync(string token, CancellationToken cancellationToken);
+
+    /// <summary>Returns the share links of nodes.</summary>
+    /// <param name="nodeIds">The nodes' ids.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The links, in no particular order; nodes without one are left out.</returns>
+    Task<IReadOnlyList<ShareLink>> GetShareLinksAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Adds a node's share link or, if the node has one, changes its <see cref="ShareLink.Expires"/> and
+    /// <see cref="ShareLink.PasswordHash"/>; the stored token, creator and creation time then stay. One step
+    /// across all pods.
+    /// </summary>
+    /// <param name="shareLink">The link; its node must exist.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The link as stored.</returns>
+    Task<ShareLink> SetShareLinkAsync(ShareLink shareLink, CancellationToken cancellationToken);
+
+    /// <summary>Removes a node's share link. Removing one that does not exist does nothing.</summary>
+    /// <param name="nodeId">The node's id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the link is removed.</returns>
+    Task RemoveShareLinkAsync(Guid nodeId, CancellationToken cancellationToken);
 }
