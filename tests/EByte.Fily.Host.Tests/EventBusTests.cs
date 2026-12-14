@@ -117,6 +117,29 @@ public sealed class EventBusTests : IDisposable
         await WaitUntilListeningAsync(eventBus, eventBus);
     }
 
+    /// <summary>A handler that throws neither ends its subscription nor stops the events for other handlers.</summary>
+    [PostgreSqlFact]
+    public async Task KeepsDeliveringWhenAHandlerThrows()
+    {
+        await using var pod = PostgreSqlPod(TestPlugins.PostgreSql);
+        var eventBus = pod.Services.GetRequiredService<IFilyStores>().Events;
+        var topic = UniqueTopic();
+        var throwCount = 0;
+        using var throwingSubscription = eventBus.Subscribe(topic, (_, _) =>
+        {
+            Interlocked.Increment(ref throwCount);
+            throw new InvalidOperationException("A broken handler.");
+        });
+        using var inbox = new Inbox(eventBus, topic);
+        await WaitUntilListeningAsync(eventBus, eventBus);
+
+        await eventBus.PublishAsync(topic, """{"n":1}""", CancellationToken.None);
+        await eventBus.PublishAsync(topic, """{"n":2}""", CancellationToken.None);
+
+        Assert.Equal(["""{"n":1}""", """{"n":2}"""], await inbox.TakeAsync(2));
+        Assert.Equal(2, Volatile.Read(ref throwCount));
+    }
+
     /// <summary>The largest payload the contract allows fits into NOTIFY; a larger one is refused with a clear message.</summary>
     [PostgreSqlFact]
     public async Task CarriesTheLargestPayloadAndRefusesLargerOnes()
