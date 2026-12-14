@@ -1,0 +1,112 @@
+using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Plugins.PostgreSql.Data;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace EByte.Fily.Plugins.PostgreSql.Users;
+
+/// <summary>
+/// The accounts in PostgreSQL. A unique index on issuer and subject keeps one account per person,
+/// even when two pods see a new person at once.
+/// </summary>
+internal sealed class PostgreSqlUserStore : IUserStore
+{
+    private readonly IDbContextFactory<FilyDbContext> _dbContextFactory;
+
+    /// <summary>Creates the store.</summary>
+    /// <param name="dbContextFactory">Creates a context per operation.</param>
+    public PostgreSqlUserStore(IDbContextFactory<FilyDbContext> dbContextFactory)
+    {
+        _dbContextFactory = dbContextFactory;
+    }
+
+    /// <inheritdoc />
+    public async Task<UserAccount> GetOrAddUserAsync(UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var stored = await FindAsync(filyDbContext, userAccount, cancellationToken);
+        if (stored is not null)
+        {
+            return stored;
+        }
+
+        filyDbContext.Users.Add(userAccount);
+        try
+        {
+            await filyDbContext.SaveChangesAsync(cancellationToken);
+            return userAccount;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Another pod added the person at the same time.
+            filyDbContext.ChangeTracker.Clear();
+            return (await FindAsync(filyDbContext, userAccount, cancellationToken))!;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<UserAccount?> GetUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<UserAccount>> GetUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<UserAccount>> GetAllUsersAsync(CancellationToken cancellationToken)
+    {
+        // shortcut: no paging; add it when deployments reach thousands of accounts.
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Users.AsNoTracking().OrderBy(u => u.Name).ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<UserAccount>> SearchUsersAsync(string query, int limit, CancellationToken cancellationToken)
+    {
+        var pattern = ContainsPattern(query);
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Users.AsNoTracking()
+            .Where(u => EF.Functions.ILike(u.Name, pattern) || (u.Email != null && EF.Functions.ILike(u.Email, pattern)))
+            .OrderBy(u => u.Name)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> SearchGroupsAsync(string query, int limit, CancellationToken cancellationToken)
+    {
+        var pattern = ContainsPattern(query);
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Users
+            .SelectMany(u => u.Groups)
+            .Where(g => EF.Functions.ILike(g, pattern))
+            .Distinct()
+            .OrderBy(g => g)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task UpdateUserAsync(UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        filyDbContext.Users.Update(userAccount);
+        await filyDbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private static Task<UserAccount?> FindAsync(FilyDbContext filyDbContext, UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        return filyDbContext.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Issuer == userAccount.Issuer && u.Subject == userAccount.Subject, cancellationToken);
+    }
+
+    private static string ContainsPattern(string query)
+    {
+        return "%" + query.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("%", @"\%", StringComparison.Ordinal).Replace("_", @"\_", StringComparison.Ordinal) + "%";
+    }
+}

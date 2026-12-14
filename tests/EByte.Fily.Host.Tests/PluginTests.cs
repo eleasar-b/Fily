@@ -54,6 +54,67 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(content, await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
     }
 
+    /// <summary>
+    /// Accounts, grants, the directory and the quota check work with PostgreSQL: a group member
+    /// uploads into a shared folder on one pod, and the owner's next upload on the other pod no
+    /// longer fits.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task EnforcesAccessAndQuotasAcrossPods()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        var settings = Settings();
+        settings["Fily:Users:DefaultQuotaBytes"] = "1000";
+        using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
+        using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
+        var unique = Guid.NewGuid().ToString("N");
+        using var owner = TestUsers.CreateClient(firstPod, "owner-" + unique);
+        using var member = TestUsers.CreateClient(secondPod, "member-" + unique, "group-" + unique);
+        using var admin = TestUsers.CreateClient(secondPod, "admin-" + unique, TestUsers.AdminGroup);
+        var ownerId = await AccessTests.GetUserIdAsync(owner);
+        var folder = await TusTestClient.CreateFolderInRootAsync(owner, "Shared");
+        var subfolder = await TusTestClient.CreateFolderAsync(owner, folder.Id, "Inner");
+        await AccessTests.GetUserIdAsync(member);
+
+        var group = Assert.Single((await owner.GetFromJsonAsync<DirectoryEntryDto[]>("/api/directory?query=group-" + unique))!);
+        await AccessTests.SetAccessAsync(owner, folder.Id, group.Kind, group.Id, "Write");
+        var location = await TusTestClient.CreateUploadAsync(member, "a.bin", 600, folder.Id);
+        await TusTestClient.PatchAsync(member, location, 0, TusTestClient.RandomBytes(600));
+        using var notFitting = await owner.SendAsync(TusTestClient.CreateUploadRequest("b.bin", 500, null));
+        var shared = Assert.Single((await member.GetFromJsonAsync<NodeDto[]>("/api/files/shared"))!);
+        var path = (await member.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{subfolder.Id}/path"))!;
+        var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserListDto>("/api/admin/users"))!.Users, u => u.Id == ownerId);
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, notFitting.StatusCode);
+        Assert.Equal((folder.Id, "Write"), (shared.Id, shared.Access));
+        Assert.Equal([folder.Id, subfolder.Id], path.Select(n => n.Id));
+        Assert.Equal(600, adminUser.UsedBytes);
+    }
+
+    /// <summary>Uploads that start at the same moment on two pods never exceed the quota together.</summary>
+    [PostgreSqlFact]
+    public async Task ChecksTheQuotaOnceAtATimeAcrossPods()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        var settings = Settings();
+        settings["Fily:Users:DefaultQuotaBytes"] = "1000";
+        using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
+        using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
+        var subject = "racer-" + Guid.NewGuid().ToString("N");
+        using var firstClient = TestUsers.CreateClient(firstPod, subject);
+        using var secondClient = TestUsers.CreateClient(secondPod, subject);
+        await AccessTests.GetUserIdAsync(firstClient);
+
+        var httpResponseMessages = await Task.WhenAll(Enumerable.Range(0, 10).Select(async i =>
+        {
+            using var httpRequestMessage = TusTestClient.CreateUploadRequest($"{i}.bin", 300, null);
+            return await (i % 2 == 0 ? firstClient : secondClient).SendAsync(httpRequestMessage);
+        }));
+
+        Assert.Equal(3, httpResponseMessages.Count(r => r.StatusCode == System.Net.HttpStatusCode.Created));
+        Assert.All(httpResponseMessages, r => r.Dispose());
+    }
+
     /// <summary>A lease is exclusive within a pod and across pods, and free again once disposed.</summary>
     [PostgreSqlFact]
     public async Task LeasesAreExclusiveAcrossPods()

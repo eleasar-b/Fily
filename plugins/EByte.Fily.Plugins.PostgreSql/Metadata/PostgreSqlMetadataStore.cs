@@ -7,7 +7,7 @@ using Npgsql;
 namespace EByte.Fily.Plugins.PostgreSql.Metadata;
 
 /// <summary>
-/// The file tree and the unfinished uploads in PostgreSQL. Unique names are kept by unique
+/// The file tree, its grants and the unfinished uploads in PostgreSQL. Unique names are kept by unique
 /// indexes, so two pods that add the same name at once cannot both succeed.
 /// </summary>
 internal sealed class PostgreSqlMetadataStore : IMetadataStore
@@ -22,24 +22,32 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     }
 
     /// <inheritdoc />
-    public async Task<Node> GetOrCreateRootAsync(CancellationToken cancellationToken)
+    public async Task<Node> GetOrCreateHomeAsync(Guid ownerId, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var root = await filyDbContext.Nodes.AsNoTracking().SingleOrDefaultAsync(n => n.ParentId == null, cancellationToken);
-        if (root is not null)
+        var home = await FindHomeAsync(filyDbContext, ownerId, cancellationToken);
+        if (home is not null)
         {
-            return root;
+            return home;
+        }
+
+        // The tree from before accounts existed (owner: empty id) becomes the first account's home.
+        await filyDbContext.Nodes.Where(n => n.OwnerId == Guid.Empty).ExecuteUpdateAsync(s => s.SetProperty(n => n.OwnerId, ownerId), cancellationToken);
+        home = await FindHomeAsync(filyDbContext, ownerId, cancellationToken);
+        if (home is not null)
+        {
+            return home;
         }
 
         var now = DateTimeOffset.UtcNow;
-        filyDbContext.Nodes.Add(new Node(Guid.NewGuid(), null, NodeKind.Folder, string.Empty, 0, null, now, now));
+        filyDbContext.Nodes.Add(new Node(Guid.NewGuid(), null, ownerId, NodeKind.Folder, string.Empty, 0, null, now, now));
         if (!await TrySaveAsync(filyDbContext, cancellationToken))
         {
             // Another pod created it at the same time.
             filyDbContext.ChangeTracker.Clear();
         }
 
-        return await filyDbContext.Nodes.AsNoTracking().SingleAsync(n => n.ParentId == null, cancellationToken);
+        return (await FindHomeAsync(filyDbContext, ownerId, cancellationToken))!;
     }
 
     /// <inheritdoc />
@@ -57,6 +65,20 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Node>> GetPathAsync(Guid nodeId, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var path = await filyDbContext.Nodes.FromSql($"""
+            with recursive path as (
+                select n.*, 0 as depth from fily_nodes n where n.id = {nodeId}
+                union all
+                select p.*, path.depth + 1 from fily_nodes p join path on p.id = path.parent_id)
+            select id, parent_id, owner_id, kind, name, size, blob_id, created, modified from path order by depth desc
+            """).AsNoTracking().ToListAsync(cancellationToken);
+        return path;
+    }
+
+    /// <inheritdoc />
     public async Task<bool> TryAddNodeAsync(Node node, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -65,11 +87,27 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     }
 
     /// <inheritdoc />
-    public async Task AddUploadSessionAsync(UploadSession uploadSession, CancellationToken cancellationToken)
+    public async Task<bool> TryAddUploadSessionAsync(UploadSession uploadSession, long? quotaBytes, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var dbContextTransaction = await filyDbContext.Database.BeginTransactionAsync(cancellationToken);
+        if (quotaBytes is not null)
+        {
+            // One check at a time per owner, on every pod; the lock ends with the transaction.
+            var ownerId = uploadSession.OwnerId;
+            await filyDbContext.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({QuotaLockKey(ownerId)})", cancellationToken);
+            var usedBytes = await filyDbContext.Nodes.Where(n => n.OwnerId == ownerId).SumAsync(n => n.Size, cancellationToken)
+                + await filyDbContext.UploadSessions.Where(u => u.OwnerId == ownerId).SumAsync(u => u.Length, cancellationToken);
+            if (usedBytes + uploadSession.Length > quotaBytes)
+            {
+                return false;
+            }
+        }
+
         filyDbContext.UploadSessions.Add(uploadSession);
         await filyDbContext.SaveChangesAsync(cancellationToken);
+        await dbContextTransaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     /// <inheritdoc />
@@ -100,6 +138,66 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
 
         await dbContextTransaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, long>> GetUsedBytesAsync(CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Nodes
+            .GroupBy(n => n.OwnerId)
+            .Select(g => new { OwnerId = g.Key, Size = g.Sum(n => n.Size) })
+            .ToDictionaryAsync(g => g.OwnerId, g => g.Size, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Grant>> GetGrantsAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Grants.AsNoTracking().Where(g => nodeIds.Contains(g.NodeId)).ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task SetGrantAsync(Grant grant, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await filyDbContext.Database.ExecuteSqlAsync($"""
+            insert into fily_grants (node_id, principal_kind, principal_id, access_level)
+            values ({grant.NodeId}, {(short)grant.PrincipalKind}, {grant.PrincipalId}, {(short)grant.AccessLevel})
+            on conflict (node_id, principal_kind, principal_id) do update set access_level = excluded.access_level
+            """, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task RemoveGrantAsync(Guid nodeId, PrincipalKind principalKind, string principalId, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await filyDbContext.Grants
+            .Where(g => g.NodeId == nodeId && g.PrincipalKind == principalKind && g.PrincipalId == principalId)
+            .ExecuteDeleteAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Node>> GetGrantedNodesAsync(Guid userId, IReadOnlyCollection<string> groups, CancellationToken cancellationToken)
+    {
+        var userIdText = userId.ToString();
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Nodes.AsNoTracking()
+            .Where(n => filyDbContext.Grants.Any(g => g.NodeId == n.Id
+                && ((g.PrincipalKind == PrincipalKind.User && g.PrincipalId == userIdText)
+                    || (g.PrincipalKind == PrincipalKind.Group && groups.Contains(g.PrincipalId)))))
+            .ToListAsync(cancellationToken);
+    }
+
+    private static Task<Node?> FindHomeAsync(FilyDbContext filyDbContext, Guid ownerId, CancellationToken cancellationToken)
+    {
+        return filyDbContext.Nodes.AsNoTracking().SingleOrDefaultAsync(n => n.ParentId == null && n.OwnerId == ownerId, cancellationToken);
+    }
+
+    private static long QuotaLockKey(Guid ownerId)
+    {
+        // Leases use SHA-256 keys of their names; a clash with these only makes a check wait.
+        return BitConverter.ToInt64(ownerId.ToByteArray(), 0);
     }
 
     private static async Task<bool> TrySaveAsync(FilyDbContext filyDbContext, CancellationToken cancellationToken)

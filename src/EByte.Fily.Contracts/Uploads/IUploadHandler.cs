@@ -1,3 +1,5 @@
+using EByte.Fily.Contracts.Identity;
+
 namespace EByte.Fily.Contracts.Uploads;
 
 /// <summary>
@@ -6,11 +8,15 @@ namespace EByte.Fily.Contracts.Uploads;
 /// </summary>
 public interface IUploadHandler
 {
-    /// <summary>Checks the metadata of a new upload before any byte is stored.</summary>
+    /// <summary>
+    /// Checks a new upload before any byte is stored: its metadata, and whether the person may write
+    /// where it goes. The host then checks the quota of the account the answer names.
+    /// </summary>
     /// <param name="metadata">The upload's metadata, decoded as UTF-8.</param>
+    /// <param name="userAccount">The person who uploads.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>Why the upload is refused; <see langword="null"/> to accept it.</returns>
-    Task<string?> ValidateAsync(IReadOnlyDictionary<string, string> metadata, CancellationToken cancellationToken);
+    /// <returns>Whose quota the upload counts against, or why it is refused.</returns>
+    Task<UploadValidation> ValidateAsync(IReadOnlyDictionary<string, string> metadata, UserAccount userAccount, CancellationToken cancellationToken);
 
     /// <summary>
     /// Turns a finished upload into its result and removes the upload session, in one step through

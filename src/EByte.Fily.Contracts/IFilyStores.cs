@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
 
@@ -14,6 +15,10 @@ public interface IFilyStores
     /// <summary>Gets the metadata store.</summary>
     /// <exception cref="InvalidOperationException">No plug-in provides one.</exception>
     IMetadataStore Metadata { get; }
+
+    /// <summary>Gets the store of the people who have signed in.</summary>
+    /// <exception cref="InvalidOperationException">No plug-in provides one.</exception>
+    IUserStore Users { get; }
 
     /// <summary>Gets the blob store.</summary>
     /// <exception cref="InvalidOperationException">No plug-in provides one.</exception>

@@ -1,3 +1,4 @@
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.PostgreSql.DataProtection;
@@ -5,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EByte.Fily.Plugins.PostgreSql.Data;
 
-/// <summary>The PostgreSQL tables of the file tree, the unfinished uploads and the Data Protection keys.</summary>
+/// <summary>The PostgreSQL tables of the accounts, the file tree and its grants, the unfinished uploads and the Data Protection keys.</summary>
 internal sealed class FilyDbContext : DbContext
 {
     /// <summary>Creates the context.</summary>
@@ -17,6 +18,12 @@ internal sealed class FilyDbContext : DbContext
 
     /// <summary>Gets the folders and files.</summary>
     public DbSet<Node> Nodes => Set<Node>();
+
+    /// <summary>Gets the grants on folders and files.</summary>
+    public DbSet<Grant> Grants => Set<Grant>();
+
+    /// <summary>Gets the accounts of the people who have signed in.</summary>
+    public DbSet<UserAccount> Users => Set<UserAccount>();
 
     /// <summary>Gets the unfinished uploads.</summary>
     public DbSet<UploadSession> UploadSessions => Set<UploadSession>();
@@ -33,12 +40,28 @@ internal sealed class FilyDbContext : DbContext
             entityTypeBuilder.Property(n => n.Kind).HasConversion<short>();
             entityTypeBuilder.HasOne<Node>().WithMany().HasForeignKey(n => n.ParentId).OnDelete(DeleteBehavior.Restrict);
 
-            // At most one root: NULL counts as a value here.
-            entityTypeBuilder.HasIndex(n => n.ParentId).IsUnique().AreNullsDistinct(false).HasFilter("parent_id is null").HasDatabaseName("ix_fily_nodes_single_root");
+            // One home folder per account; it is the only node of the account without a parent.
+            entityTypeBuilder.HasIndex([nameof(Node.OwnerId)], "ix_fily_nodes_home").IsUnique().HasFilter("parent_id is null");
+            entityTypeBuilder.HasIndex([nameof(Node.OwnerId)], "ix_fily_nodes_owner");
+        });
+        modelBuilder.Entity<Grant>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_grants");
+            entityTypeBuilder.HasKey(g => new { g.NodeId, g.PrincipalKind, g.PrincipalId });
+            entityTypeBuilder.Property(g => g.PrincipalKind).HasConversion<short>();
+            entityTypeBuilder.Property(g => g.AccessLevel).HasConversion<short>();
+            entityTypeBuilder.HasOne<Node>().WithMany().HasForeignKey(g => g.NodeId).OnDelete(DeleteBehavior.Cascade);
+            entityTypeBuilder.HasIndex(g => new { g.PrincipalKind, g.PrincipalId });
+        });
+        modelBuilder.Entity<UserAccount>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_users");
+            entityTypeBuilder.HasIndex(u => new { u.Issuer, u.Subject }).IsUnique();
         });
         modelBuilder.Entity<UploadSession>(entityTypeBuilder =>
         {
             entityTypeBuilder.ToTable("fily_upload_sessions");
+            entityTypeBuilder.HasIndex(u => u.OwnerId);
         });
         modelBuilder.Entity<DataProtectionKey>(entityTypeBuilder =>
         {

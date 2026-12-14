@@ -24,9 +24,9 @@ internal static class TusTestClient
         return httpRequestMessage;
     }
 
-    public static async Task<string> CreateUploadAsync(HttpClient httpClient, string fileName, long length, Guid? parentId = null)
+    public static HttpRequestMessage CreateUploadRequest(string fileName, long length, Guid? parentId)
     {
-        using var httpRequestMessage = TusRequest(HttpMethod.Post, "/api/uploads");
+        var httpRequestMessage = TusRequest(HttpMethod.Post, "/api/uploads");
         httpRequestMessage.Headers.Add("Upload-Length", length.ToString(CultureInfo.InvariantCulture));
         var metadata = "filename " + Convert.ToBase64String(Encoding.UTF8.GetBytes(fileName));
         if (parentId is not null)
@@ -35,6 +35,12 @@ internal static class TusTestClient
         }
 
         httpRequestMessage.Headers.Add("Upload-Metadata", metadata);
+        return httpRequestMessage;
+    }
+
+    public static async Task<string> CreateUploadAsync(HttpClient httpClient, string fileName, long length, Guid? parentId = null)
+    {
+        using var httpRequestMessage = CreateUploadRequest(fileName, length, parentId);
         using var httpResponseMessage = await httpClient.SendAsync(httpRequestMessage);
         Assert.Equal(HttpStatusCode.Created, httpResponseMessage.StatusCode);
         return httpResponseMessage.Headers.Location!.OriginalString;
@@ -73,6 +79,13 @@ internal static class TusTestClient
     {
         var root = await httpClient.GetFromJsonAsync<NodeDto>("/api/files/folders/root");
         using var httpResponseMessage = await httpClient.PostAsJsonAsync($"/api/files/folders/{root!.Id}/children", new { name });
+        Assert.Equal(HttpStatusCode.Created, httpResponseMessage.StatusCode);
+        return (await httpResponseMessage.Content.ReadFromJsonAsync<NodeDto>())!;
+    }
+
+    public static async Task<NodeDto> CreateFolderAsync(HttpClient httpClient, Guid parentId, string name)
+    {
+        using var httpResponseMessage = await httpClient.PostAsJsonAsync($"/api/files/folders/{parentId}/children", new { name });
         Assert.Equal(HttpStatusCode.Created, httpResponseMessage.StatusCode);
         return (await httpResponseMessage.Content.ReadFromJsonAsync<NodeDto>())!;
     }

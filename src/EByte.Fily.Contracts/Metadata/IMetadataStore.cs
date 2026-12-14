@@ -3,15 +3,19 @@ using EByte.Fily.Contracts.Uploads;
 namespace EByte.Fily.Contracts.Metadata;
 
 /// <summary>
-/// Stores the file tree and the unfinished uploads. Exactly one plug-in provides it; every pod of a
+/// Stores the file tree, its grants and the unfinished uploads. Exactly one plug-in provides it; every pod of a
 /// deployment uses the same store.
 /// </summary>
 public interface IMetadataStore
 {
-    /// <summary>Returns the root folder, creating it on first use.</summary>
+    /// <summary>
+    /// Returns an account's home folder, the root of its space, creating it on first use. Two pods
+    /// that create it at once get the same folder.
+    /// </summary>
+    /// <param name="ownerId">The account's id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The root folder.</returns>
-    Task<Node> GetOrCreateRootAsync(CancellationToken cancellationToken);
+    /// <returns>The home folder.</returns>
+    Task<Node> GetOrCreateHomeAsync(Guid ownerId, CancellationToken cancellationToken);
 
     /// <summary>Returns a node by id.</summary>
     /// <param name="nodeId">The node's id.</param>
@@ -25,17 +29,27 @@ public interface IMetadataStore
     /// <returns>The folder's children; empty for an empty or unknown folder.</returns>
     Task<IReadOnlyList<Node>> GetChildrenAsync(Guid parentId, CancellationToken cancellationToken);
 
+    /// <summary>Returns a node and the folders above it.</summary>
+    /// <param name="nodeId">The node's id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The home folder first and the node last; empty if there is no node with that id.</returns>
+    Task<IReadOnlyList<Node>> GetPathAsync(Guid nodeId, CancellationToken cancellationToken);
+
     /// <summary>Adds a node unless its parent already holds a node with the same name.</summary>
     /// <param name="node">The node to add; its parent must exist.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns><see langword="false"/> if the name is taken (compared case-insensitively).</returns>
     Task<bool> TryAddNodeAsync(Node node, CancellationToken cancellationToken);
 
-    /// <summary>Records a new upload.</summary>
+    /// <summary>
+    /// Records a new upload unless it does not fit into its owner's quota. The files of the owner
+    /// and their unfinished uploads count; the check and the insert are one step across all pods.
+    /// </summary>
     /// <param name="uploadSession">The upload.</param>
+    /// <param name="quotaBytes">The quota of <see cref="UploadSession.OwnerId"/>; <see langword="null"/> for none.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>A task that completes when the upload is stored.</returns>
-    Task AddUploadSessionAsync(UploadSession uploadSession, CancellationToken cancellationToken);
+    /// <returns><see langword="false"/> if the upload does not fit.</returns>
+    Task<bool> TryAddUploadSessionAsync(UploadSession uploadSession, long? quotaBytes, CancellationToken cancellationToken);
 
     /// <summary>Returns an unfinished upload by id.</summary>
     /// <param name="uploadSessionId">The upload's id.</param>
@@ -58,4 +72,36 @@ public interface IMetadataStore
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns><see langword="false"/> if the name is taken.</returns>
     Task<bool> TryCompleteUploadAsync(Guid uploadSessionId, Node fileNode, CancellationToken cancellationToken);
+
+    /// <summary>Returns the bytes each account's files use.</summary>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The used bytes by account id; accounts without files are left out.</returns>
+    Task<IReadOnlyDictionary<Guid, long>> GetUsedBytesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Returns the grants on nodes.</summary>
+    /// <param name="nodeIds">The nodes' ids.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The grants, in no particular order.</returns>
+    Task<IReadOnlyList<Grant>> GetGrantsAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken);
+
+    /// <summary>Adds a grant, or changes the level of the grant the principal already has on the node.</summary>
+    /// <param name="grant">The grant; its node must exist.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the grant is stored.</returns>
+    Task SetGrantAsync(Grant grant, CancellationToken cancellationToken);
+
+    /// <summary>Removes a principal's grant on a node. Removing one that does not exist does nothing.</summary>
+    /// <param name="nodeId">The node's id.</param>
+    /// <param name="principalKind">Whether <paramref name="principalId"/> is a person or a group.</param>
+    /// <param name="principalId">The person's account id (as text) or the group's name.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the grant is removed.</returns>
+    Task RemoveGrantAsync(Guid nodeId, PrincipalKind principalKind, string principalId, CancellationToken cancellationToken);
+
+    /// <summary>Returns the nodes with a grant to a person or to any of the groups.</summary>
+    /// <param name="userId">The person's account id.</param>
+    /// <param name="groups">The person's groups.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The nodes, in no particular order.</returns>
+    Task<IReadOnlyList<Node>> GetGrantedNodesAsync(Guid userId, IReadOnlyCollection<string> groups, CancellationToken cancellationToken);
 }

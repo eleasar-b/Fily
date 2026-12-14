@@ -31,6 +31,9 @@ internal sealed class FilyStores : IFilyStores
     /// <summary>Gets the metadata store.</summary>
     public IMetadataStore Metadata => Require<IMetadataStore>();
 
+    /// <summary>Gets the store of the people who have signed in.</summary>
+    public IUserStore Users => Require<IUserStore>();
+
     /// <summary>Gets the blob store.</summary>
     public IBlobStore Blobs => Require<IBlobStore>();
 
