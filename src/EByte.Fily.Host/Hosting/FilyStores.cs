@@ -181,14 +181,28 @@ internal sealed class FilyStores : IFilyStores
         return service;
     }
 
-    // Resolves the service in every loaded plug-in; only call it for services that every candidate must create anyway.
     private List<string> FindProviders<TService>()
         where TService : class
     {
         return _pluginHost.Plugins
-            .Where(p => !p.IsContractPackage && _pluginHost.GetPluginServices(p.Key).GetService<TService>() is not null)
+            .Where(p => !p.IsContractPackage && Provides<TService>(p.Key))
             .Select(p => p.Key)
             .ToList();
+    }
+
+    private bool Provides<TService>(string pluginKey)
+        where TService : class
+    {
+        try
+        {
+            return _pluginHost.GetPluginServices(pluginKey).GetService<TService>() is not null;
+        }
+        catch (InvalidOperationException)
+        {
+            // It registered one but cannot create it, such as an unconfigured S3 store next to the file
+            // system store: it still counts, so the message says that two plug-ins compete.
+            return true;
+        }
     }
 
     private TService? Find<TService>()

@@ -44,12 +44,14 @@ public sealed class PluginStageTests : IDisposable
         Assert.DoesNotContain("IBlobStore", invalidOperationException.Message);
     }
 
-    /// <summary>Two blob store plug-ins and no setting that picks one: the host names both.</summary>
-    [Fact]
-    public void RefusesTwoBlobStoresWithoutAChoice()
+    /// <summary>Two blob store plug-ins and no setting that picks one: the host names both, also when the S3 one is not configured.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RefusesTwoBlobStoresWithoutAChoice(bool configureS3)
     {
         var pluginDirectory = TestPlugins.CopyTo(_workDirectory, TestPlugins.FileSystemBlobs, TestPlugins.S3Blobs);
-        var settings = S3Settings();
+        var settings = configureS3 ? S3Settings() : new Dictionary<string, string> { ["Fily:FileSystemBlobs:RootPath"] = Path.Combine(_workDirectory, "blobs") };
         settings["Fily:BlobStore"] = "";
         using var filyTestServer = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: true, fakeBlobs: false);
 
