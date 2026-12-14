@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
 
@@ -27,4 +28,9 @@ public interface IFilyStores
     /// <summary>Gets the lease provider.</summary>
     /// <exception cref="InvalidOperationException">No plug-in provides one.</exception>
     ILeaseProvider Leases { get; }
+
+    /// <summary>Gets the event bus that reaches every pod.</summary>
+    /// <remarks>Its subscriptions end on their own when the plug-in that made them is unloaded.</remarks>
+    /// <exception cref="InvalidOperationException">No plug-in provides one.</exception>
+    IEventBus Events { get; }
 }

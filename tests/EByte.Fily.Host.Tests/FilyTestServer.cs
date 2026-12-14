@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Host.Tests.Fakes;
@@ -39,7 +40,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Creates a server that loads plug-ins.</summary>
     /// <param name="pluginDirectory">The folder to load plug-ins from.</param>
     /// <param name="settings">Configuration settings for the plug-ins.</param>
-    /// <param name="fakeMetadataAndLeases">Whether to use fakes for the metadata and user stores, the leases and the Data Protection keys instead of a plug-in.</param>
+    /// <param name="fakeMetadataAndLeases">Whether to use fakes for the metadata and user stores, the leases, the event bus and the Data Protection keys instead of a plug-in.</param>
     /// <param name="fakeBlobs">Whether to use a fake blob store instead of a plug-in.</param>
     public FilyTestServer(string pluginDirectory, IReadOnlyDictionary<string, string> settings, bool fakeMetadataAndLeases, bool fakeBlobs)
     {
@@ -60,6 +61,9 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
 
     /// <summary>Gets the fake lease provider, so a test can hold a lease.</summary>
     public InMemoryLeaseProvider LeaseProvider { get; } = new();
+
+    /// <summary>Gets the fake event bus, used with the fake metadata store.</summary>
+    public InMemoryEventBus EventBus { get; } = new();
 
     /// <summary>Gets a value indicating whether the fake sign-in provider is used instead of a plug-in; default <see langword="true"/>.</summary>
     public bool FakeSignIn { get; init; } = true;
@@ -105,6 +109,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
                 services.AddSingleton<IUserStore>(UserStore);
                 services.AddSingleton<ILeaseProvider>(LeaseProvider);
                 services.AddSingleton<IXmlRepository, InMemoryXmlRepository>();
+                services.AddSingleton<IEventBus>(EventBus);
             }
 
             if (_fakeBlobs)

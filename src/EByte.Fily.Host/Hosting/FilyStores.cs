@@ -1,9 +1,11 @@
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
+using EByte.Fily.Host.Messaging;
 using EByte.Splicer;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 
@@ -22,6 +24,12 @@ internal sealed class FilyStores : IFilyStores
     /// </summary>
     public const string BlobStorePluginKey = "Fily:BlobStore";
 
+    /// <summary>
+    /// The configuration key of the plug-in that provides the event bus, such as <c>Fily.Nats</c>.
+    /// Without it, the bus of the database plug-in (the one that provides the metadata store) is used.
+    /// </summary>
+    public const string EventBusPluginKey = "Fily:EventBus";
+
     private readonly IServiceProvider _serviceProvider;
     private readonly PluginHost _pluginHost;
     private readonly IConfiguration _configuration;
@@ -35,6 +43,7 @@ internal sealed class FilyStores : IFilyStores
         _serviceProvider = serviceProvider;
         _pluginHost = pluginHost;
         _configuration = configuration;
+        Events = new PluginEventBus(RequireEventBus);
     }
 
     /// <summary>Gets the metadata store.</summary>
@@ -48,6 +57,9 @@ internal sealed class FilyStores : IFilyStores
 
     /// <summary>Gets the lease provider.</summary>
     public ILeaseProvider Leases => Require<ILeaseProvider>();
+
+    /// <summary>Gets the event bus that reaches every pod; it ends a plug-in's subscriptions when the plug-in is unloaded.</summary>
+    public IEventBus Events { get; }
 
     /// <summary>Gets the handler that turns finished uploads into files.</summary>
     public IUploadHandler UploadHandler => Require<IUploadHandler>();
@@ -74,13 +86,44 @@ internal sealed class FilyStores : IFilyStores
             return Require<IBlobStore>();
         }
 
-        if (!_pluginHost.IsLoaded(pluginKey))
+        return RequireFromPlugin<IBlobStore>(BlobStorePluginKey, pluginKey, "blob store");
+    }
+
+    private IEventBus RequireEventBus()
+    {
+        if (_serviceProvider.GetService<IEventBus>() is { } eventBus)
         {
-            throw new InvalidOperationException($"{BlobStorePluginKey} names the plug-in {pluginKey}, which is not loaded.");
+            return eventBus;
         }
 
-        return _pluginHost.GetPluginServices(pluginKey).GetService<IBlobStore>()
-            ?? throw new InvalidOperationException($"{BlobStorePluginKey} names the plug-in {pluginKey}, which provides no blob store.");
+        var pluginKey = _configuration[EventBusPluginKey];
+        if (string.IsNullOrWhiteSpace(pluginKey))
+        {
+            pluginKey = FindDatabasePluginKey()
+                ?? throw new InvalidOperationException($"No database plug-in is loaded, so there is no default event bus. Install one, or set {EventBusPluginKey} to the plug-in that provides the event bus.");
+        }
+
+        return RequireFromPlugin<IEventBus>(EventBusPluginKey, pluginKey, "event bus");
+    }
+
+    // The database plug-in is the one that provides the metadata store.
+    private string? FindDatabasePluginKey()
+    {
+        return _pluginHost.Plugins
+            .FirstOrDefault(p => !p.IsContractPackage && _pluginHost.GetPluginServices(p.Key).GetService<IMetadataStore>() is not null)
+            ?.Key;
+    }
+
+    private TService RequireFromPlugin<TService>(string settingKey, string pluginKey, string serviceName)
+        where TService : class
+    {
+        if (!_pluginHost.IsLoaded(pluginKey))
+        {
+            throw new InvalidOperationException($"{settingKey} names the plug-in {pluginKey}, which is not loaded.");
+        }
+
+        return _pluginHost.GetPluginServices(pluginKey).GetService<TService>()
+            ?? throw new InvalidOperationException($"{settingKey} names the plug-in {pluginKey}, which provides no {serviceName}.");
     }
 
     private TService? Find<TService>()
