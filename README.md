@@ -99,6 +99,31 @@ mid-request. An upload has at most 10,000 parts: the default part size of 16 MiB
 memory. Add a lifecycle rule to the bucket that
 aborts incomplete multipart uploads after some days, for uploads nobody finishes.
 
+## Behind a reverse proxy
+
+Fily speaks plain HTTP on port 8080 and expects a reverse proxy that ends TLS in front of it: a
+Kubernetes ingress, Traefik, Caddy, nginx, HAProxy or a cloud load balancer. Two settings make it
+see the request the way the browser sent it:
+
+| Setting | What |
+| --- | --- |
+| `Fily:Url` | The URL people open Fily at, such as `https://files.example.com` (no path: Fily runs at the root of its host). Every request then counts as sent to this scheme and host, whatever the proxy forwards, so cookies get the `Secure` flag and sign-in builds its redirect URIs with it. The chart sets it from `url`. |
+| `Fily:TrustedProxies` | IP addresses and networks of proxies whose `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` headers Fily believes, comma-separated, such as `10.0.0.0/8, 192.168.1.10`. Loopback is always trusted. Along a chain of trusted proxies (CDN, then ingress) the client is the first address that is not one of them. Chart: `trustedProxies`. |
+
+`Fily:Url` is enough for cookies and sign-in, and needs no trust in headers. `Fily:TrustedProxies`
+adds the real client address (logs) and, without `Fily:Url`, scheme and host from the headers. List
+only proxies that set those headers themselves and drop what the client sent: Traefik, Caddy and
+ingress-nginx do; with plain nginx set `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`,
+`X-Forwarded-Proto $scheme` and `X-Forwarded-Host $host`. In Kubernetes the ingress controller's
+pods are the proxies, so list the cluster's pod network (such as `10.244.0.0/16`). The standard
+`Forwarded` header (RFC 7239) is not read; every common proxy sends the `X-Forwarded-*` ones. Do
+not set `ASPNETCORE_FORWARDEDHEADERS_ENABLED`: it believes those headers from anyone.
+
+```sh
+# One container behind a proxy on the same Docker network
+docker run -e Fily__Url=https://files.example.com -e Fily__TrustedProxies=172.16.0.0/12 ... ghcr.io/eleasar-b/fily
+```
+
 ## CI
 
 Every pull request runs these jobs. Make them required checks for `main` in a branch ruleset (for a
@@ -186,7 +211,8 @@ shell's own files. Pages without one go to the identity provider; API calls get 
 | `Fily:Oidc:RequireHttpsMetadata` | `false` allows an HTTP authority (development only) |
 
 The plug-in stops the pod at start when the authority or the client id is missing. Behind a proxy
-that ends TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the redirect URI uses `https`.
+that ends TLS, set `Fily:Url` (see [Behind a reverse proxy](#behind-a-reverse-proxy)) so the
+redirect URI uses `https`.
 
 ## Accounts, access and quotas
 

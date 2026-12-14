@@ -70,6 +70,9 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets the quota of accounts without their own; <see langword="null"/> for no limit.</summary>
     public long? DefaultQuotaBytes { get; init; }
 
+    /// <summary>Gets more configuration settings for the host, on top of those given to the constructor.</summary>
+    public IReadOnlyDictionary<string, string> ExtraSettings { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Gets the clock the host uses, if it is not the system clock.</summary>
     public TimeProvider? TimeProvider { get; init; }
 
@@ -87,7 +90,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Fily:PluginDirectory", _pluginDirectory);
-        foreach (var (key, value) in _settings)
+        foreach (var (key, value) in _settings.Concat(ExtraSettings))
         {
             builder.UseSetting(key, value);
         }
