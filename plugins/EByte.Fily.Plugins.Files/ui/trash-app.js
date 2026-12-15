@@ -44,17 +44,6 @@ class TrashApp extends LitElement {
     return item.location || (item.ownerId === window.fily.user.id ? "My files" : "Shared");
   }
 
-  _confirmRow(item) {
-    return html`
-      <td colspan="2" style="text-align: right">
-        <span class="fy-row" style="justify-content: flex-end">
-          <span>Delete “${item.name}” for good?</span>
-          <button class="fy-btn fy-btn--danger fy-btn--sm" @click=${() => this._run(() => removeFromTrash(item.id))}>Delete</button>
-          <button class="fy-btn fy-btn--ghost fy-btn--sm" @click=${() => { this._confirming = null; }}>Cancel</button>
-        </span>
-      </td>`;
-  }
-
   render() {
     const items = this._items ?? [];
     return html`
@@ -81,14 +70,13 @@ class TrashApp extends LitElement {
                   <span>${item.kind === "Folder" ? html`<span class="fy-folder">${icon(icons.folder)}</span>` : icon(icons.file)}${item.name}</span>
                 </td>
                 <td>${item.kind === "Folder" ? "" : formatSize(item.size)}</td>
-                ${this._confirming === item.id ? this._confirmRow(item) : html`
-                  <td>${this._location(item)}</td>
-                  <td>${dateFormat.format(new Date(item.trashed))}</td>`}
+                <td>${this._location(item)}</td>
+                <td>${dateFormat.format(new Date(item.trashed))}</td>
                 <td>
                   <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Restore ${item.name}" title="Restore"
                     @click=${() => this._run(() => restoreNode(item.id))}>${icon(icons.restore)}</button>
                   <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Delete ${item.name} for good" title="Delete for good"
-                    @click=${() => { this._confirming = item.id; }}>${icon(icons.trash)}</button>
+                    @click=${() => this._run(() => removeFromTrash(item.id))}>${icon(icons.trash)}</button>
                 </td>
               </tr>`)}
           </tbody>
