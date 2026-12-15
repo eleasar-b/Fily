@@ -1,0 +1,21 @@
+{
+  "name": "fily-apidocs-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "swagger-ui-dist": "^5.36.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "vite": "^8.4.2"
+  },
+  "scarfSettings": {
+    "enabled": false
+  }
+}

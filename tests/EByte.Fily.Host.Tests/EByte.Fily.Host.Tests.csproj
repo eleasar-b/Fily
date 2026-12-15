@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/EByte.Fily.Host/EByte.Fily.Host.csproj" />
     <!-- Built first so PluginTests find them in artifacts/plugins -->
+    <ProjectReference Include="../../plugins/EByte.Fily.Plugins.ApiDocs/EByte.Fily.Plugins.ApiDocs.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.Files/EByte.Fily.Plugins.Files.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.FileSystemBlobs/EByte.Fily.Plugins.FileSystemBlobs.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.Oidc/EByte.Fily.Plugins.Oidc.csproj" ReferenceOutputAssembly="false" />

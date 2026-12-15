@@ -31,6 +31,15 @@ updates:
         patterns: ['*']
         update-types: [minor, patch]
 
+  - package-ecosystem: npm
+    directory: /plugins/EByte.Fily.Plugins.ApiDocs
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ['*']
+        update-types: [minor, patch]
+
   # The .NET base images in the Dockerfile
   - package-ecosystem: docker
     directory: /

@@ -28,6 +28,8 @@ services.AddSplicer(splicerOptions => splicerOptions
         .ExposeHostService<ISettingsLayer>()
         .SharedAssemblies.Add("EByte.Fily.Contracts"))
     .AddPluginControllers();
+// For the API documentation plug-in: describes the host's own endpoints too, not only controllers.
+services.AddEndpointsApiExplorer();
 services.AddHealthChecks();
 services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(jsonOptions => jsonOptions.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 services.ConfigureHttpJsonOptions(jsonOptions => jsonOptions.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -72,7 +74,7 @@ webApplication.UseMiddleware<UserAccountMiddleware>();
 webApplication.UseAuthorization();
 webApplication.MapPluginControllers();
 // Plug-in frontends are code without data, like the shell's files; the public share page needs them without sign-in.
-webApplication.MapPluginStaticFiles().AllowAnonymous();
+webApplication.MapPluginStaticFiles().AllowAnonymous().ExcludeFromDescription();
 webApplication.MapFilyHealthChecks();
 webApplication.MapUploads();
 webApplication.MapIdentity();

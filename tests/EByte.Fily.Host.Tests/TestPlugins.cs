@@ -6,6 +6,9 @@ namespace EByte.Fily.Host.Tests;
 /// </summary>
 internal static class TestPlugins
 {
+    /// <summary>The API documentation.</summary>
+    public const string ApiDocs = "EByte.Fily.Plugins.ApiDocs";
+
     /// <summary>The files plug-in.</summary>
     public const string Files = "EByte.Fily.Plugins.Files";
 

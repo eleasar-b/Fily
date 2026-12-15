@@ -1,0 +1,14 @@
+<Project Sdk="EByte.Splicer.Sdk">
+  <PropertyGroup>
+    <Description>Describes Fily's HTTP API as an OpenAPI document, with the plug-ins loaded now, and shows it in Swagger UI. For administrators.</Description>
+    <!-- Builds the web UI in ui/ into wwwroot with Vite before each build -->
+    <SplicerNpmBuild>true</SplicerNpmBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- ASP.NET Core comes from the host's shared framework -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="EByte.Splicer.AspNetCore.Abstractions" Version="$(SplicerVersion)" SplicerShared="true" />
+    <!-- Loaded with the plug-in and unloaded with it -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="$(AspNetCoreVersion)" />
+  </ItemGroup>
+</Project>
