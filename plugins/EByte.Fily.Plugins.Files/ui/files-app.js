@@ -111,13 +111,11 @@ class FilesApp extends LitElement {
     const clashes = files.map(f => existing.get(f.name.toLowerCase())).filter(Boolean);
     let replaceIds = new Map();
     if (clashes.length > 0) {
-      const choice = await this.renderRoot.querySelector("fily-replace-dialog").ask(clashes.map(n => n.name));
-      if (!choice) {
+      const choices = await this.renderRoot.querySelector("fily-replace-dialog").ask(clashes.map(n => n.name));
+      if (!choices) {
         return;
       }
-      if (choice === "replace") {
-        replaceIds = new Map(files.filter(f => existing.has(f.name.toLowerCase())).map(f => [f.name, existing.get(f.name.toLowerCase()).id]));
-      }
+      replaceIds = new Map(clashes.filter(n => choices.get(n.name) === "replace").map(n => [files.find(f => f.name.toLowerCase() === n.name.toLowerCase()).name, n.id]));
     }
     this.renderRoot.querySelector("fily-upload-list").add(files, folderId, replaceIds);
   }

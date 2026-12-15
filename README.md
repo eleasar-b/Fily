@@ -332,7 +332,8 @@ setting.
 - **Replace.** A tus upload with the metadata `replace=<fileId>` (instead of `parentId`) replaces the
   file's content and needs `Write` on it; the file keeps its id, name, grants and share link. Only the
   growth needs room in the owner's quota. The old content is gone at once (no versions yet): its blob
-  goes to the hourly cleanup. The web UI asks "Replace" or "Keep both" when an upload's name is taken.
+  goes to the hourly cleanup. When upload names are taken, the web UI asks per file (or for all at once)
+  whether to replace it or keep both; keep both is the default.
 - **ZIP download.** `GET /api/files/zip?ids=…` (and `/api/files/public/{token}/zip?ids=…` for share
   links) streams folders and files as one ZIP archive: no temporary file, no compression, ZIP64 where
   an entry or the archive passes 4 GiB. It holds what the person could open one by one, never the
