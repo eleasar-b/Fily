@@ -18,6 +18,7 @@ pageStyles.replaceSync(`
   .fy-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-top: 12px; }
   summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-muted); }
   summary::-webkit-details-marker { display: none; }
+  .fy-chev { transition: transform .15s; }
   details:not([open]) .fy-chev { transform: rotate(-90deg); }
   .card-title { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card-text { margin: 0; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -50,6 +51,12 @@ function iconButton(label, path, onclick, extraClass = "") {
 function disabledButton(label, content, reason, extraClass = "") {
   const button = element("button", { className: `fy-btn fy-btn--secondary fy-btn--sm fy-btn--icon ${extraClass}`, ariaLabel: `${label}: ${reason}`, disabled: true }, content);
   return element("span", { style: "display: inline-flex", tabIndex: 0, title: reason }, button);
+}
+
+function chevron() {
+  const svg = icon(icons.chevron, "width: 16px; height: 16px");
+  svg.classList.add("fy-chev");
+  return svg;
 }
 
 function plural(count, word) {
@@ -223,7 +230,7 @@ class AdminPlugins extends HTMLElement {
       return null;
     }
     const details = element("details", { className: "fy-stack", style: "gap: 12px", open: !this._closed.has(title) },
-      element("summary", {}, icon(icons.chevron, "width: 16px; height: 16px"), element("span", { textContent: title })),
+      element("summary", {}, chevron(), element("span", { textContent: title })),
       element("div", { className: "fy-cards" }, ...plugins.map(p => this._card(p))));
     details.addEventListener("toggle", () => {
       if (details.open) {
