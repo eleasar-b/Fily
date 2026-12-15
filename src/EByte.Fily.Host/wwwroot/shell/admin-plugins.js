@@ -94,7 +94,7 @@ function stateOf(plugin) {
   }
 
   const isLoaded = instances.length > 0 ? loaded > 0 : plugin.loaded;
-  return isLoaded ? { loaded: true, badge: "success", text: "Loaded" } : { badge: "neutral", text: "Unloaded" };
+  return isLoaded ? { loaded: true, badge: "success", text: "Loaded" } : { badge: "neutral", text: plugin.lockedBy ? "Disabled" : "Unloaded" };
 }
 
 class AdminPlugins extends HTMLElement {
