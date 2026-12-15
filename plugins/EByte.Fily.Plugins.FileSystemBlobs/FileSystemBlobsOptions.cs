@@ -10,7 +10,7 @@ public sealed class FileSystemBlobsOptions
     public const string Section = "Fily:FileSystemBlobs";
 
     /// <summary>Gets or sets the folder that holds the blobs.</summary>
-    [Setting("Folder", Description = "The folder that holds the files; every server must mount it read-write.")]
+    [Setting("Folder", Description = "The folder that holds the files; every instance must mount it read-write.")]
     [Bootstrap]
     public string RootPath { get; set; } = "";
 }
