@@ -16,7 +16,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215131452_AddSettings";
+    public override string LastMigrationId => "20261215194544_AddPluginStates";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -290,6 +290,59 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Orphaned");
 
                 b.ToTable("fily_orphaned_blobs");
+            });
+
+        modelBuilder.Entity("EByte.Fily.Plugins.PostgreSql.Plugins.PluginReportEntry", b =>
+            {
+                b.Property<string>("Instance")
+                    .HasColumnType("text")
+                    .HasColumnName("instance");
+
+                b.Property<DateTimeOffset>("ReportedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("reported_at");
+
+                b.Property<string>("States")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("states");
+
+                b.HasKey("Instance");
+
+                b.ToTable("fily_plugin_reports");
+            });
+
+        modelBuilder.Entity("EByte.Fily.Plugins.PostgreSql.Plugins.PluginStateEntry", b =>
+            {
+                b.Property<Guid>("PluginId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("plugin_id");
+
+                b.Property<DateTimeOffset>("ChangedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("changed_at");
+
+                b.Property<string>("ChangedBy")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("changed_by");
+
+                b.Property<long>("Generation")
+                    .HasColumnType("bigint")
+                    .HasColumnName("generation");
+
+                b.Property<bool>("Loaded")
+                    .HasColumnType("boolean")
+                    .HasColumnName("loaded");
+
+                b.Property<long>("ReloadGeneration")
+                    .HasColumnType("bigint")
+                    .HasColumnName("reload_generation");
+
+                b.HasKey("PluginId");
+
+                b.ToTable("fily_plugin_states");
             });
 
         modelBuilder.Entity("EByte.Fily.Plugins.PostgreSql.Settings.SettingEntry", b =>

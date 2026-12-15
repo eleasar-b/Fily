@@ -1,0 +1,335 @@
+using EByte.Fily.Contracts.Plugins;
+using EByte.Fily.Host.Hosting;
+using EByte.Splicer;
+
+namespace EByte.Fily.Host.Plugins;
+
+/// <summary>
+/// Keeps this instance's feature plug-ins in the state administrators set on the plug-ins page:
+/// loads, unloads and reloads them when the state changes on any instance, and reports what runs here.
+/// </summary>
+internal sealed class PluginManager : BackgroundService
+{
+    /// <summary>The configuration key of the plug-ins the deployment switches off: plug-in keys, separated by commas.</summary>
+    public const string DisabledKey = "Fily:Plugins:Disabled";
+
+    /// <summary>The configuration key of this instance's name; the host name (in Kubernetes the pod's name) by default.</summary>
+    public const string InstanceNameKey = "Fily:InstanceName";
+
+    /// <summary>The event that tells every instance to apply the plug-in states.</summary>
+    public const string ChangedTopic = "plugins.changed";
+
+    /// <summary>How long a report counts; an instance that has not reported for longer has most likely stopped.</summary>
+    public static readonly TimeSpan ReportLifetime = TimeSpan.FromMinutes(2);
+
+    private static readonly TimeSpan _heartbeatInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _collectionTimeout = TimeSpan.FromSeconds(10);
+
+    private readonly PluginHost _pluginHost;
+    private readonly FilyStores _filyStores;
+    private readonly IConfiguration _configuration;
+    private readonly ILogger<PluginManager> _logger;
+    private readonly SemaphoreSlim _signal = new(0);
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Dictionary<Guid, long> _appliedGenerations = [];
+    private readonly Dictionary<Guid, (string Error, long Generation)> _failures = [];
+    private readonly HashSet<Guid> _leaked = [];
+
+    /// <summary>Creates the manager.</summary>
+    /// <param name="pluginHost">The plug-in host.</param>
+    /// <param name="filyStores">The stores, for the plug-in states and the event bus.</param>
+    /// <param name="configuration">The configuration, for the plug-in folder and the plug-ins the deployment switches off.</param>
+    /// <param name="hostEnvironment">The host environment, for the plug-in folder.</param>
+    /// <param name="logger">The logger.</param>
+    public PluginManager(PluginHost pluginHost, FilyStores filyStores, IConfiguration configuration, IHostEnvironment hostEnvironment, ILogger<PluginManager> logger)
+    {
+        _pluginHost = pluginHost;
+        _filyStores = filyStores;
+        _configuration = configuration;
+        _logger = logger;
+        PluginDirectory = Hosting.PluginDirectory.Resolve(configuration, hostEnvironment);
+        var instanceName = configuration[InstanceNameKey];
+        InstanceName = string.IsNullOrWhiteSpace(instanceName) ? Environment.MachineName : instanceName;
+    }
+
+    /// <summary>Gets the folder that holds one sub-folder per plug-in.</summary>
+    public string PluginDirectory { get; }
+
+    /// <summary>Gets this instance's name, as its reports carry it.</summary>
+    public string InstanceName { get; }
+
+    /// <summary>Reads every installed plug-in, loaded or not; contract packages and unreadable folders are left out.</summary>
+    /// <returns>The plug-ins.</returns>
+    public IReadOnlyList<PluginDescriptor> Inspect()
+    {
+        return Directory.Exists(PluginDirectory)
+            ? PluginHost.InspectAll(PluginDirectory).Select(i => i.Descriptor).OfType<PluginDescriptor>().Where(d => !d.IsContractPackage).ToList()
+            : [];
+    }
+
+    /// <summary>Returns whether the deployment switches a plug-in off.</summary>
+    /// <param name="pluginKey">The plug-in's key.</param>
+    /// <returns><see langword="true"/> if <see cref="DisabledKey"/> names it.</returns>
+    public bool IsSwitchedOffByDeployment(string pluginKey)
+    {
+        return (_configuration[DisabledKey] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Contains(pluginKey, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Returns which feature plug-ins must not run, and why: switched off by the deployment or an
+    /// administrator, or needing such a plug-in.
+    /// </summary>
+    /// <param name="features">The installed feature plug-ins.</param>
+    /// <param name="desiredStates">What administrators have set, by plug-in id.</param>
+    /// <returns>By plug-in id, the switched-off plug-ins it waits for; empty for one that is switched off itself.</returns>
+    public Dictionary<Guid, HashSet<Guid>> Blocked(IReadOnlyList<PluginDescriptor> features, IReadOnlyDictionary<Guid, PluginDesiredState> desiredStates)
+    {
+        var switchedOff = features
+            .Where(f => IsSwitchedOffByDeployment(f.Key) || (desiredStates.TryGetValue(f.Id, out var desiredState) && !desiredState.Loaded))
+            .Select(f => f.Id);
+        return PluginGraph.Blocked(features, switchedOff);
+    }
+
+    /// <summary>
+    /// Loads the feature plug-ins at start, in the state administrators left them. A plug-in that fails
+    /// stops the start, as before the plug-ins page: a broken deployment shows at once. While Fily runs,
+    /// failures are only reported.
+    /// </summary>
+    /// <returns>The number of feature plug-ins loaded.</returns>
+    /// <exception cref="PluginException">A feature plug-in failed to load.</exception>
+    public int LoadFeatures()
+    {
+        foreach (var pluginInspection in Directory.Exists(PluginDirectory) ? PluginHost.InspectAll(PluginDirectory) : [])
+        {
+            if (pluginInspection.Error is not null)
+            {
+                PluginsLog.FolderUnreadable(_logger, pluginInspection.Directory, pluginInspection.Error);
+            }
+        }
+
+        if (ApplyAsync(CancellationToken.None).GetAwaiter().GetResult() is { } pluginException)
+        {
+            throw pluginException;
+        }
+
+        return Inspect().Count(d => !PluginHostExtensions.IsInfrastructure(d) && _pluginHost.IsLoaded(d.Key));
+    }
+
+    /// <summary>Asks this instance to apply the plug-in states soon, in the background.</summary>
+    public void RequestApply()
+    {
+        _signal.Release();
+    }
+
+    /// <summary>
+    /// Brings the feature plug-ins in line with what administrators set: unloads switched-off ones,
+    /// reloads those a reload was asked for, and loads the others. Runs one at a time.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels reading the states.</param>
+    /// <returns>The error of plug-ins that failed to load, or <see langword="null"/>.</returns>
+    public async Task<PluginException?> ApplyAsync(CancellationToken cancellationToken)
+    {
+        var desiredStates = (await _filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
+        var features = Inspect().Where(d => !PluginHostExtensions.IsInfrastructure(d)).ToList();
+        var blocked = Blocked(features, desiredStates);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            foreach (var feature in features.Where(f => blocked.ContainsKey(f.Id) && _pluginHost.IsLoaded(f.Key)))
+            {
+                // A dependent may already have gone with an earlier one.
+                if (_pluginHost.IsLoaded(feature.Key))
+                {
+                    Unload(feature, features);
+                }
+            }
+
+            foreach (var feature in features.Where(f => !blocked.ContainsKey(f.Id) && _pluginHost.IsLoaded(f.Key)))
+            {
+                if (desiredStates.TryGetValue(feature.Id, out var desiredState)
+                    && _appliedGenerations.TryGetValue(feature.Id, out var appliedGeneration)
+                    && desiredState.ReloadGeneration > appliedGeneration)
+                {
+                    Reload(feature, features, desiredState.Generation);
+                }
+            }
+
+            var candidates = features.Where(f => !blocked.ContainsKey(f.Id) && !_pluginHost.IsLoaded(f.Key)
+                && !(_failures.TryGetValue(f.Id, out var failure) && failure.Generation >= GenerationOf(desiredStates, f.Id))).ToList();
+            var pluginException = candidates.Count > 0 ? Load(features, blocked, desiredStates) : null;
+
+            foreach (var feature in features)
+            {
+                _appliedGenerations[feature.Id] = GenerationOf(desiredStates, feature.Id);
+            }
+
+            return pluginException;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Reports the state of every plug-in on this instance.</summary>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the report is saved.</returns>
+    public async Task ReportAsync(CancellationToken cancellationToken)
+    {
+        List<PluginInstanceState> states;
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            states = Inspect().Select(d => new PluginInstanceState(d.Id, StateOf(d), _failures.TryGetValue(d.Id, out var failure) && !_pluginHost.IsLoaded(d.Key) ? failure.Error : null, _appliedGenerations.GetValueOrDefault(d.Id))).ToList();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        await _filyStores.PluginStates.ReportAsync(InstanceName, states, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        try
+        {
+            await _filyStores.PluginStates.RemoveReportAsync(InstanceName, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The report runs out on its own after ReportLifetime.
+            PluginsLog.ApplyFailed(_logger, ex);
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var changedSubscription = _filyStores.Events.Subscribe(ChangedTopic, (_, _) =>
+        {
+            RequestApply();
+            return Task.CompletedTask;
+        });
+        // Events missed while the bus was away are caught up by applying again.
+        using var connectedSubscription = _filyStores.Events.SubscribeConnected(_ =>
+        {
+            RequestApply();
+            return Task.CompletedTask;
+        });
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await ApplyAsync(stoppingToken);
+                await ReportAsync(stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                PluginsLog.ApplyFailed(_logger, ex);
+            }
+
+            try
+            {
+                // The heartbeat also catches up on changes whose event got lost.
+                await _signal.WaitAsync(_heartbeatInterval, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            while (_signal.Wait(0, CancellationToken.None))
+            {
+                // Several requests that came in meanwhile need one run.
+            }
+        }
+    }
+
+    private static long GenerationOf(IReadOnlyDictionary<Guid, PluginDesiredState> desiredStates, Guid pluginId)
+    {
+        return desiredStates.TryGetValue(pluginId, out var desiredState) ? desiredState.Generation : 0;
+    }
+
+    private static string ErrorFor(PluginException pluginException, string pluginKey)
+    {
+        var lines = pluginException.Message.Split(Environment.NewLine).Where(l => l.Contains($"'{pluginKey}'", StringComparison.OrdinalIgnoreCase)).ToList();
+        return lines.Count > 0 ? string.Join(Environment.NewLine, lines) : pluginException.Message;
+    }
+
+    private PluginRunState StateOf(PluginDescriptor pluginDescriptor)
+    {
+        return _pluginHost.IsLoaded(pluginDescriptor.Key) ? PluginRunState.Loaded
+            : _failures.ContainsKey(pluginDescriptor.Id) ? PluginRunState.Failed
+            : _leaked.Contains(pluginDescriptor.Id) ? PluginRunState.Leaked
+            : PluginRunState.Unloaded;
+    }
+
+    private void Unload(PluginDescriptor feature, IReadOnlyList<PluginDescriptor> features)
+    {
+        PluginsLog.Unloading(_logger, feature.Key);
+        var unloadResult = _pluginHost.Unload(feature.Key);
+        if (!unloadResult.WaitForCollection(_collectionTimeout))
+        {
+            var stillAlive = unloadResult.StillAlive;
+            PluginsLog.Leaked(_logger, string.Join(", ", stillAlive));
+            // shortcut: a leak found here stays reported until the plug-in loads again, even if the memory is freed later.
+            _leaked.UnionWith(features.Where(f => stillAlive.Contains(f.Key, StringComparer.OrdinalIgnoreCase)).Select(f => f.Id));
+        }
+    }
+
+    private void Reload(PluginDescriptor feature, IReadOnlyList<PluginDescriptor> features, long generation)
+    {
+        PluginsLog.Reloading(_logger, feature.Key);
+        try
+        {
+            var reloadResult = _pluginHost.Reload(feature.Key);
+            if (!reloadResult.Unloaded.WaitForCollection(_collectionTimeout))
+            {
+                PluginsLog.Leaked(_logger, string.Join(", ", reloadResult.Unloaded.StillAlive));
+            }
+        }
+        catch (PluginException ex)
+        {
+            PluginsLog.LoadFailed(_logger, ex);
+            foreach (var pluginDescriptor in features.Where(f => !_pluginHost.IsLoaded(f.Key) && (f.Id == feature.Id || ex.Message.Contains($"'{f.Key}'", StringComparison.OrdinalIgnoreCase))))
+            {
+                _failures[pluginDescriptor.Id] = (ErrorFor(ex, pluginDescriptor.Key), generation);
+            }
+        }
+    }
+
+    private PluginException? Load(IReadOnlyList<PluginDescriptor> features, Dictionary<Guid, HashSet<Guid>> blocked, IReadOnlyDictionary<Guid, PluginDesiredState> desiredStates)
+    {
+        var featureIds = features.Select(f => f.Id).ToHashSet();
+        PluginException? pluginException = null;
+        try
+        {
+            // Infrastructure plug-ins are loaded already and contract packages come along when needed.
+            _pluginHost.LoadAll(PluginDirectory, d => !featureIds.Contains(d.Id) || !blocked.ContainsKey(d.Id));
+        }
+        catch (PluginException ex)
+        {
+            PluginsLog.LoadFailed(_logger, ex);
+            pluginException = ex;
+        }
+
+        foreach (var feature in features.Where(f => !blocked.ContainsKey(f.Id)))
+        {
+            if (_pluginHost.IsLoaded(feature.Key))
+            {
+                _failures.Remove(feature.Id);
+                _leaked.Remove(feature.Id);
+            }
+            else
+            {
+                _failures[feature.Id] = (pluginException is null ? "The plug-in was not loaded." : ErrorFor(pluginException, feature.Key), GenerationOf(desiredStates, feature.Id));
+            }
+        }
+
+        return pluginException;
+    }
+}

@@ -3,6 +3,7 @@ using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Plugins;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
@@ -43,6 +44,7 @@ internal sealed class FilyStores : IFilyStores
     private IXmlRepository? _dataProtectionKeys;
     private IEventBus? _eventBus;
     private ISettingsStore? _settingsStore;
+    private IPluginStateStore? _pluginStateStore;
 
     /// <summary>Creates the stores; they are usable once <see cref="BindInfrastructure"/> has run.</summary>
     /// <param name="serviceProvider">The host's services.</param>
@@ -74,6 +76,9 @@ internal sealed class FilyStores : IFilyStores
     /// <summary>Gets the store of the values saved on the settings page.</summary>
     public ISettingsStore Settings => _settingsStore ?? throw NotBound();
 
+    /// <summary>Gets the store of the plug-ins page's states.</summary>
+    public IPluginStateStore PluginStates => _pluginStateStore ?? throw NotBound();
+
     /// <summary>Gets the handler that turns finished uploads into files.</summary>
     public IUploadHandler UploadHandler => Require<IUploadHandler>();
 
@@ -92,6 +97,23 @@ internal sealed class FilyStores : IFilyStores
     }
 
     /// <summary>
+    /// Returns whether unloading <paramref name="pluginKeys"/> would leave Fily without any plug-in
+    /// that signs people in, so that nobody could sign in any more.
+    /// </summary>
+    /// <param name="pluginKeys">The plug-ins that would be unloaded, with their dependents.</param>
+    /// <returns><see langword="true"/> if every loaded sign-in plug-in is among them.</returns>
+    public bool WouldRemoveLastSignIn(IReadOnlyCollection<string> pluginKeys)
+    {
+        if (_serviceProvider.GetService<ISignInProvider>() is not null)
+        {
+            return false;
+        }
+
+        var providers = FindProviders<ISignInProvider>();
+        return providers.Count > 0 && providers.All(k => pluginKeys.Contains(k, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
     /// Checks that every infrastructure store is provided exactly once (or chosen by its setting) and
     /// binds the stores for the host's lifetime. Runs after the infrastructure plug-ins have loaded and
     /// before the other plug-ins load.
@@ -105,6 +127,7 @@ internal sealed class FilyStores : IFilyStores
         _leaseProvider = BindSingle<ILeaseProvider>("lease provider", problems);
         _dataProtectionKeys = BindSingle<IXmlRepository>("Data Protection key store", problems);
         _settingsStore = BindSingle<ISettingsStore>("settings store", problems);
+        _pluginStateStore = BindSingle<IPluginStateStore>("plug-in state store", problems);
         _blobStore = string.IsNullOrWhiteSpace(_configuration[BlobStorePluginKey])
             ? BindSingle<IBlobStore>("blob store", problems)
             : BindSelected<IBlobStore>(BlobStorePluginKey, _configuration[BlobStorePluginKey]!, "blob store", problems);

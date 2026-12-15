@@ -66,6 +66,25 @@ version needs a restart. Settings they read only at start come from the deployme
 [Settings](#settings)).
 Feature plug-ins may be unloaded and reloaded at any time and must keep working when that happens.
 
+### Loading and unloading while Fily runs
+
+Administrators unload, load and reload feature plug-ins on the plug-ins page (API below). The choice
+is kept per plug-in id in the database (`IPluginStateStore`, PostgreSQL), so an unloaded plug-in
+stays unloaded after a restart and on new pods. A change goes out as `plugins.changed` on the event
+bus; every pod applies it, waits until an unloaded plug-in's memory is freed, and reports what runs
+on it. Pods also apply and report every 30 seconds, which catches events they missed; a pod that has
+not reported for two minutes is left out. Unloading a plug-in unloads the plug-ins that need it, and
+loading it brings them back. Loading only starts plug-ins that are installed; new ones still come
+with the deployment.
+
+- Infrastructure plug-ins cannot be unloaded or reloaded (409).
+- `Fily:Plugins:Disabled` (chart: `plugins.disabled`) switches plug-ins off by key, such as
+  `Fily.WebDav,Other.Plugin`; administrators cannot load them (409).
+- The last plug-in that signs people in cannot be unloaded (409), so someone can still sign in.
+- A plug-in that fails at start stops the pod, as before; one that fails while Fily runs is shown as
+  failed, and Load or Reload tries again.
+- Each pod reports under `Fily:InstanceName`, by default the host name (in Kubernetes the pod's name).
+
 ## Settings
 
 Plug-ins read their settings with `IConfiguration` and `IOptions`, as before. Administrators can
@@ -471,6 +490,10 @@ Every call needs a session (see [Sign-in](#sign-in)), except those below `/api/f
 | `POST /api/files/public/{token}/unlock` `{"password": "..."}` | Without sign-in: checks the password and sets the link's cookie (204, 403, 429) |
 | `GET /api/files/public/{token}/folders/{id}` | Without sign-in: a folder in the link, with `path` from the shared folder and `children` |
 | `GET /api/files/public/{token}/files/{id}/content` | Without sign-in: downloads a file in the link |
+| `GET /api/admin/plugins` | Administrators: every installed plug-in with `key`, `name`, `version`, `authors`, `description`, `stage`, whether it should be `loaded`, `lockedBy`, `unloadBlockedReason`, the `dependents` that go with it, the switched-off plug-ins it is `blockedBy`, its `settingsSection`, and its state on each pod (`instances`: `Loaded`, `Unloaded`, `Failed` with `error`, `Leaked`) |
+| `POST /api/admin/plugins/{id}/unload` | Administrators: unloads a feature plug-in and its dependents on every pod (202; 409 when not allowed) |
+| `POST /api/admin/plugins/{id}/load` | Administrators: loads a feature plug-in on every pod, or tries again after it failed (202; 409 when it needs a switched-off plug-in) |
+| `POST /api/admin/plugins/{id}/reload` | Administrators: reloads a feature plug-in and its dependents on every pod from the same files (202) |
 | `GET /api/settings` | Administrators: every setting the loaded plug-ins declare by section, with `value` (never for secrets), `source` (`Default`, `File`, `Ui`, `Deployment`), `lockedBy` and `environmentVariable` |
 | `PUT /api/settings/{section}` `{"values": {"Fily:Mail:Port": "2525"}}` | Administrators: saves values of one section, all or none (204, or 400 with the problems); `null` resets one |
 | `GET /api/shell/apps` | The plug-in frontends for the web UI |

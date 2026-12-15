@@ -90,6 +90,12 @@ users:
 trash:
   retentionDays: 30
 
+# Plug-ins to switch off on every pod, by key, such as [Fily.WebDav]. The plug-ins page shows them
+# as switched off by the deployment, and administrators cannot load them. Infrastructure plug-ins
+# cannot be switched off.
+plugins:
+  disabled: []
+
 # Or let the chart run a Keycloak with a realm "fily", the client and one demo user, who is in the
 # admin group (development and trials only: in-memory database, one pod). Its admin password and
 # the demo user's password are in the secret <release>-keycloak.

@@ -5,6 +5,7 @@ using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Host.DataProtection;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Identity;
+using EByte.Fily.Host.Plugins;
 using EByte.Fily.Host.Search;
 using EByte.Fily.Host.Settings;
 using EByte.Fily.Host.Storage;
@@ -28,6 +29,7 @@ services.AddSplicer(splicerOptions => splicerOptions
     .AddPluginControllers();
 services.AddHealthChecks();
 services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(jsonOptions => jsonOptions.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+services.ConfigureHttpJsonOptions(jsonOptions => jsonOptions.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 services.AddSingleton(TimeProvider.System);
 services.AddSingleton<FilyStores>();
 services.AddSingleton<IFilyStores>(serviceProvider => serviceProvider.GetRequiredService<FilyStores>());
@@ -38,6 +40,8 @@ services.AddSingleton<ExpiredUploadCleanup>();
 services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<ExpiredUploadCleanup>());
 services.AddSingleton<StorageCleanup>();
 services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<StorageCleanup>());
+services.AddSingleton<PluginManager>();
+services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<PluginManager>());
 services.AddFilyIdentity();
 
 var webApplication = webApplicationBuilder.Build();
@@ -54,7 +58,8 @@ pluginHost.LoadPluginsFrom(
         webApplication.Services.GetRequiredService<FilyStores>().BindInfrastructure();
         // Such as loading the saved settings, which the feature plug-ins read while they load.
         pluginHost.RunInfrastructureInitializers();
-    });
+    },
+    webApplication.Services.GetRequiredService<PluginManager>().LoadFeatures);
 
 webApplication.UseFilyReverseProxy();
 // The shell's own files are public: they hold no data, and the browser needs them before sign-in finishes.
@@ -69,6 +74,7 @@ webApplication.MapFilyHealthChecks();
 webApplication.MapUploads();
 webApplication.MapIdentity();
 webApplication.MapUsers();
+webApplication.MapPlugins();
 webApplication.MapSearch();
 webApplication.MapShell();
 webApplication.Run();

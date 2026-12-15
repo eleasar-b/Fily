@@ -1,0 +1,175 @@
+using EByte.Fily.Contracts;
+using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Plugins;
+using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Settings;
+using EByte.Splicer;
+
+namespace EByte.Fily.Host.Plugins;
+
+/// <summary>Maps the plug-ins page's API: the installed plug-ins and loading, unloading and reloading them on every instance.</summary>
+internal static class PluginEndpointRouteBuilderExtensions
+{
+    private const string Prefix = "/api/admin/plugins";
+
+    /// <summary>
+    /// Maps, for administrators only, <c>GET /api/admin/plugins</c> and
+    /// <c>POST /api/admin/plugins/{id}/unload</c>, <c>/load</c> and <c>/reload</c>. A change is saved
+    /// and sent to every instance; it answers 202 before the instances have applied it.
+    /// </summary>
+    /// <param name="endpoints">The application's endpoint route builder.</param>
+    public static void MapPlugins(this IEndpointRouteBuilder endpoints)
+    {
+        var admin = endpoints.MapGroup(Prefix).AddEndpointFilter(async (endpointFilterInvocationContext, next) =>
+        {
+            return endpointFilterInvocationContext.HttpContext.GetUserAccount().IsAdmin
+                ? await next(endpointFilterInvocationContext)
+                : Results.StatusCode(StatusCodes.Status403Forbidden);
+        });
+
+        admin.MapGet("", async (PluginManager pluginManager, PluginHost pluginHost, FilyStores filyStores, SettingsLayer settingsLayer, TimeProvider timeProvider, CancellationToken cancellationToken) =>
+        {
+            var plugins = pluginManager.Inspect();
+            var desiredStates = (await filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
+            var reports = await filyStores.PluginStates.GetReportsAsync(timeProvider.GetUtcNow() - PluginManager.ReportLifetime, cancellationToken);
+            var features = plugins.Where(p => !PluginHostExtensions.IsInfrastructure(p)).ToList();
+            var blocked = pluginManager.Blocked(features, desiredStates);
+            var lockedBy = settingsLayer.Describe(PluginManager.DisabledKey).LockedBy ?? PluginManager.DisabledKey.Replace(":", "__", StringComparison.Ordinal);
+            var sections = settingsLayer.Sections;
+            var names = plugins.ToDictionary(p => p.Id, p => new PluginReference(p.Key, p.DisplayName));
+            return plugins
+                .Select(p =>
+                {
+                    var isInfrastructure = PluginHostExtensions.IsInfrastructure(p);
+                    var isLoadedHere = pluginHost.IsLoaded(p.Key);
+                    var dependents = isLoadedHere ? DependentsOf(pluginHost, p.Key) : [];
+                    var switchedOff = pluginManager.IsSwitchedOffByDeployment(p.Key);
+                    return new AdminPlugin(
+                        p.Id,
+                        p.Key,
+                        p.DisplayName,
+                        p.Version,
+                        p.Authors,
+                        p.Description,
+                        isInfrastructure ? PluginStage.Infrastructure : PluginStage.Feature,
+                        isInfrastructure || !(switchedOff || (desiredStates.TryGetValue(p.Id, out var desiredState) && !desiredState.Loaded)),
+                        desiredStates.TryGetValue(p.Id, out var state) ? state.Generation : 0,
+                        switchedOff ? lockedBy : null,
+                        !isInfrastructure && isLoadedHere && filyStores.WouldRemoveLastSignIn([p.Key, .. dependents.Select(d => d.Key)]) ? LastSignInReason : null,
+                        dependents,
+                        blocked.TryGetValue(p.Id, out var reasons) ? reasons.Select(r => names[r]).ToList() : [],
+                        sections.FirstOrDefault(s => string.Equals(s.PluginKey, p.Key, StringComparison.OrdinalIgnoreCase))?.Section,
+                        reports
+                            .Select(r => (r.Instance, State: r.States.FirstOrDefault(s => s.PluginId == p.Id)))
+                            .Where(r => r.State is not null)
+                            .Select(r => new AdminPluginInstance(r.Instance, r.State!.State, r.State.Error, r.State.Generation))
+                            .ToList());
+                })
+                .OrderBy(p => p.Stage)
+                .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+        });
+
+        admin.MapPost("/{id:guid}/unload", (Guid id, HttpContext httpContext, PluginManager pluginManager, PluginHost pluginHost, FilyStores filyStores, CancellationToken cancellationToken) =>
+        {
+            return ChangeAsync(id, loaded: false, reload: false, httpContext, pluginManager, filyStores, pluginDescriptor =>
+            {
+                return pluginHost.IsLoaded(pluginDescriptor.Key)
+                    && filyStores.WouldRemoveLastSignIn([pluginDescriptor.Key, .. pluginHost.GetDependents(pluginDescriptor.Key)])
+                    ? LastSignInReason
+                    : null;
+            }, cancellationToken);
+        });
+
+        admin.MapPost("/{id:guid}/load", (Guid id, HttpContext httpContext, PluginManager pluginManager, FilyStores filyStores, CancellationToken cancellationToken) =>
+        {
+            return ChangeAsync(id, loaded: true, reload: false, httpContext, pluginManager, filyStores, null, cancellationToken);
+        });
+
+        admin.MapPost("/{id:guid}/reload", (Guid id, HttpContext httpContext, PluginManager pluginManager, FilyStores filyStores, CancellationToken cancellationToken) =>
+        {
+            return ChangeAsync(id, loaded: true, reload: true, httpContext, pluginManager, filyStores, null, cancellationToken);
+        });
+    }
+
+    private const string LastSignInReason = "The only sign-in plug-in. Fily needs at least one, so it cannot be unloaded.";
+
+    private static async Task<IResult> ChangeAsync(
+        Guid id,
+        bool loaded,
+        bool reload,
+        HttpContext httpContext,
+        PluginManager pluginManager,
+        FilyStores filyStores,
+        Func<PluginDescriptor, string?>? check,
+        CancellationToken cancellationToken)
+    {
+        var plugins = pluginManager.Inspect();
+        var pluginDescriptor = plugins.FirstOrDefault(p => p.Id == id);
+        if (pluginDescriptor is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (PluginHostExtensions.IsInfrastructure(pluginDescriptor))
+        {
+            return Conflict("Infrastructure plug-ins are always loaded; a new version needs a restart.");
+        }
+
+        if (pluginManager.IsSwitchedOffByDeployment(pluginDescriptor.Key))
+        {
+            return Conflict($"The deployment switches this plug-in off with {PluginManager.DisabledKey.Replace(":", "__", StringComparison.Ordinal)}.");
+        }
+
+        if (loaded)
+        {
+            var desiredStates = (await filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
+            if (reload && desiredStates.TryGetValue(id, out var desiredState) && !desiredState.Loaded)
+            {
+                return Conflict("The plug-in is unloaded; load it instead.");
+            }
+
+            // Asked without the plug-in itself, which is about to be switched on.
+            var features = plugins.Where(p => !PluginHostExtensions.IsInfrastructure(p)).ToList();
+            var blockedBy = pluginManager.Blocked(features, desiredStates.Where(d => d.Key != id).ToDictionary()).GetValueOrDefault(id);
+            if (blockedBy is { Count: > 0 })
+            {
+                return Conflict($"The plug-in needs {string.Join(", ", features.Where(f => blockedBy.Contains(f.Id)).Select(f => f.DisplayName))}; load that first.");
+            }
+        }
+
+        if (check?.Invoke(pluginDescriptor) is { } reason)
+        {
+            return Conflict(reason);
+        }
+
+        await filyStores.PluginStates.SetDesiredStateAsync(id, loaded, reload, httpContext.GetUserAccount().Name, cancellationToken);
+        try
+        {
+            await filyStores.Events.PublishAsync(PluginManager.ChangedTopic, "{}", cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            PluginsLog.PublishFailed(httpContext.RequestServices.GetRequiredService<ILogger<PluginManager>>(), ex);
+            pluginManager.RequestApply();
+        }
+
+        return Results.Accepted();
+    }
+
+    private static IResult Conflict(string detail)
+    {
+        return Results.Problem(detail, statusCode: StatusCodes.Status409Conflict);
+    }
+
+    private static List<PluginReference> DependentsOf(PluginHost pluginHost, string pluginKey)
+    {
+        var loadedPlugins = pluginHost.Plugins.ToDictionary(p => p.Key, StringComparer.OrdinalIgnoreCase);
+        return pluginHost.GetDependents(pluginKey)
+            .Select(k => loadedPlugins.GetValueOrDefault(k))
+            .OfType<PluginDescriptor>()
+            .Where(p => !p.IsContractPackage)
+            .Select(p => new PluginReference(p.Key, p.DisplayName))
+            .ToList();
+    }
+}

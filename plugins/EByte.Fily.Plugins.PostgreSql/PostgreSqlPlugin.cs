@@ -3,6 +3,7 @@ using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Plugins;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Plugins.PostgreSql;
 using EByte.Fily.Plugins.PostgreSql.Data;
@@ -10,6 +11,7 @@ using EByte.Fily.Plugins.PostgreSql.DataProtection;
 using EByte.Fily.Plugins.PostgreSql.Leases;
 using EByte.Fily.Plugins.PostgreSql.Messaging;
 using EByte.Fily.Plugins.PostgreSql.Metadata;
+using EByte.Fily.Plugins.PostgreSql.Plugins;
 using EByte.Fily.Plugins.PostgreSql.Settings;
 using EByte.Fily.Plugins.PostgreSql.Users;
 using EByte.Splicer;
@@ -27,7 +29,7 @@ namespace EByte.Fily.Plugins.PostgreSql;
 
 /// <summary>
 /// Keeps the accounts, the file tree and its grants, the unfinished uploads and the Data Protection keys in PostgreSQL, and hands
-/// out leases as advisory locks and events through LISTEN and NOTIFY. Also keeps the values saved on the settings page.
+/// out leases as advisory locks and events through LISTEN and NOTIFY. Also keeps the values saved on the settings page and the states of the plug-ins page.
 /// </summary>
 public sealed class PostgreSqlPlugin : IPlugin
 {
@@ -48,6 +50,7 @@ public sealed class PostgreSqlPlugin : IPlugin
         services.AddSingleton<IUserStore, PostgreSqlUserStore>();
         services.AddSingleton<IXmlRepository, PostgreSqlXmlRepository>();
         services.AddSingleton<ISettingsStore, PostgreSqlSettingsStore>();
+        services.AddSingleton<IPluginStateStore, PostgreSqlPluginStateStore>();
         services.AddSingleton<ILeaseProvider>(serviceProvider =>
         {
             return new PostgreSqlLeaseProvider(ReadConnectionString(serviceProvider.GetRequiredService<IConfiguration>()));

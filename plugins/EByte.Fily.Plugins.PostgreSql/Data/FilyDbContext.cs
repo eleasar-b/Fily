@@ -4,12 +4,13 @@ using EByte.Fily.Contracts.Sharing;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.PostgreSql.DataProtection;
 using EByte.Fily.Plugins.PostgreSql.Metadata;
+using EByte.Fily.Plugins.PostgreSql.Plugins;
 using EByte.Fily.Plugins.PostgreSql.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace EByte.Fily.Plugins.PostgreSql.Data;
 
-/// <summary>The PostgreSQL tables of the accounts, the file tree with its grants and share links, the unfinished uploads, the orphaned blobs, the Data Protection keys and the saved settings.</summary>
+/// <summary>The PostgreSQL tables of the accounts, the file tree with its grants and share links, the unfinished uploads, the orphaned blobs, the Data Protection keys, the saved settings and the plug-in states.</summary>
 internal sealed class FilyDbContext : DbContext
 {
     /// <summary>Creates the context.</summary>
@@ -45,6 +46,12 @@ internal sealed class FilyDbContext : DbContext
 
     /// <summary>Gets the one row that counts the saves on the settings page.</summary>
     public DbSet<SettingsVersion> SettingsVersions => Set<SettingsVersion>();
+
+    /// <summary>Gets which feature plug-ins administrators want loaded.</summary>
+    public DbSet<PluginStateEntry> PluginStates => Set<PluginStateEntry>();
+
+    /// <summary>Gets what each pod last reported about its plug-ins.</summary>
+    public DbSet<PluginReportEntry> PluginReports => Set<PluginReportEntry>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -108,6 +115,16 @@ internal sealed class FilyDbContext : DbContext
             entityTypeBuilder.ToTable("fily_settings_version");
             entityTypeBuilder.Property(v => v.Id).ValueGeneratedNever();
             entityTypeBuilder.HasData(new SettingsVersion { Id = SettingsVersion.RowId, Version = 0 });
+        });
+        modelBuilder.Entity<PluginStateEntry>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_plugin_states");
+            entityTypeBuilder.HasKey(p => p.PluginId);
+        });
+        modelBuilder.Entity<PluginReportEntry>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_plugin_reports");
+            entityTypeBuilder.HasKey(r => r.Instance);
         });
 
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))
