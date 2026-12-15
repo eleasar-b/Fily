@@ -83,7 +83,7 @@ class AccessDialog extends LitElement {
   }
 
   render() {
-    const name = this._node ? this._node.name || "Files" : "";
+    const name = this._node ? this._node.name || "My files" : "";
     return html`
       <dialog class="fy-dialog" style="width: 600px; padding: 0" aria-labelledby="title" @close=${() => this.dispatchEvent(new CustomEvent("closed"))}>
         <div class="fy-dialog__head">

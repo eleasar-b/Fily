@@ -49,7 +49,7 @@ class FolderDialog extends LitElement {
   }
 
   _crumb(folder) {
-    return folder.parentId ? folder.name : folder.ownerId === window.fily.user.id ? "Files" : "Shared";
+    return folder.parentId ? folder.name : folder.ownerId === window.fily.user.id ? "My files" : "Shared";
   }
 
   _choose() {

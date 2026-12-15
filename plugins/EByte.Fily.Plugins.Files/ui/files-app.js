@@ -1,5 +1,5 @@
 import { LitElement, html } from "lit";
-import { formatSize } from "./format.js";
+import { formatDate, formatSize } from "./format.js";
 import { contentUrl, copyNode, createFolder, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode, zipUrl } from "./api.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
@@ -9,7 +9,7 @@ import "./replace-dialog.js";
 import "./share-dialog.js";
 import "./upload-list.js";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" });
 const canWrite = node => ["Write", "Share", "Manage"].includes(node?.access);
 const canShare = node => ["Share", "Manage"].includes(node?.access);
 
@@ -32,6 +32,7 @@ class FilesApp extends LitElement {
     _renaming: { state: true },
     _dropTarget: { state: true },
     _busy: { state: true },
+    _dropping: { state: true },
   };
 
   constructor() {
@@ -104,8 +105,13 @@ class FilesApp extends LitElement {
 
   async _filesPicked(e) {
     const files = [...e.target.files];
-    const folderId = this._folder.id;
     e.target.value = "";
+    await this._upload(files);
+  }
+
+  /** Uploads files into the shown folder, after asking what to do with names that are taken. */
+  async _upload(files) {
+    const folderId = this._folder.id;
     // Names compare without case, as on the server.
     const existing = new Map(this._children.filter(n => n.kind === "File").map(n => [n.name.toLowerCase(), n]));
     const clashes = files.map(f => existing.get(f.name.toLowerCase())).filter(Boolean);
@@ -196,6 +202,43 @@ class FilesApp extends LitElement {
     await this._forEach(this._selectedNodes, n => deleteNode(n.id));
   }
 
+  /** Whether a drag brings files from outside the page, such as from the desktop. */
+  _bringsFiles(e) {
+    return e.dataTransfer.types.includes("Files") && !e.dataTransfer.types.includes(dragType);
+  }
+
+  _filesOver(e) {
+    if (this._bringsFiles(e) && canWrite(this._folder)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      this._dropping = true;
+    }
+  }
+
+  _filesLeave(e) {
+    // Leaving into a child element is not leaving the drop area.
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      this._dropping = false;
+    }
+  }
+
+  async _filesDropped(e) {
+    if (!this._bringsFiles(e) || !canWrite(this._folder)) {
+      return;
+    }
+    e.preventDefault();
+    this._dropping = false;
+    // A dropped folder shows up as a file without content; uploading folders is not supported yet.
+    const entries = [...e.dataTransfer.items].map(item => item.webkitGetAsEntry?.());
+    const files = [...e.dataTransfer.files].filter((_, i) => !entries[i]?.isDirectory);
+    if (files.length < e.dataTransfer.files.length) {
+      this._error = "Folders cannot be uploaded yet; drop the files inside them instead.";
+    }
+    if (files.length > 0) {
+      await this._upload(files);
+    }
+  }
+
   _dragStart(e, node) {
     const ids = this._selected.has(node.id) ? [...this._selected] : [node.id];
     this._dragIds = ids;
@@ -253,19 +296,27 @@ class FilesApp extends LitElement {
 
     return html`
       ${node.kind === "Folder"
-        ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="/files/${node.id}" style="color: inherit">${node.name}</a></span>`
-        : html`<span>${icon(icons.file)}<a href=${contentUrl(node.id)} download=${node.name} style="color: inherit">${node.name}</a></span>`}
-      ${node.hasLink ? html`<span class="fy-badge fy-badge--shared" title="Anyone with the link can open it">${icon(icons.link)}Link</span>` : null}`;
+        ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="/files/${node.id}">${node.name}</a>${this._badge(node)}</span>`
+        : html`<span>${icon(icons.file)}<a href=${contentUrl(node.id)} download=${node.name}>${node.name}</a>${this._badge(node)}</span>`}`;
+  }
+
+  _badge(node) {
+    if (!node.hasLink && !node.hasGrants) {
+      return null;
+    }
+    const title = [node.hasGrants ? "Shared with people" : null, node.hasLink ? "anyone with the link can open it" : null]
+      .filter(Boolean).join("; ");
+    return html`<span class="fy-badge fy-badge--shared" title=${title.charAt(0).toUpperCase() + title.slice(1)}>${icon(icons.link)}Shared</span>`;
   }
 
   _crumb(folder) {
-    // A home folder has no name: the person's own is "Files", another person's is only reachable when shared.
-    return folder.parentId ? folder.name : folder.ownerId === window.fily.user.id ? "Files" : "Shared";
+    // A home folder has no name: the person's own is "My files", another person's is only reachable when shared.
+    return folder.parentId ? folder.name : folder.ownerId === window.fily.user.id ? "My files" : "Shared";
   }
 
   render() {
     return html`
-      <div class="fy fy-stack">
+      <div class="fy fy-stack" @dragover=${this._filesOver} @dragleave=${this._filesLeave} @drop=${this._filesDropped}>
         <div class="fy-shell__bar">
           <nav class="fy-crumbs" aria-label="Folder path">
             ${this._path.map((folder, i) => i === this._path.length - 1
@@ -313,8 +364,8 @@ class FilesApp extends LitElement {
                 <td><input type="checkbox" class="fy-check" aria-label="Select ${node.name}" .checked=${this._selected.has(node.id)}
                   @change=${e => this._toggle(node, e.target.checked)}></td>
                 <td class="fy-name">${this._nameCell(node)}</td>
-                <td>${node.kind === "Folder" ? "" : formatSize(node.size)}</td>
-                <td>${dateFormat.format(new Date(node.modified))}</td>
+                <td>${node.kind === "Folder" ? `${node.itemCount ?? 0} ${node.itemCount === 1 ? "item" : "items"}` : formatSize(node.size)}</td>
+                <td title=${dateFormat.format(new Date(node.modified))}>${formatDate(node.modified)}</td>
                 <td>${canShare(node) ? html`
                   <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Share ${node.name}" title="Share by link"
                     @click=${() => this._share(node)}>${icon(icons.link)}</button>` : null}${node.access === "Manage" ? html`
@@ -324,6 +375,10 @@ class FilesApp extends LitElement {
           </tbody>
         </table>
         ${this._folder && this._children.length === 0 ? html`<p class="fy-muted">This folder is empty.</p>` : null}
+        ${canWrite(this._folder) ? html`
+          <div class="fy-dropzone" ?data-active=${this._dropping}>
+            ${icon(icons.upload)}<span>Drop files here to upload. A large upload that stopped continues where it left off when you add the same file again.</span>
+          </div>` : null}
         <fily-access-dialog></fily-access-dialog>
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
         <fily-folder-dialog></fily-folder-dialog>

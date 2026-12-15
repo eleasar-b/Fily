@@ -41,7 +41,7 @@ class TrashApp extends LitElement {
 
   _location(item) {
     // The top of another person's home folder has no name the person knows.
-    return item.location || (item.ownerId === window.fily.user.id ? "Files" : "Shared");
+    return item.location || (item.ownerId === window.fily.user.id ? "My files" : "Shared");
   }
 
   _confirmRow(item) {
