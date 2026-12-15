@@ -1,10 +1,12 @@
 using EByte.Fily.Contracts;
 using EByte.Fily.Plugins.Settings;
 using EByte.Splicer;
+using EByte.Splicer.AspNetCore;
 using Microsoft.Extensions.DependencyInjection;
 
 [assembly: SplicerPlugin("5d1f8b3e-7a24-4c69-9e0b-2f6a4c8d1e75", "Settings", DisplayName = "Settings page")]
 [assembly: FilyPlugin(Stage = PluginStage.Infrastructure)]
+[assembly: SplicerWebPlugin(FrontendEntry = "index.js")]
 
 namespace EByte.Fily.Plugins.Settings;
 

@@ -1,0 +1,284 @@
+// Administration > Settings: the settings that plug-ins declare, one panel per section. Each panel
+// is saved on its own, all or nothing. Values the deployment sets are shown locked, with what sets
+// them. Only administrators see the page; the API checks again.
+
+const icons = {
+  settings: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
+  lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z",
+  reset: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
+};
+const masked = "••••••••••••";
+
+function element(name, properties = {}, ...children) {
+  const node = Object.assign(document.createElement(name), properties);
+  node.append(...children.filter(child => child !== null && child !== undefined));
+  return node;
+}
+
+function icon(path, style = "") {
+  const span = element("span");
+  span.innerHTML = `<svg class="fy-icon" viewBox="0 0 24 24" aria-hidden="true" style="${style}"><path d="${path}"/></svg>`;
+  return span.firstChild;
+}
+
+// "Set by <code>Fily__Mail__Host</code>."
+function setBy(name) {
+  return element("div", { className: "fy-help", style: "margin: 0" }, "Set by ", element("code", { textContent: name }), ".");
+}
+
+const rowStyle = "display: grid; grid-template-columns: 1fr 280px; gap: 24px; padding: 16px; border-bottom: 1px solid var(--border)";
+
+class SettingsPage extends HTMLElement {
+  connectedCallback() {
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" }).adoptedStyleSheets = [window.fily.styles];
+      this._load();
+    }
+  }
+
+  async _load() {
+    const response = await fetch("/api/settings");
+    if (!response.ok) {
+      this.shadowRoot.replaceChildren(element("p", { className: "fy-help", role: "alert", textContent: `Fily could not load the settings (${response.status}).` }));
+      return;
+    }
+    this._render(await response.json());
+  }
+
+  _render(sections) {
+    const panels = sections.map(section => this._panel(section));
+    const links = panels.map(panel => element("a", {
+      href: `#${panel.id}`,
+      textContent: panel.section.title,
+      style: "padding: 8px 12px; border-radius: 6px; text-decoration: none; color: var(--ink)",
+      onclick: e => {
+        e.preventDefault();
+        e.stopPropagation();
+        for (const link of links) {
+          link.removeAttribute("aria-current");
+          link.style.background = "";
+          link.style.fontWeight = "";
+        }
+        e.currentTarget.setAttribute("aria-current", "true");
+        e.currentTarget.style.background = "var(--primary-subtle)";
+        e.currentTarget.style.fontWeight = "600";
+        this.shadowRoot.getElementById(panel.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      },
+    }));
+
+    this.shadowRoot.replaceChildren(element("div", { className: "fy fy-stack" },
+      element("div", { className: "fy-shell__bar", style: "flex-wrap: wrap" },
+        element("div", {},
+          element("h1", { style: "margin: 0; font-size: 22px; line-height: 28px; font-weight: 600", textContent: "Settings" }),
+          element("p", { className: "fy-help", style: "margin: 4px 0 0", textContent: "Each section is saved on its own and applies to every server of this installation. Settings your deployment sets are locked here." }))),
+      sections.length === 0
+        ? element("p", { className: "fy-help", textContent: "No plug-in has settings." })
+        : element("div", { style: "display: grid; grid-template-columns: 200px 1fr; gap: 24px; align-items: start" },
+          Object.assign(element("nav", { className: "fy-stack", style: "gap: 2px; position: sticky; top: 0" }, ...links), { ariaLabel: "Sections" }),
+          element("div", { className: "fy-stack", style: "gap: 24px; min-width: 0" }, ...panels.map(panel => panel.element)))));
+  }
+
+  // A panel that, after saving or discarding, replaces itself with a fresh one and leaves the other panels' changes alone.
+  _panel(section) {
+    const panel = new SectionPanel(section, async fetchAgain => {
+      let fresh = section;
+      if (fetchAgain) {
+        const response = await fetch("/api/settings");
+        fresh = response.ok ? (await response.json()).find(s => s.section === section.section) ?? section : section;
+      }
+      panel.element.replaceWith(this._panel(fresh).element);
+    });
+    return panel;
+  }
+}
+
+// One section: its fields, the changes not saved yet, and saving them.
+class SectionPanel {
+  constructor(section, replace) {
+    this.section = section;
+    this.id = "section-" + section.section.replaceAll(":", "-").toLowerCase();
+    this._replace = replace;
+    this._changes = new Map();
+    this._problems = [];
+    this._saving = false;
+    this._rows = section.settings.map(field => this._row(field));
+    this._buttons = element("span", { className: "fy-row", style: "gap: 8px" });
+    this._alert = element("div", { className: "fy-help", role: "alert", style: "color: var(--danger); padding: 0 16px" });
+    const titleId = this.id + "-title";
+    this.element = element("section", { className: "fy-panel", id: this.id },
+      element("div", { className: "fy-panel__head" },
+        element("span", { className: "fy-row", style: "gap: 8px" },
+          element("span", { id: titleId, textContent: section.title }),
+          element("span", { className: "fy-badge fy-badge--neutral", textContent: section.stage })),
+        this._buttons),
+      this._alert,
+      element("div", { style: "display: flex; flex-direction: column" }, ...this._rows.map(row => row.element)));
+    this.element.setAttribute("aria-labelledby", titleId);
+    this._update();
+  }
+
+  // The value a field has once the changes are saved; a reset counts as its default.
+  _valueOf(key) {
+    const field = this.section.settings.find(f => f.key.toLowerCase() === key.toLowerCase());
+    if (this._changes.has(field?.key)) {
+      return this._changes.get(field.key) ?? field.defaultValue;
+    }
+    return field?.value ?? null;
+  }
+
+  _row(field) {
+    const id = `${this.id}-${field.key.split(":").at(-1).toLowerCase()}`;
+    const help = element("span", { className: "fy-help" });
+    const left = element("div", { className: "fy-stack", style: "gap: 4px" },
+      element("label", { className: "fy-label", htmlFor: id, textContent: field.title }),
+      field.description ? element("span", { className: "fy-help", textContent: field.description }) : null,
+      help);
+    const row = { field, help, element: element("div", { style: rowStyle }, left) };
+    const lockedBy = field.lockedBy ?? (field.isBootstrap ? field.environmentVariable : null);
+
+    if (lockedBy !== null) {
+      if (field.type === "Boolean") {
+        const toggle = element("input", { id, type: "checkbox", className: "fy-toggle", checked: field.value === "true", disabled: true });
+        row.element.append(element("div", { className: "fy-stack", style: "gap: 4px; align-items: flex-end" }, toggle, setBy(lockedBy)));
+        return row;
+      }
+
+      const shown = field.isSecret ? (field.isSet ? masked : "") : field.value ?? "";
+      const input = element("input", {
+        id, className: "fy-input fy-input--mono", value: shown, placeholder: "Not set", disabled: true,
+        style: "background: var(--surface-50); color: var(--ink-muted); padding-right: 36px",
+      });
+      row.element.append(element("div", { className: "fy-stack", style: "gap: 4px" },
+        element("div", { style: "position: relative" }, input, icon(icons.lock, "position: absolute; right: 10px; top: 9px; color: var(--ink-muted)")),
+        setBy(lockedBy)));
+      return row;
+    }
+
+    const change = value => {
+      if (value === (field.isSecret ? "" : field.value ?? "")) {
+        this._changes.delete(field.key);
+      } else {
+        this._changes.set(field.key, value);
+      }
+      this._update();
+    };
+
+    if (field.type === "Boolean") {
+      row.input = element("input", { id, type: "checkbox", className: "fy-toggle", checked: field.value === "true", onchange: e => change(String(e.target.checked)) });
+      row.element.append(element("div", { className: "fy-row", style: "justify-content: flex-end" }, row.input));
+      return row;
+    }
+
+    if (field.type === "Choice") {
+      row.input = element("select", { id, className: "fy-input", style: "flex: 1; min-width: 0", onchange: e => change(e.target.value) },
+        ...field.choices.map(choice => element("option", { value: choice, textContent: choice, selected: choice === field.value })));
+    } else {
+      row.input = element("input", {
+        id,
+        className: "fy-input",
+        style: "flex: 1; min-width: 0",
+        type: field.isSecret ? "password" : "text",
+        value: field.isSecret ? "" : field.value ?? "",
+        placeholder: field.isSecret ? (field.isSet ? masked : "Not set") : "",
+        autocomplete: field.isSecret ? "new-password" : "off",
+        inputMode: field.type === "WholeNumber" ? "numeric" : field.type === "Number" ? "decimal" : "text",
+        oninput: e => change(e.target.value),
+      });
+    }
+
+    const controls = element("div", { className: "fy-row", style: "gap: 8px" }, row.input);
+    if (field.source === "Ui") {
+      const label = `Reset to default (${field.isSecret ? "not set" : field.defaultValue || "empty"})`;
+      controls.append(element("button", {
+        type: "button", className: "fy-btn fy-btn--secondary", title: label, style: "padding: 0 10px",
+        onclick: () => {
+          row.input.value = field.isSecret ? "" : field.defaultValue ?? "";
+          this._changes.set(field.key, null);
+          this._update();
+        },
+      }, icon(icons.reset)));
+      controls.lastChild.setAttribute("aria-label", label);
+    }
+    row.element.append(element("div", { className: "fy-stack", style: "gap: 4px" }, controls,
+      field.requiresRestart ? element("span", { className: "fy-help", textContent: "Saving restarts this part of Fily briefly." }) : null));
+    return row;
+  }
+
+  // Shows what changed, which fields apply, and the buttons that fit.
+  _update() {
+    let lastVisible = null;
+    for (const row of this._rows) {
+      const condition = row.field.visibleWhen;
+      const visible = !condition || String(this._valueOf(condition.key)).toLowerCase() === condition.value.toLowerCase();
+      // Not the hidden attribute: the row's display: grid would win over it.
+      row.element.style.display = visible ? "grid" : "none";
+      row.element.style.borderBottom = "1px solid var(--border)";
+      lastVisible = visible ? row : lastVisible;
+
+      const changed = this._changes.has(row.field.key);
+      row.element.style.background = changed ? "var(--primary-subtle)" : "";
+      if (!changed) {
+        row.help.textContent = "";
+      } else if (this._changes.get(row.field.key) === null) {
+        row.help.textContent = `Resets to ${row.field.isSecret ? "not set" : row.field.defaultValue || "empty"} when saved.`;
+      } else if (row.field.isSecret) {
+        row.help.textContent = "Changed, not saved yet.";
+      } else {
+        const was = row.field.value ?? "empty";
+        row.help.textContent = `Changed, not saved yet. Was ${was}${row.field.source === "Default" ? " (default)" : ""}.`;
+      }
+    }
+    if (lastVisible) {
+      lastVisible.element.style.borderBottom = "";
+    }
+
+    this._alert.replaceChildren(...this._problems.map(problem => element("p", { style: "margin: 8px 0", textContent: problem })));
+    if (this._saving) {
+      const button = element("button", { className: "fy-btn fy-btn--secondary fy-btn--sm", disabled: true, style: "gap: 6px" },
+        element("span", { className: "fy-spin" }), element("span", { role: "status", textContent: "Saving" }));
+      button.setAttribute("aria-busy", "true");
+      this._buttons.replaceChildren(button);
+      return;
+    }
+
+    const dirty = this._changes.size > 0;
+    const hasEditable = this.section.settings.some(f => f.lockedBy === null && !f.isBootstrap);
+    this._buttons.replaceChildren(...[
+      dirty ? element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm", textContent: "Discard", onclick: () => this._replace(false) }) : null,
+      hasEditable ? element("button", {
+        className: `fy-btn ${dirty ? "fy-btn--primary" : "fy-btn--secondary"} fy-btn--sm`,
+        textContent: "Save",
+        disabled: !dirty,
+        onclick: () => this._save(),
+      }) : null].filter(button => button !== null));
+  }
+
+  async _save() {
+    this._saving = true;
+    this._problems = [];
+    this._update();
+    // An empty secret field keeps the saved secret, so it is not sent.
+    const values = Object.fromEntries([...this._changes].filter(([key, value]) => {
+      return !(value === "" && this.section.settings.find(f => f.key === key)?.isSecret);
+    }));
+    const response = await fetch(`/api/settings/${encodeURIComponent(this.section.section)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ values }),
+    }).catch(() => null);
+    this._saving = false;
+    if (response?.ok) {
+      this._replace(true);
+      return;
+    }
+
+    const problems = await response?.json().catch(() => null);
+    this._problems = Array.isArray(problems) ? problems : [`Fily could not save the settings (${response?.status ?? "no connection"}).`];
+    this._update();
+  }
+}
+
+customElements.define("fily-settings", SettingsPage);
+if (window.fily.user.isAdmin) {
+  window.fily.registerNavigation({ path: "/admin/settings", label: "Settings", icon: icons.settings, element: "fily-settings", section: "Administration" });
+}

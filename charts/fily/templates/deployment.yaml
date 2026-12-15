@@ -70,14 +70,23 @@ spec:
               value: Fily.S3Blobs
             - name: Fily__S3Blobs__Bucket
               value: {{ required "Set blobs.s3.bucket to the bucket that holds the files" .bucket | quote }}
+            {{- /* Only values that are set: the settings page shows the rest as not set, and a set one locks its field. */}}
+            {{- if .serviceUrl }}
             - name: Fily__S3Blobs__ServiceUrl
               value: {{ .serviceUrl | quote }}
+            {{- end }}
+            {{- if .region }}
             - name: Fily__S3Blobs__Region
               value: {{ .region | quote }}
+            {{- end }}
+            {{- if .keyPrefix }}
             - name: Fily__S3Blobs__KeyPrefix
               value: {{ .keyPrefix | quote }}
+            {{- end }}
+            {{- if ne (toString .forcePathStyle) "" }}
             - name: Fily__S3Blobs__ForcePathStyle
               value: {{ .forcePathStyle | quote }}
+            {{- end }}
             - name: Fily__S3Blobs__PartSizeMiB
               value: {{ .partSizeMiB | quote }}
             {{- if .existingSecret }}

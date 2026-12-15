@@ -32,26 +32,26 @@ internal sealed class S3BlobsSettings
     /// <exception cref="InvalidOperationException">A setting is missing or invalid.</exception>
     public static (S3BlobsSettings Settings, AmazonS3Client AmazonS3Client) Read(IConfiguration configuration)
     {
-        var section = configuration.GetSection(Section);
-        var bucket = section["Bucket"];
+        var s3BlobsOptions = configuration.GetSection(Section).Get<S3BlobsOptions>() ?? new S3BlobsOptions();
+        var bucket = s3BlobsOptions.Bucket;
         if (string.IsNullOrWhiteSpace(bucket))
         {
             throw new InvalidOperationException($"Set {Section}:Bucket to the bucket that holds the blobs.");
         }
 
-        var partSizeMiB = int.TryParse(section["PartSizeMiB"], out var configuredPartSize) ? configuredPartSize : 16;
+        var partSizeMiB = s3BlobsOptions.PartSizeMiB;
         if (partSizeMiB is < MinimumPartSizeMiB or > MaximumPartSizeMiB)
         {
             throw new InvalidOperationException($"{Section}:PartSizeMiB must be between {MinimumPartSizeMiB} and {MaximumPartSizeMiB}.");
         }
 
-        var serviceUrl = section["ServiceUrl"];
-        var region = section["Region"];
+        var serviceUrl = s3BlobsOptions.ServiceUrl;
+        var region = s3BlobsOptions.Region;
         var amazonS3Config = new AmazonS3Config
         {
             // S3-compatible servers (MinIO, Ceph, SeaweedFS, Garage) mostly lack virtual-host buckets
             // and the newer checksums the SDK sends by default.
-            ForcePathStyle = bool.TryParse(section["ForcePathStyle"], out var forcePathStyle) ? forcePathStyle : !string.IsNullOrWhiteSpace(serviceUrl),
+            ForcePathStyle = s3BlobsOptions.ForcePathStyle ?? !string.IsNullOrWhiteSpace(serviceUrl),
             RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
             ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
         };
@@ -65,12 +65,12 @@ internal sealed class S3BlobsSettings
             amazonS3Config.RegionEndpoint = RegionEndpoint.GetBySystemName(region);
         }
 
-        var accessKey = section["AccessKey"];
+        var accessKey = s3BlobsOptions.AccessKey;
         // Without keys the SDK's default chain applies: environment, web identity (IRSA), instance profile.
         var amazonS3Client = string.IsNullOrWhiteSpace(accessKey)
             ? new AmazonS3Client(amazonS3Config)
-            : new AmazonS3Client(new BasicAWSCredentials(accessKey, section["SecretKey"]), amazonS3Config);
-        var settings = new S3BlobsSettings { Bucket = bucket, KeyPrefix = section["KeyPrefix"] ?? string.Empty, PartSize = partSizeMiB * 1024 * 1024 };
+            : new AmazonS3Client(new BasicAWSCredentials(accessKey, s3BlobsOptions.SecretKey), amazonS3Config);
+        var settings = new S3BlobsSettings { Bucket = bucket, KeyPrefix = s3BlobsOptions.KeyPrefix, PartSize = partSizeMiB * 1024 * 1024 };
         return (settings, amazonS3Client);
     }
 }

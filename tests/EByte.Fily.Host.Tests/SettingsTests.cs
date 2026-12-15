@@ -180,6 +180,31 @@ public sealed class SettingsTests : IDisposable
         Assert.DoesNotContain(sections.EnumerateArray(), s => s.GetProperty("section").GetString() == Section);
     }
 
+    /// <summary>A real plug-in's settings show up read-only, and the settings page is one of the shell's apps.</summary>
+    [Fact]
+    public async Task ShowsTheSettingsOfThePluginsAndServesThePage()
+    {
+        var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, "real"), TestPlugins.Settings, TestPlugins.FileSystemBlobs);
+        await using var filyTestServer = new FilyTestServer(pluginDirectory, new Dictionary<string, string>(), fakeMetadataAndLeases: true, fakeBlobs: true)
+        {
+            ExtraSettings = new Dictionary<string, string> { ["Fily:FileSystemBlobs:RootPath"] = Path.Combine(_workDirectory, "blobs") },
+        };
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+
+        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
+        var section = sections.EnumerateArray().Single(s => s.GetProperty("section").GetString() == "Fily:FileSystemBlobs");
+        var rootPath = Assert.Single(section.GetProperty("settings").EnumerateArray());
+        Assert.Equal("Infrastructure", section.GetProperty("stage").GetString());
+        Assert.True(rootPath.GetProperty("isBootstrap").GetBoolean());
+        Assert.Equal("Fily__FileSystemBlobs__RootPath", rootPath.GetProperty("environmentVariable").GetString());
+
+        var apps = await admin.GetFromJsonAsync<JsonElement>("/api/shell/apps");
+        var entry = apps.EnumerateArray().Single(a => a.GetProperty("key").GetString() == "Settings").GetProperty("entry").GetString();
+        using var script = await admin.GetAsync(entry);
+        Assert.Equal(HttpStatusCode.OK, script.StatusCode);
+        Assert.Contains("fily-settings", await script.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
     /// <summary>The PostgreSQL store saves, replaces and removes values, and raises the version with each save.</summary>
     [PostgreSqlFact]
     public async Task KeepsValuesInPostgreSql()
