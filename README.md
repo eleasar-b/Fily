@@ -83,8 +83,9 @@ with the deployment.
   infrastructure plug-ins Fily does not use, such as `Fily.S3Blobs` with the file system blob store;
   switching off one that Fily needs (the database, the chosen blob store) stops the start.
 - The last plug-in that signs people in cannot be unloaded (409), so someone can still sign in.
-- A plug-in that fails at start stops the pod, as before; one that fails while Fily runs is shown as
-  failed, and Load or Reload tries again.
+- A feature plug-in that fails, at start or while Fily runs, is shown as failed and Fily runs
+  without it; Load or Reload tries again. Only if that leaves no plug-in that signs people in does
+  the start stop, so a broken rollout halts instead of serving an instance nobody can use.
 - Each pod reports under `Fily:InstanceName`, by default the host name (in Kubernetes the pod's name).
 
 ## Settings

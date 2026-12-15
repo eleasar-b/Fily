@@ -37,6 +37,7 @@ internal static class PluginEndpointRouteBuilderExtensions
             var lockedBy = settingsLayer.Describe(PluginManager.DisabledKey).LockedBy ?? PluginManager.DisabledKey.Replace(":", "__", StringComparison.Ordinal);
             var sections = settingsLayer.Sections;
             var names = plugins.ToDictionary(p => p.Id, p => new PluginReference(p.Key, p.DisplayName));
+            var unloading = plugins.Where(p => desiredStates.TryGetValue(p.Id, out var d) && !d.Loaded).Select(p => p.Key).ToList();
             return plugins
                 .Select(p =>
                 {
@@ -55,7 +56,7 @@ internal static class PluginEndpointRouteBuilderExtensions
                         !switchedOff && (isInfrastructure || !(desiredStates.TryGetValue(p.Id, out var desiredState) && !desiredState.Loaded)),
                         desiredStates.TryGetValue(p.Id, out var state) ? state.Generation : 0,
                         switchedOff ? lockedBy : null,
-                        !isInfrastructure && isLoadedHere && filyStores.WouldRemoveLastSignIn([p.Key, .. dependents.Select(d => d.Key)]) ? LastSignInReason : null,
+                        !isInfrastructure && isLoadedHere && filyStores.WouldRemoveLastSignIn([p.Key, .. dependents.Select(d => d.Key), .. unloading]) ? LastSignInReason : null,
                         dependents,
                         blocked.TryGetValue(p.Id, out var reasons) ? reasons.Select(r => names[r]).ToList() : [],
                         sections.FirstOrDefault(s => string.Equals(s.PluginKey, p.Key, StringComparison.OrdinalIgnoreCase))?.Section,
@@ -70,12 +71,13 @@ internal static class PluginEndpointRouteBuilderExtensions
                 .ToList();
         });
 
-        admin.MapPost("/{id:guid}/unload", (Guid id, HttpContext httpContext, PluginManager pluginManager, PluginHost pluginHost, FilyStores filyStores, CancellationToken cancellationToken) =>
+        admin.MapPost("/{id:guid}/unload", async (Guid id, HttpContext httpContext, PluginManager pluginManager, PluginHost pluginHost, FilyStores filyStores, CancellationToken cancellationToken) =>
         {
-            return ChangeAsync(id, loaded: false, reload: false, httpContext, pluginManager, filyStores, pluginDescriptor =>
+            var unloading = await UnloadingAsync(pluginManager, filyStores, cancellationToken);
+            return await ChangeAsync(id, loaded: false, reload: false, httpContext, pluginManager, filyStores, pluginDescriptor =>
             {
                 return pluginHost.IsLoaded(pluginDescriptor.Key)
-                    && filyStores.WouldRemoveLastSignIn([pluginDescriptor.Key, .. pluginHost.GetDependents(pluginDescriptor.Key)])
+                    && filyStores.WouldRemoveLastSignIn([pluginDescriptor.Key, .. pluginHost.GetDependents(pluginDescriptor.Key), .. unloading])
                     ? LastSignInReason
                     : null;
             }, cancellationToken);
@@ -155,6 +157,14 @@ internal static class PluginEndpointRouteBuilderExtensions
         }
 
         return Results.Accepted();
+    }
+
+    // Plug-ins already switched off but maybe not yet unloaded here: a second unload right after the
+    // first must not take the last sign-in plug-in with it.
+    private static async Task<List<string>> UnloadingAsync(PluginManager pluginManager, FilyStores filyStores, CancellationToken cancellationToken)
+    {
+        var switchedOff = (await filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).Where(d => !d.Loaded).Select(d => d.PluginId).ToHashSet();
+        return pluginManager.Inspect().Where(p => switchedOff.Contains(p.Id)).Select(p => p.Key).ToList();
     }
 
     private static IResult Conflict(string detail)

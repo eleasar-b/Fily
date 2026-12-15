@@ -60,6 +60,8 @@ internal sealed class PostgreSqlPluginStateStore : IPluginStateStore
             on conflict (instance) do update set reported_at = excluded.reported_at, states = excluded.states
             """,
             cancellationToken);
+        // Instances that were killed never removed their report; pod names do not come back.
+        await filyDbContext.PluginReports.Where(r => r.ReportedAt < reportedAt.AddDays(-1)).ExecuteDeleteAsync(cancellationToken);
     }
 
     /// <inheritdoc />

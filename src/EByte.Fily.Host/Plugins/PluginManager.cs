@@ -93,11 +93,12 @@ internal sealed class PluginManager : BackgroundService
 
     /// <summary>
     /// Loads the feature plug-ins at start, in the state administrators left them. A plug-in that fails
-    /// stops the start, as before the plug-ins page: a broken deployment shows at once. While Fily runs,
-    /// failures are only reported.
+    /// is reported as failed on the plug-ins page and Fily starts without it, unless that leaves nobody
+    /// able to sign in: then the start stops, so that a broken rollout halts instead of serving an
+    /// unusable instance.
     /// </summary>
     /// <returns>The number of feature plug-ins loaded.</returns>
-    /// <exception cref="PluginException">A feature plug-in failed to load.</exception>
+    /// <exception cref="PluginException">A feature plug-in failed to load and no plug-in signs people in.</exception>
     public int LoadFeatures()
     {
         foreach (var pluginInspection in Directory.Exists(PluginDirectory) ? PluginHost.InspectAll(PluginDirectory) : [])
@@ -108,7 +109,7 @@ internal sealed class PluginManager : BackgroundService
             }
         }
 
-        if (ApplyAsync(CancellationToken.None).GetAwaiter().GetResult() is { } pluginException)
+        if (ApplyAsync(CancellationToken.None).GetAwaiter().GetResult() is { } pluginException && _filyStores.FindSignInProvider() is null)
         {
             throw pluginException;
         }
@@ -143,6 +144,12 @@ internal sealed class PluginManager : BackgroundService
                 {
                     Unload(feature, features);
                 }
+            }
+
+            // A failed plug-in that is now switched off is simply unloaded, no longer failed.
+            foreach (var pluginId in blocked.Keys)
+            {
+                _failures.Remove(pluginId);
             }
 
             foreach (var feature in features.Where(f => !blocked.ContainsKey(f.Id) && _pluginHost.IsLoaded(f.Key)))

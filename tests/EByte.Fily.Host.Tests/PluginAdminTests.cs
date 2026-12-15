@@ -190,6 +190,28 @@ public sealed class PluginAdminTests : IDisposable
         Assert.Equal("--Fily:Plugins:Disabled", plugins[EchoId].GetProperty("lockedBy").GetString());
     }
 
+    /// <summary>
+    /// A feature plug-in that fails at start does not stop Fily while someone can still sign in: it shows
+    /// as failed, and once unloaded it shows as unloaded, no longer failed.
+    /// </summary>
+    [Fact]
+    public async Task StartsWithoutAFailedPluginAndForgetsTheFailureOnUnload()
+    {
+        // The OIDC plug-in fails without its settings; the test server's fake sign-in stays.
+        var settings = new Dictionary<string, string> { ["Fily:Oidc:Authority"] = "", ["Fily:Oidc:ClientId"] = "" };
+        await using var filyTestServer = new FilyTestServer(TestPlugins.CopyTo(Path.Combine(_workDirectory, "oidc"), TestPlugins.Oidc), settings, true, true);
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+        const string OidcId = "5c1d8e2a-7f4b-4a93-8e60-2b9d4f1a7c35";
+
+        var failed = await WaitForAsync(admin, p => p[OidcId].GetProperty("instances").GetArrayLength() == 1);
+        Assert.Equal("Failed", failed[OidcId].GetProperty("instances")[0].GetProperty("state").GetString());
+        Assert.Contains("ClientId", failed[OidcId].GetProperty("instances")[0].GetProperty("error").GetString(), StringComparison.Ordinal);
+
+        using var unloadResponse = await admin.PostAsync($"/api/admin/plugins/{OidcId}/unload", null);
+        Assert.Equal(HttpStatusCode.Accepted, unloadResponse.StatusCode);
+        await WaitForAsync(admin, p => AllInstances(p[OidcId], "Unloaded", 1));
+    }
+
     /// <summary>The only sign-in plug-in cannot be unloaded, or nobody could sign in any more.</summary>
     [Fact]
     public async Task KeepsTheLastSignInPlugin()
