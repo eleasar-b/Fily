@@ -157,13 +157,14 @@ class AdminPlugins extends HTMLElement {
     const dialog = element("dialog", { className: "fy fy-dialog", style: "padding: 0", onclose: () => dialog.remove() },
       element("div", { className: "fy-dialog__head" },
         element("h2", { className: "fy-dialog__title", id: titleId }, "Unload ", element("span", { className: "fy-truncate", textContent: plugin.name }), "?")),
-      plugin.dependents.length > 0
-        ? element("div", { className: "fy-dialog__body" },
-          element("div", { className: "fy-stack", style: "gap: 6px" },
-            element("span", { textContent: "The following dependent plug-ins will also be unloaded:" }),
-            element("ul", { style: "margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px" },
-              ...plugin.dependents.map(d => element("li", { textContent: d.name })))))
-        : null,
+      element("div", { className: "fy-dialog__body" },
+        element("div", { className: "fy-stack", style: "gap: 6px" },
+          element("span", { textContent: "It stops on every instance until you load it again." }),
+          ...(plugin.dependents.length > 0
+            ? [element("span", { textContent: "The following dependent plug-ins will also be unloaded:" }),
+              element("ul", { style: "margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px" },
+                ...plugin.dependents.map(d => element("li", { textContent: d.name })))]
+            : []))),
       element("div", { className: "fy-dialog__foot" },
         element("button", { className: "fy-btn fy-btn--secondary", textContent: "Cancel", onclick: () => dialog.close() }),
         element("button", { className: "fy-btn fy-btn--danger", textContent: "Unload", onclick: () => { dialog.close(); this._change(plugin, "unload"); } })));
