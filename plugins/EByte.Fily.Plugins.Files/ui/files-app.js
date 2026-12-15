@@ -379,7 +379,7 @@ class FilesApp extends LitElement {
         ${this._folder && this._children.length === 0 ? html`<p class="fy-muted">This folder is empty.</p>` : null}
         ${canWrite(this._folder) ? html`
           <div class="fy-dropzone" ?data-active=${this._dropping}>
-            ${icon(icons.upload)}<span>Drop files here to upload. A large upload that stopped continues where it left off when you add the same file again.</span>
+            ${icon(icons.upload)}<span>Drop files here to upload.</span>
           </div>` : null}
         <fily-access-dialog></fily-access-dialog>
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
