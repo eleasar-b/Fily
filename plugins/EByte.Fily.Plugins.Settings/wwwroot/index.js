@@ -199,8 +199,7 @@ class SectionPanel {
       }, icon(icons.reset)));
       controls.lastChild.setAttribute("aria-label", label);
     }
-    row.element.append(element("div", { className: "fy-stack", style: "gap: 4px" }, controls,
-      field.requiresRestart ? element("span", { className: "fy-help", textContent: "Saving restarts this part of Fily briefly." }) : null));
+    row.element.append(element("div", { className: "fy-stack", style: "gap: 4px" }, controls));
     return row;
   }
 
@@ -249,8 +248,28 @@ class SectionPanel {
         className: `fy-btn ${dirty ? "fy-btn--primary" : "fy-btn--secondary"} fy-btn--sm`,
         textContent: "Save",
         disabled: !dirty,
-        onclick: () => this._save(),
+        onclick: () => this._confirmAndSave(),
       }) : null].filter(button => button !== null));
+  }
+
+  // A change to a setting read only at start reloads the plug-in on every server: ask first.
+  _confirmAndSave() {
+    const restarting = this.section.settings.filter(f => f.requiresRestart && this._changes.has(f.key));
+    if (restarting.length === 0) {
+      this._save();
+      return;
+    }
+
+    const dialog = element("dialog", { className: "fy fy-dialog", style: "padding: 0", onclose: () => dialog.remove() },
+      element("div", { className: "fy-dialog__head" }, element("h2", { className: "fy-dialog__title", id: `${this.id}-restart`, textContent: `Restart ${this.section.title}?` })),
+      element("div", { className: "fy-dialog__body" },
+        element("p", { style: "margin: 0", textContent: `${restarting.map(f => f.title).join(", ")} ${restarting.length === 1 ? "applies" : "apply"} only after a restart. Saving restarts ${this.section.title} on every server; requests that are running finish first.` })),
+      element("div", { className: "fy-dialog__foot" },
+        element("button", { className: "fy-btn fy-btn--ghost", textContent: "Cancel", onclick: () => dialog.close() }),
+        element("button", { className: "fy-btn fy-btn--primary", textContent: "Save and restart", onclick: () => { dialog.close(); this._save(); } })));
+    dialog.setAttribute("aria-labelledby", `${this.id}-restart`);
+    this.element.append(dialog);
+    dialog.showModal();
   }
 
   async _save() {
