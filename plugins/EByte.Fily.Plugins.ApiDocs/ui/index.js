@@ -29,7 +29,7 @@ class ApiDocsPage extends HTMLElement {
       element("div", { className: "fy-shell__bar", style: "flex-wrap: wrap" },
         element("div", {},
           element("h1", { style: "margin: 0; font-size: 22px; line-height: 28px; font-weight: 600", textContent: "API" }),
-          element("p", { className: "fy-help", style: "margin: 4px 0 0", textContent: "The HTTP API of this installation, with the plug-ins loaded now. Requests you try here run as you." })),
+          element("p", { className: "fy-help", style: "margin: 4px 0 0", textContent: "The HTTP API of this installation. Requests you try here run as you." })),
         element("a", { className: "fy-btn fy-btn--secondary", style: "text-decoration: none", href: documentUrl, download: "fily-openapi.json", textContent: "Download OpenAPI document" })),
       element("iframe", { src: "/apps/apidocs/viewer.html", title: "API reference" })));
   }
