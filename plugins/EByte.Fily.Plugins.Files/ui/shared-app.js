@@ -25,6 +25,12 @@ class SharedApp extends LitElement {
           <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">Shared with me</h1>
         </div>
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
+        ${this._nodes?.length === 0 ? html`
+          <div class="fy-empty">
+            <span class="fy-empty__icon">${icon(icons.people)}</span>
+            <h2 class="fy-empty__title">Nothing shared with you yet</h2>
+            <p>Folders and files that others share with you show up here.</p>
+          </div>` : html`
         <table class="fy-files">
           <thead><tr><th>Name</th><th>Size</th><th>Access</th></tr></thead>
           <tbody>
@@ -39,8 +45,7 @@ class SharedApp extends LitElement {
                 <td>${node.access}</td>
               </tr>`)}
           </tbody>
-        </table>
-        ${this._nodes?.length === 0 ? html`<p class="fy-muted">Nobody has shared anything with you yet.</p>` : null}
+        </table>`}
       </div>`;
   }
 }
