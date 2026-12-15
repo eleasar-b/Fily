@@ -214,9 +214,7 @@ docker run -e Fily__Url=https://files.example.com -e Fily__TrustedProxies=172.16
 ## CI
 
 Every pull request runs these jobs. Make them required checks for `main` in a branch ruleset (for a
-private repository this needs GitHub Pro). Changes that touch only Markdown files skip CI, so with
-required checks such a pull request waits for checks that never run: merge it as an admin, or
-remove the `paths-ignore` filters in `ci.yml`.
+private repository this needs GitHub Pro):
 
 | Job | What it checks |
 | --- | --- |

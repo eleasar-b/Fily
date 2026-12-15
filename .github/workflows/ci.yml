@@ -7,10 +7,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    # Not applied to tags: GitHub evaluates path filters only for branch pushes
-    paths-ignore: ['**.md']
   pull_request:
-    paths-ignore: ['**.md']
   workflow_dispatch:
 
 permissions:
