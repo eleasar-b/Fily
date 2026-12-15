@@ -28,6 +28,12 @@ class RecentApp extends LitElement {
           <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">Recent</h1>
         </div>
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
+        ${this._files?.length === 0 ? html`
+          <div class="fy-empty">
+            <span class="fy-empty__icon">${icon(icons.clock)}</span>
+            <h2 class="fy-empty__title">No recent files</h2>
+            <p>Files you or others add or change show up here.</p>
+          </div>` : html`
         <div style="overflow-x: auto">
           <table class="fy-files">
             <thead><tr><th>Name</th><th>Location</th><th>Size</th><th>Modified</th></tr></thead>
@@ -43,8 +49,7 @@ class RecentApp extends LitElement {
                 </tr>`)}
             </tbody>
           </table>
-        </div>
-        ${this._files?.length === 0 ? html`<p class="fy-muted">No files yet. Files you or others change show up here.</p>` : null}
+        </div>`}
       </div>`;
   }
 }

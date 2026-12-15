@@ -348,6 +348,16 @@ class FilesApp extends LitElement {
             <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
           </form>` : null}
         <fily-upload-list @uploaded=${this._load}></fily-upload-list>
+        ${this._folder && this._children.length === 0 ? html`
+          <div class="fy-empty ${canWrite(this._folder) ? "fy-empty--drop" : ""}" ?data-active=${this._dropping}>
+            <span class="fy-empty__icon">${icon(canWrite(this._folder) ? icons.upload : icons.folder)}</span>
+            <h2 class="fy-empty__title">This folder is empty</h2>
+            <p>${canWrite(this._folder) ? "Drop files here or use Upload to add some." : "Nothing has been added to this folder yet."}</p>
+          </div>` : html`
+        ${canWrite(this._folder) ? html`
+          <div class="fy-dropzone" ?data-active=${this._dropping}>
+            ${icon(icons.upload)}<span>Drop files here to upload.</span>
+          </div>` : null}
         <table class="fy-files">
           <thead><tr>
             <th><input type="checkbox" class="fy-check" aria-label="Select all"
@@ -374,12 +384,7 @@ class FilesApp extends LitElement {
                     @click=${() => this._manageAccess(node)}>${icon(icons.people)}</button>` : null}</td>
               </tr>`)}
           </tbody>
-        </table>
-        ${this._folder && this._children.length === 0 ? html`<p class="fy-muted">This folder is empty.</p>` : null}
-        ${canWrite(this._folder) ? html`
-          <div class="fy-dropzone" ?data-active=${this._dropping}>
-            ${icon(icons.upload)}<span>Drop files here to upload.</span>
-          </div>` : null}
+        </table>`}
         <fily-access-dialog></fily-access-dialog>
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
         <fily-folder-dialog></fily-folder-dialog>
