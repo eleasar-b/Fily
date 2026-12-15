@@ -213,18 +213,16 @@ docker run -e Fily__Url=https://files.example.com -e Fily__TrustedProxies=172.16
 
 ## CI
 
-CI runs these jobs. Changes that touch only Markdown files skip CI. Make the first two required
-checks for `main` in a branch ruleset (for a private repository this needs GitHub Pro):
+Every pull request runs these jobs. Make them required checks for `main` in a branch ruleset (for a
+private repository this needs GitHub Pro). Changes that touch only Markdown files skip CI, so with
+required checks such a pull request waits for checks that never run: merge it as an admin, or
+remove the `paths-ignore` filters in `ci.yml`.
 
-| Job | What it checks | Pull requests | `main` and tags |
-| --- | --- | --- | --- |
-| Lint, build and test | `dotnet format --verify-no-changes`, ESLint on the Files app (`npm run lint`), `helm lint` and kubeconform on the rendered chart, Trivy on the npm dependencies; `dotnet test` against PostgreSQL and SeaweedFS (S3), with a coverage report on the run's summary page | yes | yes |
-| Kubernetes (kind) | `eng/kind/test.sh` | file system blobs | each blob store |
-| Image | Builds the image for `linux/amd64` and `linux/arm64`; Trivy on the image, including the NuGet packages of the host and the plug-ins | no | yes |
-
-Pull requests run less to save Actions minutes: the kind job builds the Dockerfile there already, and
-the S3 store is covered by the integration tests. A finding that only the S3 kind run, the arm64
-build or the image scan catches shows up on `main`, which then publishes no image.
+| Job | What it checks |
+| --- | --- |
+| Lint, build and test | `dotnet format --verify-no-changes`, ESLint on the Files app (`npm run lint`), `helm lint` and kubeconform on the rendered chart, Trivy on the npm dependencies; `dotnet test` against PostgreSQL and SeaweedFS (S3), with a coverage report on the run's summary page |
+| Kubernetes (kind) | `eng/kind/test.sh`, once with each blob store |
+| Image | Builds the image for `linux/amd64` and `linux/arm64`; Trivy on the image, including the NuGet packages of the host and the plug-ins |
 
 Trivy fails a build on critical findings that have a fix; the log lists the high ones too.
 

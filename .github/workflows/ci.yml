@@ -3,7 +3,6 @@ name: CI
 # Pushes to main publish the image as :main and :sha-<commit>. A version tag (v1.2.3 or
 # v1.2.3-rc.1) publishes the image as :1.2.3 and :1.2 (:latest without a pre-release suffix) and
 # the Helm chart to oci://ghcr.io/eleasar-b/charts/fily. Releasing: README.md.
-# Pull requests run a cheaper subset (README.md, "CI"): one kind run and no image build.
 on:
   push:
     branches: [main]
@@ -121,9 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pull requests run the file system only; the S3 store is still covered there by the
-        # integration tests in "Lint, build and test", and in the cluster on main and tags
-        blobs: ${{ github.event_name == 'pull_request' && fromJSON('["fileSystem"]') || fromJSON('["fileSystem", "s3"]') }}
+        blobs: [fileSystem, s3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -139,10 +136,8 @@ jobs:
 
   image:
     name: Image
-    # Published only once the tests and the kind test passed. Not on pull requests: the kind job
-    # builds the Dockerfile there already, and the image scan and arm64 build run on main
+    # Published only once the tests and the kind test passed; pull requests only build it
     needs: [test, kind]
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -195,6 +190,7 @@ jobs:
             type=sha,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=pr
 
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
