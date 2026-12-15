@@ -57,7 +57,7 @@ class ShareLinksApp extends LitElement {
   _badges(link) {
     const expired = link.expires && new Date(link.expires) <= new Date();
     return html`
-      ${link.expires ? html` <span class="fy-badge ${expired ? "fy-badge--danger" : "fy-badge--neutral"}">${icon(icons.clock)}${expired ? "Expired" : `Expires ${dateFormat.format(new Date(link.expires))}`}</span>` : null}
+      ${link.expires ? html` <span class="fy-badge ${expired ? "fy-badge--danger" : "fy-badge--neutral"}" title="Expires ${dateFormat.format(new Date(link.expires))}">${icon(icons.clock)}${expired ? "Expired" : html`<span style="position: absolute; clip: rect(0 0 0 0)">Expires </span>${dateFormat.format(new Date(link.expires))}`}</span>` : null}
       ${link.hasPassword ? html` <span class="fy-badge fy-badge--neutral">${icon(icons.lock)}Password</span>` : null}`;
   }
 
