@@ -84,7 +84,9 @@ class TrashApp extends LitElement {
         </table>
         ${this._items?.length === 0 ? html`<p class="fy-muted">The trash is empty.</p>` : null}
         ${this._retentionDays ? html`
-          <p class="fy-help">Items in the trash are deleted automatically after ${this._retentionDays} ${this._retentionDays === 1 ? "day" : "days"}.</p>` : null}
+          <p class="fy-help fy-row" style="justify-content: center">
+            ${icon(icons.info)}<span>Items in the trash are deleted automatically after ${this._retentionDays} ${this._retentionDays === 1 ? "day" : "days"}.</span>
+          </p>` : null}
       </div>`;
   }
 }
