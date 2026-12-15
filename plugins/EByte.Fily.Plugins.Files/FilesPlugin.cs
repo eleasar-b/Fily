@@ -4,6 +4,7 @@ using EByte.Fily.Plugins.Files;
 using EByte.Fily.Plugins.Files.Access;
 using EByte.Fily.Plugins.Files.Downloads;
 using EByte.Fily.Plugins.Files.Operations;
+using EByte.Fily.Plugins.Files.Recent;
 using EByte.Fily.Plugins.Files.Search;
 using EByte.Fily.Plugins.Files.Sharing;
 using EByte.Fily.Plugins.Files.Trash;
@@ -29,6 +30,7 @@ public sealed class FilesPlugin : IPlugin
         services.AddSingleton<TrashService>();
         services.AddSingleton<ISearchProvider, FileSearchProvider>();
         services.AddSingleton<ShareLinkService>();
+        services.AddSingleton<RecentFileService>();
         services.AddSingleton<PublicShareService>();
         services.AddSingleton<ZipDownloadService>();
         services.AddSingleton<IUploadHandler, FileUploadHandler>();

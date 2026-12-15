@@ -198,6 +198,15 @@ public sealed class FilesController : ControllerBase
         return _accessService.RemoveGrantAsync(nodeId, principalKind, principalId, UserAccount, cancellationToken);
     }
 
+    /// <summary>Returns the share links the signed-in person created that still work for them.</summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The links, newest first.</returns>
+    [HttpGet("links")]
+    public Task<IReadOnlyList<ShareLinkOverviewItem>> GetMyLinks(CancellationToken cancellationToken)
+    {
+        return _shareLinkService.GetMineAsync(UserAccount, cancellationToken);
+    }
+
     /// <summary>Returns a folder's or file's share link; needs share access.</summary>
     /// <param name="nodeId">The folder's or file's id.</param>
     /// <param name="cancellationToken">Cancels the request.</param>

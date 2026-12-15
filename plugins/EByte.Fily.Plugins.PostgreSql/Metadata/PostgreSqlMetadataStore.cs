@@ -81,6 +81,21 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Node>> GetRecentFilesAsync(IReadOnlyCollection<Guid> nodeIds, int limit, CancellationToken cancellationToken)
+    {
+        // shortcut: walks every node below the given ones; add a (owner_id, modified) index path if this gets slow on big spaces.
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var ids = nodeIds.ToArray();
+        return await filyDbContext.Nodes.FromSql($"""
+            with recursive subtree as (
+                select * from fily_nodes where id = any({ids}) and trashed is null
+                union
+                select c.* from fily_nodes c join subtree on c.parent_id = subtree.id where c.trashed is null)
+            select * from subtree where kind = {(short)NodeKind.File} order by modified desc limit {limit}
+            """).AsNoTracking().ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Node>> GetPathAsync(Guid nodeId, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -453,6 +468,13 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         return await filyDbContext.ShareLinks.AsNoTracking().Where(s => nodeIds.Contains(s.NodeId)).ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ShareLink>> GetShareLinksCreatedByAsync(Guid createdBy, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.ShareLinks.AsNoTracking().Where(s => s.CreatedBy == createdBy).ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
