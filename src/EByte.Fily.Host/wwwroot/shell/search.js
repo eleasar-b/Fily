@@ -126,7 +126,7 @@ input.addEventListener("keydown", e => {
 
 // Ctrl+K (Cmd+K on macOS) jumps to the search field from anywhere, also from inside plug-ins.
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-document.getElementById("search-shortcut").textContent = mac ? "⌘ K" : "Ctrl K";
+document.getElementById("search-shortcut").textContent = mac ? "⌘" : "Ctrl";
 document.addEventListener("keydown", e => {
   if (e.key.toLowerCase() === "k" && (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
     e.preventDefault();
