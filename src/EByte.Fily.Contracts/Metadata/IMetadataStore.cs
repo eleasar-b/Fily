@@ -164,11 +164,30 @@ public interface IMetadataStore
     /// <returns>The blobs' ids, oldest first.</returns>
     Task<IReadOnlyList<string>> GetOrphanedBlobsAsync(DateTimeOffset orphanedBefore, int limit, CancellationToken cancellationToken);
 
-    /// <summary>Forgets an orphaned blob once it is deleted. Forgetting an unknown one does nothing.</summary>
+    /// <summary>
+    /// Forgets an orphaned blob once it is deleted. Its thumbnail's blob, if any, becomes orphaned in turn.
+    /// Forgetting an unknown one does nothing.
+    /// </summary>
     /// <param name="blobId">The blob's id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the blob is forgotten.</returns>
     Task RemoveOrphanedBlobAsync(string blobId, CancellationToken cancellationToken);
+
+    /// <summary>Returns the thumbnail recorded for a blob.</summary>
+    /// <param name="blobId">The id of the blob the thumbnail shows.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The thumbnail, or null if none is recorded yet.</returns>
+    Task<BlobThumbnail?> GetThumbnailAsync(string blobId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records a blob's thumbnail, in place of the one recorded before, whose blob becomes orphaned. Nothing
+    /// is recorded once no node uses the blob any more; the caller then deletes the thumbnail's blob.
+    /// </summary>
+    /// <param name="blobThumbnail">The thumbnail.</param>
+    /// <param name="orphaned">The time to record for the replaced thumbnail's blob.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>True if the thumbnail was recorded.</returns>
+    Task<bool> SetThumbnailAsync(BlobThumbnail blobThumbnail, DateTimeOffset orphaned, CancellationToken cancellationToken);
 
     /// <summary>
     /// Records a new upload unless it does not fit into its owner's quota. The files of the owner

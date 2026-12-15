@@ -415,6 +415,20 @@ setting.
   links) streams folders and files as one ZIP archive: no temporary file, no compression, ZIP64 where
   an entry or the archive passes 4 GiB. It holds what the person could open one by one, never the
   trash, and at most 50,000 folders and files.
+- **Thumbnails.** Plug-ins make them through the `IThumbnailGenerator` contract; the files plug-in keeps
+  them and serves `GET /api/files/{id}/thumbnail` (and `/api/files/public/{token}/files/{id}/thumbnail`),
+  and listings say per file whether it can have one (`hasThumbnail`). For each file the generators that
+  can make one are asked highest priority first (ties by name); the first image (WebP, PNG or JPEG, at
+  most 1 MiB) is kept. A thumbnail is made in the background right after an upload, or on the first
+  request if that pod stopped first. It belongs to the content's blob: copies share it, a replace makes a
+  new one, and the cleanup deletes it after its blob. It records which generators could make it, so a
+  generator plug-in that is added or removed later leads to a new thumbnail (or none) at the next request.
+  The built-in Thumbnails plug-in makes WebP thumbnails of at most 256 px, without metadata such as the
+  GPS position: of JPEG, PNG, GIF, WebP, TIFF, AVIF and SVG files up to 256 MiB (libvips), the first page
+  of PDF files up to 100 MiB (PDFium), the first lines of text and source files (bundled JetBrains Mono
+  font), the cover picture of audio files (ATL) and the preview stored in OpenDocument files. Its native
+  libraries ship for linux-x64 and linux-arm64; elsewhere it makes none. Files without a thumbnail show
+  an icon of their type.
 - **Share links.** People with `Share` access can create one public link per folder or file
   (`/s/{token}`, 128 random bits), with an optional password and expiry date. Anyone with the link
   can view and download the node and everything below it, without signing in; nothing outside it,
@@ -490,6 +504,7 @@ It leaves out the tus endpoint below.
 | `GET /api/search?q=` | What every plug-in's search provider finds for the caller (up to 50 each): `type`, `id`, `title`, `detail`, `icon`, `url`, `downloadName`. Files finds folders and files by name, own and shared; for admins the host also finds installed plug-ins (`type` `plugin`) |
 | `GET /api/files/shared` | The folders and files others have given the caller access to |
 | `GET /api/files/{id}/content` | Downloads a file |
+| `GET /api/files/{id}/thumbnail` | A file's WebP thumbnail, or 404 if it has none |
 | `GET /api/files/{id}/access` | Owner and grants of a folder or file, inherited ones with the folder they come from (`Manage`) |
 | `PUT /api/files/{id}/access` `{"principalKind": "User", "principalId": "...", "accessLevel": "Read"}` | Adds or changes a grant (`Manage`); `principalKind` `Group` takes a group name |
 | `DELETE /api/files/{id}/access?principalKind=&principalId=` | Removes a grant (`Manage`) |
@@ -500,6 +515,7 @@ It leaves out the tus endpoint below.
 | `POST /api/files/public/{token}/unlock` `{"password": "..."}` | Without sign-in: checks the password and sets the link's cookie (204, 403, 429) |
 | `GET /api/files/public/{token}/folders/{id}` | Without sign-in: a folder in the link, with `path` from the shared folder and `children` |
 | `GET /api/files/public/{token}/files/{id}/content` | Without sign-in: downloads a file in the link |
+| `GET /api/files/public/{token}/files/{id}/thumbnail` | Without sign-in: a file's thumbnail |
 | `GET /api/admin/plugins` | Administrators: every installed plug-in with `key`, `name`, `version`, `authors`, `description`, `stage`, whether it should be `loaded`, `lockedBy`, `unloadBlockedReason`, the `dependents` that go with it, the switched-off plug-ins it is `blockedBy`, its `settingsSection`, and its state on each pod (`instances`: `Loaded`, `Unloaded`, `Failed` with `error`, `Leaked`) |
 | `POST /api/admin/plugins/{id}/unload` | Administrators: unloads a feature plug-in and its dependents on every pod (202; 409 when not allowed) |
 | `POST /api/admin/plugins/{id}/load` | Administrators: loads a feature plug-in on every pod, or tries again after it failed (202; 409 when it needs a switched-off plug-in) |

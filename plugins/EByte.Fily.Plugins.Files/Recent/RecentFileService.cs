@@ -2,6 +2,7 @@ using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
+using EByte.Fily.Plugins.Files.Previews;
 
 namespace EByte.Fily.Plugins.Files.Recent;
 
@@ -12,12 +13,15 @@ public sealed class RecentFileService
     public const int Limit = 50;
 
     private readonly IFilyStores _filyStores;
+    private readonly ThumbnailService _thumbnailService;
 
     /// <summary>Creates the service.</summary>
     /// <param name="filyStores">The stores.</param>
-    public RecentFileService(IFilyStores filyStores)
+    /// <param name="thumbnailService">Tells which files have thumbnails.</param>
+    public RecentFileService(IFilyStores filyStores, ThumbnailService thumbnailService)
     {
         _filyStores = filyStores;
+        _thumbnailService = thumbnailService;
     }
 
     /// <summary>Returns the files the person may read, most recently changed first.</summary>
@@ -36,13 +40,14 @@ public sealed class RecentFileService
         var nodesById = (await metadata.GetNodesWithAncestorsAsync([.. files.Select(f => f.Id)], cancellationToken)).ToDictionary(n => n.Id);
         var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);
         var recentFileItems = new List<RecentFileItem>();
+        var hasThumbnail = _thumbnailService.CreateCheck();
         foreach (var file in files)
         {
             var path = NodeLocation.GetPath(nodesById, file.Id);
             if (AccessResolver.Resolve(path, grants, userAccount) >= AccessLevel.Read)
             {
                 var nodeLocation = NodeLocation.Of(path, grants, userAccount);
-                recentFileItems.Add(new RecentFileItem(file.Id, file.Name, file.Size, file.Modified, file.OwnerId, nodeLocation.FolderId, nodeLocation.Location));
+                recentFileItems.Add(new RecentFileItem(file.Id, file.Name, file.Size, file.Modified, file.OwnerId, nodeLocation.FolderId, nodeLocation.Location, hasThumbnail(file)));
             }
         }
 

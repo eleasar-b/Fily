@@ -1,4 +1,5 @@
 using EByte.Fily.Plugins.Files.Downloads;
+using EByte.Fily.Plugins.Files.Previews;
 using EByte.Fily.Plugins.Files.Sharing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -21,14 +22,17 @@ public sealed class PublicSharesController : ControllerBase
 
     private readonly PublicShareService _publicShareService;
     private readonly ZipDownloadService _zipDownloadService;
+    private readonly ThumbnailService _thumbnailService;
 
     /// <summary>Creates the controller.</summary>
     /// <param name="publicShareService">Opens share links.</param>
     /// <param name="zipDownloadService">Builds ZIP downloads.</param>
-    public PublicSharesController(PublicShareService publicShareService, ZipDownloadService zipDownloadService)
+    /// <param name="thumbnailService">Makes and opens thumbnails.</param>
+    public PublicSharesController(PublicShareService publicShareService, ZipDownloadService zipDownloadService, ThumbnailService thumbnailService)
     {
         _publicShareService = publicShareService;
         _zipDownloadService = zipDownloadService;
+        _thumbnailService = thumbnailService;
     }
 
     private string? UnlockTicket => Request.Cookies[UnlockCookieName];
@@ -84,6 +88,18 @@ public sealed class PublicSharesController : ControllerBase
     {
         var (file, content) = await _publicShareService.OpenFileAsync(token, fileId, UnlockTicket, cancellationToken);
         return File(content, "application/octet-stream", file.Name, enableRangeProcessing: content.CanSeek);
+    }
+
+    /// <summary>Returns the thumbnail of the shared file or of a file below the shared folder.</summary>
+    /// <param name="token">The link's token.</param>
+    /// <param name="fileId">The file's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The thumbnail, or 404 if no generator can make one.</returns>
+    [HttpGet("files/{fileId:guid}/thumbnail")]
+    public async Task<IActionResult> GetThumbnail(string token, Guid fileId, CancellationToken cancellationToken)
+    {
+        var file = await _publicShareService.GetFileAsync(token, fileId, UnlockTicket, cancellationToken);
+        return await ThumbnailResults.ThumbnailAsync(_thumbnailService, Response, file, cancellationToken);
     }
 
     /// <summary>Downloads folders and files in the link as one ZIP archive, streamed and uncompressed.</summary>
