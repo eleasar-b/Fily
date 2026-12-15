@@ -1,0 +1,115 @@
+using EByte.Fily.Contracts;
+using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Settings;
+using EByte.Fily.Plugins.Settings.Api;
+
+namespace EByte.Fily.Plugins.Settings;
+
+/// <summary>Shows the settings the loaded plug-ins declare and saves new values for all pods.</summary>
+public sealed class SettingsService
+{
+    private readonly IFilyStores _filyStores;
+    private readonly ISettingsLayer _settingsLayer;
+    private readonly SettingsSync _settingsSync;
+
+    /// <summary>Creates the service.</summary>
+    /// <param name="filyStores">The settings store and the event bus.</param>
+    /// <param name="settingsLayer">The host's settings page layer.</param>
+    /// <param name="settingsSync">Applies saved values to this pod.</param>
+    public SettingsService(IFilyStores filyStores, ISettingsLayer settingsLayer, SettingsSync settingsSync)
+    {
+        _filyStores = filyStores;
+        _settingsLayer = settingsLayer;
+        _settingsSync = settingsSync;
+    }
+
+    /// <summary>Returns every section with a setting, with the values this pod has.</summary>
+    /// <returns>The sections.</returns>
+    public IReadOnlyList<SettingsSectionDto> GetSections()
+    {
+        return _settingsLayer.Sections
+            .Where(s => s.Settings.Count > 0)
+            .Select(s => new SettingsSectionDto(s.PluginKey, s.Section, s.Title, s.Stage, s.Settings.Select(ToField).ToList()))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Checks and saves new values for some settings of one section, all or none, then applies them
+    /// on this pod and tells the other pods.
+    /// </summary>
+    /// <param name="section">The configuration section, such as <c>Fily:S3Blobs</c>.</param>
+    /// <param name="values">The new values by configuration key; <see langword="null"/> resets one.</param>
+    /// <param name="userAccount">Who saves them.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A message for each problem; empty when the values were saved.</returns>
+    public async Task<IReadOnlyList<string>> SaveAsync(string section, IReadOnlyDictionary<string, string?> values, UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        var settingsSection = _settingsLayer.Sections.FirstOrDefault(s => string.Equals(s.Section, section, StringComparison.OrdinalIgnoreCase));
+        if (settingsSection is null)
+        {
+            return [$"There is no settings section {section}."];
+        }
+
+        var problems = new List<string>();
+        var changes = new Dictionary<SettingDefinition, string?>();
+        foreach (var (key, value) in values)
+        {
+            var settingDefinition = settingsSection.Settings.FirstOrDefault(d => string.Equals(d.Key, key, StringComparison.OrdinalIgnoreCase));
+            if (settingDefinition is null)
+            {
+                problems.Add($"{key} is not a setting of {settingsSection.Section}.");
+            }
+            else if (settingDefinition.IsBootstrap)
+            {
+                problems.Add($"{settingDefinition.Title} can only be set by the deployment, with {settingDefinition.Key.Replace(":", "__", StringComparison.Ordinal)}.");
+            }
+            else if (_settingsLayer.Describe(settingDefinition.Key).LockedBy is { } lockedBy)
+            {
+                problems.Add($"{settingDefinition.Title} is set by {lockedBy}.");
+            }
+            else
+            {
+                changes[settingDefinition] = value;
+            }
+        }
+
+        if (problems.Count == 0)
+        {
+            problems.AddRange(_settingsLayer.Validate(settingsSection.Section, changes.ToDictionary(c => c.Key.Key, c => c.Value)));
+        }
+
+        if (problems.Count > 0 || changes.Count == 0)
+        {
+            return problems;
+        }
+
+        var saved = changes.Where(c => c.Value is not null)
+            .Select(c => new StoredSetting(c.Key.Key, c.Key.IsSecret ? _settingsSync.Protect(c.Value!) : c.Value!, c.Key.IsSecret))
+            .ToList();
+        var removed = changes.Where(c => c.Value is null).Select(c => c.Key.Key).ToList();
+        var version = await _filyStores.Settings.SaveAsync(saved, removed, userAccount.Name, cancellationToken);
+        await _settingsSync.ReloadAsync(cancellationToken);
+        await _filyStores.Events.PublishAsync(SettingsSync.ChangedTopic, $"{{\"version\":{version}}}", cancellationToken);
+        return [];
+    }
+
+    private SettingFieldDto ToField(SettingDefinition settingDefinition)
+    {
+        var settingValue = _settingsLayer.Describe(settingDefinition.Key);
+        return new SettingFieldDto(
+            settingDefinition.Key,
+            settingDefinition.Title,
+            settingDefinition.Description,
+            settingDefinition.Type,
+            settingDefinition.Choices,
+            settingDefinition.DefaultValue,
+            settingDefinition.IsSecret ? null : settingValue.Value ?? settingDefinition.DefaultValue,
+            settingValue.Source != SettingSource.Default,
+            settingValue.Source,
+            settingValue.LockedBy,
+            settingDefinition.Key.Replace(":", "__", StringComparison.Ordinal),
+            settingDefinition.IsSecret,
+            settingDefinition.RequiresRestart,
+            settingDefinition.IsBootstrap);
+    }
+}

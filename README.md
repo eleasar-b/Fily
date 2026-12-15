@@ -17,6 +17,7 @@ Status: early development.
 | `plugins/EByte.Fily.Plugins.Oidc` | Sign-in with an OpenID Connect identity provider |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
 | `plugins/EByte.Fily.Plugins.S3Blobs` | Blob store in an S3 bucket (Amazon S3, MinIO, Ceph, SeaweedFS, Garage) |
+| `plugins/EByte.Fily.Plugins.Settings` | The settings page's API: shows and saves the settings plug-ins declare |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
 | `Dockerfile` | The image: host plus built-in plug-ins in `/app/plugins` |
 | `charts/fily` | Helm chart |
@@ -60,9 +61,57 @@ has exactly one metadata store, user store, lease provider, Data Protection key 
 `Fily:EventBus` names), and stops with a message that lists every problem if not. Only then do the
 other plug-ins, feature plug-ins such as Files and OIDC, load.
 
-Infrastructure plug-ins read only settings from the deployment (environment variables, files) and
-are never unloaded while Fily runs, so the host keeps their stores; a new version needs a restart.
+Infrastructure plug-ins are never unloaded while Fily runs, so the host keeps their stores; a new
+version needs a restart. Settings they read only at start come from the deployment alone (see
+[Settings](#settings)).
 Feature plug-ins may be unloaded and reloaded at any time and must keep working when that happens.
+
+## Settings
+
+Plug-ins read their settings with `IConfiguration` and `IOptions`, as before. Administrators can
+also change them on the settings page; the deployment still wins. From lowest to highest:
+
+1. The default: the initial value of the property in the plug-in's settings class
+2. `appsettings.json`
+3. The settings page (stored by the database plug-in, secrets encrypted with Data Protection)
+4. Environment variables (`Fily__S3Blobs__Bucket`) and the command line
+
+A value the deployment sets is locked on the page, which names the environment variable. A plug-in
+declares what the page shows with attributes on its settings class:
+
+```csharp
+[Settings("Fily:Mail", Title = "Mail")]
+public sealed class MailOptions
+{
+    [Setting("SMTP server")]
+    public string Host { get; set; } = "";
+
+    [Setting("Port"), Range(1, 65535)]
+    public int Port { get; set; } = 587;
+
+    [Setting("Password"), Secret]
+    public string Password { get; set; } = "";
+
+    [Setting("Worker threads"), RequiresRestart]
+    public int Workers { get; set; } = 2;
+}
+```
+
+- `[Secret]`: never sent to the browser; an empty field keeps the saved value.
+- `[RequiresRestart]`: read only at start. Saving it reloads the feature plug-in on every pod.
+- `[Bootstrap]`: only the deployment sets it; the page shows it read-only with its variable.
+- Data annotations (`[Range]`, `[Required]`, ...) are checked before anything is saved.
+
+**Rule: a setting whose wrong value can lock the installation out is `[Bootstrap]`.** That covers
+every infrastructure connection and its credentials: database, blob store endpoint, bucket, key
+prefix and keys, the identity provider, the admin group. Nobody could fix such a value on the page
+afterwards. Rotate those secrets with the Kubernetes Secret or secret manager. For the same reason,
+a `[RequiresRestart]` setting of an infrastructure plug-in counts as `[Bootstrap]`: infrastructure
+plug-ins are never reloaded.
+
+Saving a section is all or nothing. The pod that saves raises the settings' version, applies the
+values and tells the other pods over the event bus; a pod also reloads the settings after its bus
+connection comes back, so it never misses a change.
 
 ## Kubernetes
 
@@ -402,6 +451,8 @@ Every call needs a session (see [Sign-in](#sign-in)), except those below `/api/f
 | `POST /api/files/public/{token}/unlock` `{"password": "..."}` | Without sign-in: checks the password and sets the link's cookie (204, 403, 429) |
 | `GET /api/files/public/{token}/folders/{id}` | Without sign-in: a folder in the link, with `path` from the shared folder and `children` |
 | `GET /api/files/public/{token}/files/{id}/content` | Without sign-in: downloads a file in the link |
+| `GET /api/settings` | Administrators: every setting the loaded plug-ins declare by section, with `value` (never for secrets), `source` (`Default`, `File`, `Ui`, `Deployment`), `lockedBy` and `environmentVariable` |
+| `PUT /api/settings/{section}` `{"values": {"Fily:Mail:Port": "2525"}}` | Administrators: saves values of one section, all or none (204, or 400 with the problems); `null` resets one |
 | `GET /api/shell/apps` | The plug-in frontends for the web UI |
 | `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint of the host. The files plug-in checks and completes uploads: metadata `filename` (required), `parentId` (default: the uploader's home folder; needs `Write`). A taken name gets a number: `report (2).pdf`. |
 

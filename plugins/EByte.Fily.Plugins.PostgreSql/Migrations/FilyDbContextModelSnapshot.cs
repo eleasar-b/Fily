@@ -16,7 +16,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214220133_AddTrashAndOrphanedBlobs";
+    public override string LastMigrationId => "20261215131452_AddSettings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -290,6 +290,57 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Orphaned");
 
                 b.ToTable("fily_orphaned_blobs");
+            });
+
+        modelBuilder.Entity("EByte.Fily.Plugins.PostgreSql.Settings.SettingEntry", b =>
+            {
+                b.Property<string>("Key")
+                    .HasColumnType("text")
+                    .HasColumnName("key");
+
+                b.Property<bool>("IsSecret")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_secret");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("updated_by");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("value");
+
+                b.HasKey("Key");
+
+                b.ToTable("fily_settings");
+            });
+
+        modelBuilder.Entity("EByte.Fily.Plugins.PostgreSql.Settings.SettingsVersion", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                b.Property<long>("Version")
+                    .HasColumnType("bigint")
+                    .HasColumnName("version");
+
+                b.HasKey("Id");
+
+                b.ToTable("fily_settings_version");
+
+                b.HasData(
+                    new
+                    {
+                        Id = 1,
+                        Version = 0L
+                    });
             });
 
         modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Grant", b =>

@@ -4,11 +4,12 @@ using EByte.Fily.Contracts.Sharing;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.PostgreSql.DataProtection;
 using EByte.Fily.Plugins.PostgreSql.Metadata;
+using EByte.Fily.Plugins.PostgreSql.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace EByte.Fily.Plugins.PostgreSql.Data;
 
-/// <summary>The PostgreSQL tables of the accounts, the file tree with its grants and share links, the unfinished uploads, the orphaned blobs and the Data Protection keys.</summary>
+/// <summary>The PostgreSQL tables of the accounts, the file tree with its grants and share links, the unfinished uploads, the orphaned blobs, the Data Protection keys and the saved settings.</summary>
 internal sealed class FilyDbContext : DbContext
 {
     /// <summary>Creates the context.</summary>
@@ -38,6 +39,12 @@ internal sealed class FilyDbContext : DbContext
 
     /// <summary>Gets the Data Protection keys all pods share.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    /// <summary>Gets the values saved on the settings page.</summary>
+    public DbSet<SettingEntry> Settings => Set<SettingEntry>();
+
+    /// <summary>Gets the one row that counts the saves on the settings page.</summary>
+    public DbSet<SettingsVersion> SettingsVersions => Set<SettingsVersion>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -90,6 +97,17 @@ internal sealed class FilyDbContext : DbContext
         modelBuilder.Entity<DataProtectionKey>(entityTypeBuilder =>
         {
             entityTypeBuilder.ToTable("fily_data_protection_keys");
+        });
+        modelBuilder.Entity<SettingEntry>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_settings");
+            entityTypeBuilder.HasKey(s => s.Key);
+        });
+        modelBuilder.Entity<SettingsVersion>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_settings_version");
+            entityTypeBuilder.Property(v => v.Id).ValueGeneratedNever();
+            entityTypeBuilder.HasData(new SettingsVersion { Id = SettingsVersion.RowId, Version = 0 });
         });
 
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))

@@ -1,0 +1,40 @@
+using System.ComponentModel.DataAnnotations;
+using EByte.Fily.Contracts.Settings;
+
+namespace EByte.Fily.TestPlugins.SettingsProbe;
+
+/// <summary>One setting of every kind the settings page knows.</summary>
+[Settings(Section, Title = "Settings probe")]
+public sealed class SettingsProbeOptions
+{
+    /// <summary>The configuration section.</summary>
+    public const string Section = "Fily:SettingsProbe";
+
+    /// <summary>Gets or sets a value read on every request.</summary>
+    [Setting("Greeting")]
+    public string Greeting { get; set; } = "Hello";
+
+    /// <summary>Gets or sets a value read once, when the plug-in starts.</summary>
+    [Setting("Start greeting")]
+    [RequiresRestart]
+    public string StartGreeting { get; set; } = "Hi";
+
+    /// <summary>Gets or sets a secret.</summary>
+    [Setting("API key")]
+    [Secret]
+    public string ApiKey { get; set; } = "";
+
+    /// <summary>Gets or sets a number with limits.</summary>
+    [Setting("Limit")]
+    [Range(1, 10)]
+    public int Limit { get; set; } = 5;
+
+    /// <summary>Gets or sets a value only the deployment can set.</summary>
+    [Setting("Endpoint")]
+    [Bootstrap]
+    public string Endpoint { get; set; } = "";
+
+    /// <summary>Gets or sets a value the tests set in the deployment, so it is locked.</summary>
+    [Setting("Locked")]
+    public string Locked { get; set; } = "default";
+}

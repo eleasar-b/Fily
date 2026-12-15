@@ -1,9 +1,11 @@
 using System.Text.Json.Serialization;
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Host.DataProtection;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Identity;
+using EByte.Fily.Host.Settings;
 using EByte.Fily.Host.Storage;
 using EByte.Fily.Host.Uploads;
 using EByte.Fily.Host.Users;
@@ -12,6 +14,7 @@ using EByte.Splicer.AspNetCore;
 using Microsoft.AspNetCore.DataProtection;
 
 var webApplicationBuilder = WebApplication.CreateBuilder(args);
+webApplicationBuilder.AddFilySettings();
 var services = webApplicationBuilder.Services;
 services.AddSplicer(splicerOptions => splicerOptions
         .ExposeHostService<IConfiguration>()
@@ -19,6 +22,7 @@ services.AddSplicer(splicerOptions => splicerOptions
         .ExposeHostService<IQuotaPolicy>()
         .ExposeHostService<TimeProvider>()
         .ExposeHostService<IDataProtectionProvider>()
+        .ExposeHostService<ISettingsLayer>()
         .SharedAssemblies.Add("EByte.Fily.Contracts"))
     .AddPluginControllers();
 services.AddHealthChecks();
@@ -38,10 +42,18 @@ services.AddFilyIdentity();
 var webApplication = webApplicationBuilder.Build();
 // Fails here, before anything else starts, when the key encryption key is missing or invalid.
 webApplication.Services.GetRequiredService<KeyEncryptionKeyRing>();
-webApplication.Services.GetRequiredService<PluginHost>().LoadPluginsFrom(
+var pluginHost = webApplication.Services.GetRequiredService<PluginHost>();
+// Created before any plug-in loads, so it reads the settings classes of every plug-in.
+webApplication.Services.GetRequiredService<SettingsLayer>();
+pluginHost.LoadPluginsFrom(
     PluginDirectory.Resolve(webApplication.Configuration, webApplication.Environment),
     webApplication.Logger,
-    webApplication.Services.GetRequiredService<FilyStores>().BindInfrastructure);
+    () =>
+    {
+        webApplication.Services.GetRequiredService<FilyStores>().BindInfrastructure();
+        // Such as loading the saved settings, which the feature plug-ins read while they load.
+        pluginHost.RunInfrastructureInitializers();
+    });
 
 webApplication.UseFilyReverseProxy();
 // The shell's own files are public: they hold no data, and the browser needs them before sign-in finishes.

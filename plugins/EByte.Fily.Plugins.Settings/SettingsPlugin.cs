@@ -1,0 +1,25 @@
+using EByte.Fily.Contracts;
+using EByte.Fily.Plugins.Settings;
+using EByte.Splicer;
+using Microsoft.Extensions.DependencyInjection;
+
+[assembly: SplicerPlugin("5d1f8b3e-7a24-4c69-9e0b-2f6a4c8d1e75", "Settings", DisplayName = "Settings page")]
+[assembly: FilyPlugin(Stage = PluginStage.Infrastructure)]
+
+namespace EByte.Fily.Plugins.Settings;
+
+/// <summary>
+/// Lets administrators change the settings plug-ins declare, through the HTTP API below
+/// <c>/api/settings</c>. Keeps the saved values in the database plug-in's settings store, secrets
+/// encrypted with Data Protection, and brings them to every pod over the event bus.
+/// </summary>
+public sealed class SettingsPlugin : IPlugin
+{
+    /// <inheritdoc />
+    public void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<SettingsSync>();
+        services.AddSingleton<IInfrastructureInitializer>(serviceProvider => serviceProvider.GetRequiredService<SettingsSync>());
+        services.AddSingleton<SettingsService>();
+    }
+}
