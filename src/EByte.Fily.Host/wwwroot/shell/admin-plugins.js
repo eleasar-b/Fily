@@ -94,7 +94,9 @@ function stateOf(plugin) {
   }
 
   const isLoaded = instances.length > 0 ? loaded > 0 : plugin.loaded;
-  return isLoaded ? { loaded: true, badge: "success", text: "Loaded" } : { badge: "neutral", text: plugin.lockedBy ? "Disabled" : "Unloaded" };
+  return isLoaded ? { loaded: true, badge: "success", text: "Loaded" } : plugin.lockedBy
+    ? { disabled: true, badge: "warning", text: "Disabled" }
+    : { badge: "neutral", text: "Unloaded" };
 }
 
 class AdminPlugins extends HTMLElement {
@@ -259,7 +261,8 @@ class AdminPlugins extends HTMLElement {
     const filters = {
       all: () => true,
       loaded: p => stateOf(p).loaded,
-      unloaded: p => !stateOf(p).loaded && !stateOf(p).busy && !stateOf(p).problem,
+      unloaded: p => !stateOf(p).loaded && !stateOf(p).busy && !stateOf(p).problem && !stateOf(p).disabled,
+      disabled: p => stateOf(p).disabled,
       problems: p => stateOf(p).problem,
     };
     const query = this._query.trim().toLowerCase();
@@ -285,7 +288,7 @@ class AdminPlugins extends HTMLElement {
           element("h1", { style: "margin: 0; font-size: 22px; line-height: 28px; font-weight: 600", textContent: "Plug-ins" }),
           element("p", { className: "fy-help", style: "margin: 4px 0 0", textContent: "Loading, unloading and reloading applies to every instance of this installation. New plug-ins are installed with the deployment." }))),
       element("div", { className: "fy-row", style: "justify-content: space-between; gap: 12px; flex-wrap: wrap" },
-        Object.assign(element("div", { className: "fy-seg", role: "group" }, segment("all", "All"), segment("loaded", "Loaded"), segment("unloaded", "Unloaded"), segment("problems", "Problems")), { ariaLabel: "Show" }),
+        Object.assign(element("div", { className: "fy-seg", role: "group" }, segment("all", "All"), segment("loaded", "Loaded"), segment("unloaded", "Unloaded"), segment("disabled", "Disabled"), segment("problems", "Problems")), { ariaLabel: "Show" }),
         element("label", { style: "width: 280px; max-width: 100%" }, filterInput)),
       this._loadError ? element("p", { className: "fy-help", style: "margin: 0; color: var(--danger)", role: "alert", textContent: this._loadError }) : null,
       this._plugins && shown.length === 0 ? element("p", { className: "fy-help", textContent: "No plug-in matches." }) : null,
