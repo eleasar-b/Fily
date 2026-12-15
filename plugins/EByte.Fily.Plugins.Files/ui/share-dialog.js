@@ -18,7 +18,7 @@ function endOfDay(dateValue) {
 /**
  * The share dialog: creates a public link to a folder or file, with an optional password and expiry
  * date, shows and copies it, changes its settings and removes it. Open it with show(node); it fires
- * "changed" when a link is created or removed.
+ * "changed" when a link is created, changed or removed.
  */
 class ShareDialog extends LitElement {
   static properties = {
@@ -66,7 +66,6 @@ class ShareDialog extends LitElement {
   async _save(e) {
     e.preventDefault();
     const password = this.renderRoot.querySelector("input[name=password]")?.value || null;
-    const created = !this._link;
     try {
       this._link = await setLink(this._node.id, {
         expires: this._expires ? endOfDay(this._expires) : null,
@@ -75,9 +74,7 @@ class ShareDialog extends LitElement {
       });
       this._applySettings(this._link);
       this._error = null;
-      if (created) {
-        this.dispatchEvent(new CustomEvent("changed"));
-      }
+      this.dispatchEvent(new CustomEvent("changed"));
     } catch (error) {
       this._error = error.message;
     }

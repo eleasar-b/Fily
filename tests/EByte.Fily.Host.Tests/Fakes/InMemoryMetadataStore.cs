@@ -84,6 +84,29 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         }
     }
 
+    public Task<IReadOnlyList<Node>> GetRecentFilesAsync(IReadOnlyCollection<Guid> nodeIds, int limit, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var files = new Dictionary<Guid, Node>();
+            var queue = new Queue<Node>(_nodes.Values.Where(n => nodeIds.Contains(n.Id) && n.Trashed is null));
+            while (queue.TryDequeue(out var node))
+            {
+                if (node.Kind == NodeKind.File)
+                {
+                    files[node.Id] = node;
+                }
+
+                foreach (var child in _nodes.Values.Where(n => n.ParentId == node.Id && n.Trashed is null))
+                {
+                    queue.Enqueue(child);
+                }
+            }
+
+            return Task.FromResult<IReadOnlyList<Node>>([.. files.Values.OrderByDescending(n => n.Modified).Take(limit)]);
+        }
+    }
+
     public Task<IReadOnlyList<Node>> GetChildrenAsync(Guid parentId, CancellationToken cancellationToken)
     {
         lock (_lock)
@@ -253,6 +276,14 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         lock (_lock)
         {
             return Task.FromResult<IReadOnlyList<ShareLink>>([.. _shareLinks.Values.Where(s => nodeIds.Contains(s.NodeId))]);
+        }
+    }
+
+    public Task<IReadOnlyList<ShareLink>> GetShareLinksCreatedByAsync(Guid createdBy, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<ShareLink>>([.. _shareLinks.Values.Where(s => s.CreatedBy == createdBy)]);
         }
     }
 
