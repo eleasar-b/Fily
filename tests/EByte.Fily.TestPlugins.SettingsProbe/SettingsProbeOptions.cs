@@ -25,7 +25,7 @@ public sealed class SettingsProbeOptions
     public string ApiKey { get; set; } = "";
 
     /// <summary>Gets or sets a number with limits.</summary>
-    [Setting("Limit")]
+    [Setting("Upper limit")]
     [Range(1, 10)]
     public int Limit { get; set; } = 5;
 

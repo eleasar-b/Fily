@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Settings;
@@ -142,7 +143,7 @@ internal sealed class SettingsLayer : ISettingsLayer
         var problems = new List<string>();
         foreach (var property in type.GetProperties())
         {
-            var validationContext = new ValidationContext(options) { MemberName = property.Name, DisplayName = property.Name };
+            var validationContext = new ValidationContext(options) { MemberName = property.Name, DisplayName = property.GetCustomAttribute<SettingAttribute>()?.Title ?? property.Name };
             var value = property.GetValue(options);
             foreach (var validationAttribute in property.GetCustomAttributes(typeof(ValidationAttribute), inherit: true).Cast<ValidationAttribute>())
             {

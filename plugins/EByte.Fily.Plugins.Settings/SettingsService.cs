@@ -59,6 +59,11 @@ public sealed class SettingsService
             {
                 problems.Add($"{key} is not a setting of {settingsSection.Section}.");
             }
+            else if (settingDefinition.IsSecret && value == "")
+            {
+                // An empty secret field keeps the saved secret; a reset (null) removes it.
+                continue;
+            }
             else if (settingDefinition.IsBootstrap)
             {
                 problems.Add($"{settingDefinition.Title} can only be set by the deployment, with {settingDefinition.Key.Replace(":", "__", StringComparison.Ordinal)}.");

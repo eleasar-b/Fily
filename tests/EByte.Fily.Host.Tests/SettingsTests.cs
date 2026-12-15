@@ -73,10 +73,27 @@ public sealed class SettingsTests : IDisposable
         Assert.True(storedApiKey.IsSecret);
         Assert.DoesNotContain("s3cret", storedApiKey.Value, StringComparison.Ordinal);
 
-        await SaveAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = null });
+        await SaveAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = null, ["Fily:SettingsProbe:ApiKey"] = "" });
+
+        Assert.Equal("s3cret", (await GetProbeAsync(secondProbe)).GetProperty("apiKey").GetString());
 
         Assert.Equal("Hello", (await GetProbeAsync(secondProbe)).GetProperty("greeting").GetString());
         Assert.Equal("Default", (await GetFieldsAsync(admin))["Greeting"].GetProperty("source").GetString());
+    }
+
+    /// <summary>After its event bus connection comes back, a pod applies a change it missed while it was away.</summary>
+    [Fact]
+    public async Task CatchesUpAfterTheEventBusReconnects()
+    {
+        await using var filyTestServer = Pod();
+        using var probe = filyTestServer.CreateClient();
+        Assert.Equal("Hello", (await GetProbeAsync(probe)).GetProperty("greeting").GetString());
+
+        // Saved by another pod whose event never arrived.
+        await filyTestServer.SettingsStore.SaveAsync([new StoredSetting("Fily:SettingsProbe:Greeting", "Missed", false)], [], "root", CancellationToken.None);
+        await filyTestServer.EventBus.RaiseConnectedAsync();
+
+        Assert.Equal("Missed", (await GetProbeAsync(probe)).GetProperty("greeting").GetString());
     }
 
     /// <summary>Invalid values, bootstrap and locked settings, and unknown keys are refused, and nothing of the request is saved.</summary>
@@ -86,7 +103,7 @@ public sealed class SettingsTests : IDisposable
         await using var filyTestServer = Pod(extraSettings: new Dictionary<string, string> { ["Fily:SettingsProbe:Locked"] = "deployed" });
         using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
 
-        await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = "Howdy", ["Fily:SettingsProbe:Limit"] = "11" }, "Limit");
+        await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = "Howdy", ["Fily:SettingsProbe:Limit"] = "11" }, "The field Upper limit must be between 1 and 10.");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Limit"] = "many" }, "Limit");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Endpoint"] = "https://other.example" }, "Fily__SettingsProbe__Endpoint");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Locked"] = "ui" }, "is set by");
