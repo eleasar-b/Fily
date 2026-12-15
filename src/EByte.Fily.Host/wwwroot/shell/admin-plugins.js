@@ -16,7 +16,6 @@ const icons = {
 const pageStyles = new CSSStyleSheet();
 pageStyles.replaceSync(`
   .fy-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
-  details + details { margin-top: 16px; }
   summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-muted); }
   summary::-webkit-details-marker { display: none; }
   .fy-chev { transition: transform .15s; }
