@@ -126,12 +126,10 @@ class SectionPanel {
 
   _row(field) {
     const id = `${this.id}-${field.key.split(":").at(-1).toLowerCase()}`;
-    const help = element("span", { className: "fy-help" });
     const left = element("div", { className: "fy-stack", style: "gap: 4px" },
       element("label", { className: "fy-label", htmlFor: id, textContent: field.title }),
-      field.description ? element("span", { className: "fy-help", textContent: field.description }) : null,
-      help);
-    const row = { field, help, error: element("span", { className: "fy-help", id: `${id}-error`, style: "color: var(--danger)" }), element: element("div", { style: rowStyle }, left) };
+      field.description ? element("span", { className: "fy-help", textContent: field.description }) : null);
+    const row = { field, error: element("span", { className: "fy-help", id: `${id}-error`, style: "color: var(--danger)" }), element: element("div", { style: rowStyle }, left) };
     const lockedBy = field.lockedBy ?? (field.isBootstrap ? field.environmentVariable : null);
 
     if (lockedBy !== null) {
@@ -216,9 +214,6 @@ class SectionPanel {
 
       const changed = this._changes.has(row.field.key);
       row.element.style.background = changed ? "var(--primary-subtle)" : "";
-      row.help.textContent = changed && this._changes.get(row.field.key) === null
-        ? `Resets to ${row.field.isSecret ? "not set" : row.field.defaultValue || "empty"} when saved.`
-        : "";
     }
     if (lastVisible) {
       lastVisible.element.style.borderBottom = "";
