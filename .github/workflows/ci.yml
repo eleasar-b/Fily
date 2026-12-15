@@ -3,11 +3,15 @@ name: CI
 # Pushes to main publish the image as :main and :sha-<commit>. A version tag (v1.2.3 or
 # v1.2.3-rc.1) publishes the image as :1.2.3 and :1.2 (:latest without a pre-release suffix) and
 # the Helm chart to oci://ghcr.io/eleasar-b/charts/fily. Releasing: README.md.
+# Pull requests run a cheaper subset (README.md, "CI"): one kind run and no image build.
 on:
   push:
     branches: [main]
     tags: ['v*']
+    # Not applied to tags: GitHub evaluates path filters only for branch pushes
+    paths-ignore: ['**.md']
   pull_request:
+    paths-ignore: ['**.md']
   workflow_dispatch:
 
 permissions:
@@ -22,9 +26,24 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  lint:
-    name: Lint and scan
+  # Lint and test in one job: a separate job costs its own setup and a minute rounded up
+  test:
+    name: Lint, build and test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fily
+          POSTGRES_PASSWORD: fily
+          POSTGRES_DB: fily
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fily"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,32 +92,6 @@ jobs:
       - name: Trivy (dependencies)
         run: trivy fs --exit-code 1 --severity CRITICAL --ignore-unfixed --skip-dirs '**/node_modules' .
 
-  test:
-    name: Build and test
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: fily
-          POSTGRES_PASSWORD: fily
-          POSTGRES_DB: fily
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U fily"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 11.0.x
-
       # Services cannot take arguments, so the S3-compatible server starts here
       - name: Start SeaweedFS (S3)
         run: |
@@ -128,7 +121,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blobs: [fileSystem, s3]
+        # Pull requests run the file system only; the S3 store is still covered there by the
+        # integration tests in "Lint, build and test", and in the cluster on main and tags
+        blobs: ${{ github.event_name == 'pull_request' && fromJSON('["fileSystem"]') || fromJSON('["fileSystem", "s3"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,8 +139,10 @@ jobs:
 
   image:
     name: Image
-    # Published only once the tests and the kind test passed; pull requests only build it
-    needs: [lint, test, kind]
+    # Published only once the tests and the kind test passed. Not on pull requests: the kind job
+    # builds the Dockerfile there already, and the image scan and arm64 build run on main
+    needs: [test, kind]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -198,7 +195,6 @@ jobs:
             type=sha,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=ref,event=pr
 
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
