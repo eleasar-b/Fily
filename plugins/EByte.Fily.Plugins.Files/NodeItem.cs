@@ -15,6 +15,7 @@ namespace EByte.Fily.Plugins.Files;
 /// <param name="HasLink">Whether it has a share link; only folder listings fill it in.</param>
 /// <param name="HasGrants">Whether it is shared with people or groups by a grant on it; only folder listings fill it in.</param>
 /// <param name="ItemCount">How many folders and files a folder holds; only folder listings fill it in, and only for folders.</param>
+/// <param name="HasThumbnail">Whether a thumbnail generator can make one of the file; listings fill it in.</param>
 public sealed record NodeItem(
     Guid Id,
     Guid? ParentId,
@@ -27,7 +28,8 @@ public sealed record NodeItem(
     AccessLevel Access,
     bool HasLink = false,
     bool HasGrants = false,
-    int? ItemCount = null)
+    int? ItemCount = null,
+    bool HasThumbnail = false)
 {
     /// <summary>Shows a node with the access a person has to it.</summary>
     /// <param name="node">The node.</param>

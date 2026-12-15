@@ -72,6 +72,10 @@ export function contentUrl(fileId) {
   return `/api/ebyte.fily.files/${fileId}/content`;
 }
 
+export function thumbnailUrl(fileId) {
+  return `/api/ebyte.fily.files/${fileId}/thumbnail`;
+}
+
 /** One ZIP archive of folders and files, streamed by the server. */
 export function zipUrl(nodeIds) {
   return `/api/ebyte.fily.files/zip?${nodeIds.map(id => `ids=${id}`).join("&")}`;

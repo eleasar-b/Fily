@@ -1,0 +1,23 @@
+<Project Sdk="EByte.Splicer.Sdk">
+  <ItemGroup>
+    <!-- libvips and PDFium, with native builds for the image's platforms only; elsewhere the generators stay out -->
+    <PackageReference Include="NetVips" Version="3.2.0" />
+    <PackageReference Include="NetVips.Native.linux-x64" Version="8.18.8" />
+    <PackageReference Include="NetVips.Native.linux-arm64" Version="8.18.8" />
+    <PackageReference Include="bblanchon.PDFium.Linux" Version="161.0.8206" />
+    <!-- Reads cover pictures of audio files -->
+    <PackageReference Include="z440.atl.core" Version="7.23.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- JetBrains Mono NL, SIL Open Font License 1.1 (Text/Fonts/OFL.txt) -->
+    <None Include="Text/Fonts/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- bblanchon.PDFium.Linux also brings musl, x86 and arm32 builds (60 MB more) the Fily image never runs on. -->
+  <Target Name="DropUnusedPdfiumBuilds" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.NuGetPackageId)' == 'bblanchon.PDFium.Linux' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'linux-x64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'linux-arm64'" />
+    </ItemGroup>
+  </Target>
+</Project>
