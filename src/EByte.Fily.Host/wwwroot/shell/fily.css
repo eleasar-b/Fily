@@ -124,9 +124,10 @@
 .fy-shell { display: grid; grid-template-columns: var(--sidebar-width) 1fr; grid-template-rows: var(--topbar-height) 1fr; height: 100%; min-height: 480px; }
 .fy-shell__brand { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); background: var(--surface-50); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); font-weight: 600; font-size: 16px; }
 .fy-shell__brand b { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: var(--primary); color: var(--on-primary); font-size: 15px; }
-.fy-shell__top { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-6); border-bottom: 1px solid var(--border); }
-.fy-shell__search { flex: 1; max-width: 420px; }
-.fy-shell__user { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.fy-shell__top { display: grid; grid-template-columns: 1fr minmax(0, 420px) 1fr; align-items: center; gap: var(--space-3); padding: 0 var(--space-6); border-bottom: 1px solid var(--border); }
+/* The search sits in the middle column, so it stays centered whatever the user area holds */
+.fy-shell__search { grid-column: 2; }
+.fy-shell__user { display: flex; align-items: center; gap: var(--space-2); justify-self: end; }
 .fy-shell__user form { margin: 0; }
 .fy-shell__nav { background: var(--surface-50); border-right: 1px solid var(--border); padding: var(--space-3); display: flex; flex-direction: column; gap: 2px; }
 .fy-shell__nav a, .fy-subnav a { display: flex; align-items: center; gap: var(--space-2); padding: 8px var(--space-3); border-radius: var(--radius-md); color: var(--ink); text-decoration: none; }
