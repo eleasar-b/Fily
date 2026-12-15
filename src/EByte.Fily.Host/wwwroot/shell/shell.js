@@ -107,7 +107,7 @@ document.addEventListener("click", e => {
     return;
   }
   e.preventDefault();
-  window.fily.navigate(link.pathname);
+  window.fily.navigate(link.pathname + link.search);
 });
 addEventListener("popstate", render);
 

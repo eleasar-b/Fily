@@ -220,7 +220,7 @@ class AdminPlugins extends HTMLElement {
         plugin.description ? element("p", { className: "fy-help card-text", title: plugin.description, textContent: plugin.description }) : null,
         error ? element("p", { className: "fy-help", style: "margin: 0; color: var(--danger)", role: "alert", textContent: error }) : null),
       element("div", { className: "card-foot" },
-        plugin.settingsSection && plugin.loaded ? element("a", { className: "fy-btn fy-btn--secondary fy-btn--sm fy-btn--icon", href: "/admin/settings", title: "Settings", ariaLabel: "Settings" }, icon(icons.settings)) : null,
+        plugin.settingsSection && plugin.loaded ? element("a", { className: "fy-btn fy-btn--secondary fy-btn--sm fy-btn--icon", href: `/admin/settings?section=${encodeURIComponent(plugin.settingsSection)}`, title: "Settings", ariaLabel: "Settings" }, icon(icons.settings)) : null,
         element("span", { className: "fy-row", style: "gap: 8px; margin-left: auto" }, ...this._actions(plugin, state))));
   }
 
