@@ -187,9 +187,9 @@ class FilesApp extends LitElement {
 
   async _moveOrCopy(copy) {
     const nodes = this._selectedNodes;
-    const what = nodes.length === 1 ? `“${nodes[0].name}”` : `${nodes.length} items`;
+    const what = nodes.length === 1 ? html`“<span class="fy-truncate" title=${nodes[0].name}>${nodes[0].name}</span>”` : `${nodes.length} items`;
     const folderId = await this.renderRoot.querySelector("fily-folder-dialog").pick({
-      title: `${copy ? "Copy" : "Move"} ${what} to`,
+      title: html`${copy ? "Copy" : "Move"} ${what} to`,
       action: copy ? "Copy here" : "Move here",
       folderId: this._folder.id,
     });

@@ -102,8 +102,9 @@
 .fy-dialog { width: 480px; max-width: 100%; background: var(--surface-0); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); }
 .fy-dialog__head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-4) var(--space-6) 0; }
 .fy-dialog__title { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0; }
-/* A title with a long name breaks anywhere and stops after two lines; give it a title with the full text */
-.fy-dialog__title { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* One line: a name in the title goes in a .fy-truncate span, which is cut off while the words around it stay */
+.fy-dialog__title { display: flex; min-width: 0; white-space: pre; }
+.fy-dialog__title > .fy-truncate { flex: 0 1 auto; }
 .fy-dialog__head > :not(.fy-dialog__title) { flex: none; }
 .fy-dialog__body { padding: var(--space-4) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
 .fy-dialog__foot { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); }

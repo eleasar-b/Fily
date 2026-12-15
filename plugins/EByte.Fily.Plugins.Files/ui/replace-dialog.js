@@ -53,7 +53,7 @@ class ReplaceDialog extends LitElement {
     return html`
       <dialog class="fy fy-dialog" style="width: 520px; padding: 0" aria-labelledby="title">
         <div class="fy-dialog__head">
-          <h2 class="fy-dialog__title" id="title" title=${one ? names[0] : ""}>${one ? `“${names[0]}” already exists` : `${names.length} files already exist`}</h2>
+          <h2 class="fy-dialog__title" id="title">${one ? html`“<span class="fy-truncate" title=${names[0]}>${names[0]}</span>” already exists` : `${names.length} files already exist`}</h2>
           <button type="button" class="fy-btn fy-btn--ghost fy-btn--icon" aria-label="Close" @click=${() => this._close()}>${icon(icons.close)}</button>
         </div>
         <div class="fy-dialog__body">

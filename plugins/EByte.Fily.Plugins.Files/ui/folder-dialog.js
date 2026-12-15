@@ -64,7 +64,7 @@ class FolderDialog extends LitElement {
     return html`
       <dialog class="fy fy-dialog" style="width: 480px; padding: 0" aria-labelledby="title">
         <div class="fy-dialog__head">
-          <h2 class="fy-dialog__title" id="title" title=${this._title}>${this._title}</h2>
+          <h2 class="fy-dialog__title" id="title">${this._title}</h2>
           <button type="button" class="fy-btn fy-btn--ghost fy-btn--icon" aria-label="Close" @click=${this._close}>${icon(icons.close)}</button>
         </div>
         <div class="fy-dialog__body">

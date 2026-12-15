@@ -85,9 +85,9 @@ class AccessDialog extends LitElement {
   render() {
     const name = this._node ? this._node.name || "My files" : "";
     return html`
-      <dialog class="fy-dialog" style="width: 600px; padding: 0" aria-labelledby="title" @close=${() => this.dispatchEvent(new CustomEvent("closed"))}>
+      <dialog class="fy fy-dialog" style="width: 600px; padding: 0" aria-labelledby="title" @close=${() => this.dispatchEvent(new CustomEvent("closed"))}>
         <div class="fy-dialog__head">
-          <h2 class="fy-dialog__title" id="title" title=${name}>Manage access to “${name}”</h2>
+          <h2 class="fy-dialog__title" id="title">Manage access to “<span class="fy-truncate" title=${name}>${name}</span>”</h2>
           <button class="fy-btn fy-btn--ghost fy-btn--icon" aria-label="Close" @click=${() => this.renderRoot.querySelector("dialog").close()}>${icon(icons.close)}</button>
         </div>
         <div class="fy-dialog__body">
