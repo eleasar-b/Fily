@@ -1,5 +1,5 @@
 import { LitElement, html } from "lit";
-import { formatSize } from "./format.js";
+import { formatDate, formatSize } from "./format.js";
 import { contentUrl, getRecent } from "./api.js";
 import { icons } from "./icons.js";
 import { locationLink } from "./location-link.js";
@@ -39,7 +39,7 @@ class RecentApp extends LitElement {
                   </td>
                   <td>${locationLink(file)}</td>
                   <td>${formatSize(file.size)}</td>
-                  <td>${dateFormat.format(new Date(file.modified))}</td>
+                  <td title=${dateFormat.format(new Date(file.modified))}>${formatDate(file.modified)}</td>
                 </tr>`)}
             </tbody>
           </table>

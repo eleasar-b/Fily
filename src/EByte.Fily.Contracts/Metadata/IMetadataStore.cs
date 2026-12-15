@@ -30,6 +30,12 @@ public interface IMetadataStore
     /// <returns>The folder's children; empty for an empty or unknown folder.</returns>
     Task<IReadOnlyList<Node>> GetChildrenAsync(Guid parentId, CancellationToken cancellationToken);
 
+    /// <summary>Counts what is in folders, leaving out nodes in the trash.</summary>
+    /// <param name="folderIds">The folders' ids.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The number of children per folder; empty folders and unknown ids are left out.</returns>
+    Task<IReadOnlyDictionary<Guid, int>> GetChildCountsAsync(IReadOnlyCollection<Guid> folderIds, CancellationToken cancellationToken);
+
     /// <summary>Returns a node and the folders above it.</summary>
     /// <param name="nodeId">The node's id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>

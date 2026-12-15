@@ -13,6 +13,8 @@ namespace EByte.Fily.Plugins.Files;
 /// <param name="Modified">When it or its content last changed.</param>
 /// <param name="Access">What the person may do with it.</param>
 /// <param name="HasLink">Whether it has a share link; only folder listings fill it in.</param>
+/// <param name="HasGrants">Whether it is shared with people or groups by a grant on it; only folder listings fill it in.</param>
+/// <param name="ItemCount">How many folders and files a folder holds; only folder listings fill it in, and only for folders.</param>
 public sealed record NodeItem(
     Guid Id,
     Guid? ParentId,
@@ -23,7 +25,9 @@ public sealed record NodeItem(
     DateTimeOffset Created,
     DateTimeOffset Modified,
     AccessLevel Access,
-    bool HasLink = false)
+    bool HasLink = false,
+    bool HasGrants = false,
+    int? ItemCount = null)
 {
     /// <summary>Shows a node with the access a person has to it.</summary>
     /// <param name="node">The node.</param>
