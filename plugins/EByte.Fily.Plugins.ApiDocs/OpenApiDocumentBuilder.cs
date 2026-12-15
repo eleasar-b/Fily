@@ -57,7 +57,7 @@ internal static class OpenApiDocumentBuilder
                 openApiDocument.Tags.Remove(openApiTag);
                 openApiDocument.Tags.Add(new OpenApiTag { Name = HostTag });
             }
-            openApiDocument.Info.Description = "The HTTP API of this Fily installation, with the plug-ins loaded now. Requests run as the signed-in person. Uploads use the tus protocol (tus.io) at /api/uploads, which this document does not describe.";
+            openApiDocument.Info.Description = "The HTTP API of this Fily installation. Requests run as the signed-in person. Uploads use the tus protocol (tus.io) at /api/uploads, which this document does not describe.";
             return Task.CompletedTask;
         }));
 
