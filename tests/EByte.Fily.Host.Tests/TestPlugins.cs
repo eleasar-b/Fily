@@ -21,6 +21,12 @@ internal static class TestPlugins
     /// <summary>The test plug-in that answers events; see <c>EByte.Fily.TestPlugins.EventEcho</c>.</summary>
     public const string EventEcho = "EByte.Fily.TestPlugins.EventEcho";
 
+    /// <summary>The settings page.</summary>
+    public const string Settings = "EByte.Fily.Plugins.Settings";
+
+    /// <summary>The test plug-in that declares settings; see <c>EByte.Fily.TestPlugins.SettingsProbe</c>.</summary>
+    public const string SettingsProbe = "EByte.Fily.TestPlugins.SettingsProbe";
+
     /// <summary>The S3 blob store.</summary>
     public const string S3Blobs = "EByte.Fily.Plugins.S3Blobs";
 

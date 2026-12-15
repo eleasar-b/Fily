@@ -2,6 +2,7 @@ using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Contracts.Storage;
 
 namespace EByte.Fily.Contracts;
@@ -33,4 +34,8 @@ public interface IFilyStores
     /// <remarks>Its subscriptions end on their own when the plug-in that made them is unloaded.</remarks>
     /// <exception cref="InvalidOperationException">The infrastructure plug-ins are not loaded yet.</exception>
     IEventBus Events { get; }
+
+    /// <summary>Gets the store of the values saved on the settings page.</summary>
+    /// <exception cref="InvalidOperationException">The infrastructure plug-ins are not loaded yet.</exception>
+    ISettingsStore Settings { get; }
 }

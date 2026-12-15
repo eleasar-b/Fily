@@ -3,6 +3,7 @@ using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Host.Messaging;
@@ -13,7 +14,7 @@ namespace EByte.Fily.Host.Hosting;
 
 /// <summary>
 /// Gives access to the stores that plug-ins provide. The infrastructure stores (metadata, users,
-/// blobs, leases, event bus, Data Protection keys) are checked and bound once, after the
+/// blobs, leases, event bus, Data Protection keys, settings) are checked and bound once, after the
 /// infrastructure plug-ins have loaded; those plug-ins are never unloaded, so keeping them is safe.
 /// Services of feature plug-ins, which can be unloaded, are looked up on every call. A service
 /// registered in the host's own container wins, which tests use to put in fakes.
@@ -41,6 +42,7 @@ internal sealed class FilyStores : IFilyStores
     private ILeaseProvider? _leaseProvider;
     private IXmlRepository? _dataProtectionKeys;
     private IEventBus? _eventBus;
+    private ISettingsStore? _settingsStore;
 
     /// <summary>Creates the stores; they are usable once <see cref="BindInfrastructure"/> has run.</summary>
     /// <param name="serviceProvider">The host's services.</param>
@@ -68,6 +70,9 @@ internal sealed class FilyStores : IFilyStores
 
     /// <summary>Gets the event bus that reaches every pod; it ends a plug-in's subscriptions when the plug-in is unloaded.</summary>
     public IEventBus Events { get; }
+
+    /// <summary>Gets the store of the values saved on the settings page.</summary>
+    public ISettingsStore Settings => _settingsStore ?? throw NotBound();
 
     /// <summary>Gets the handler that turns finished uploads into files.</summary>
     public IUploadHandler UploadHandler => Require<IUploadHandler>();
@@ -99,6 +104,7 @@ internal sealed class FilyStores : IFilyStores
         _userStore = BindSingle<IUserStore>("user store", problems);
         _leaseProvider = BindSingle<ILeaseProvider>("lease provider", problems);
         _dataProtectionKeys = BindSingle<IXmlRepository>("Data Protection key store", problems);
+        _settingsStore = BindSingle<ISettingsStore>("settings store", problems);
         _blobStore = string.IsNullOrWhiteSpace(_configuration[BlobStorePluginKey])
             ? BindSingle<IBlobStore>("blob store", problems)
             : BindSelected<IBlobStore>(BlobStorePluginKey, _configuration[BlobStorePluginKey]!, "blob store", problems);

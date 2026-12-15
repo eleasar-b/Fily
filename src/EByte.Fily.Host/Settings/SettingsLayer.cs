@@ -1,0 +1,247 @@
+using System.ComponentModel.DataAnnotations;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using EByte.Fily.Contracts;
+using EByte.Fily.Contracts.Settings;
+using EByte.Fily.Host.Hosting;
+using EByte.Splicer;
+using Microsoft.Extensions.Configuration.CommandLine;
+using Microsoft.Extensions.Configuration.EnvironmentVariables;
+using Microsoft.Extensions.Configuration.Json;
+
+namespace EByte.Fily.Host.Settings;
+
+/// <summary>
+/// The host's part of the settings: the configuration layer of the settings page, the settings the
+/// loaded plug-ins declare, and where each value comes from. Plug-ins reach it as <see cref="ISettingsLayer"/>.
+/// </summary>
+internal sealed class SettingsLayer : ISettingsLayer
+{
+    private readonly IConfigurationRoot _configurationRoot;
+    private readonly SettingsConfigurationProvider _settingsConfigurationProvider;
+    private readonly PluginHost _pluginHost;
+    private readonly ILogger<SettingsLayer> _logger;
+    private readonly Lock _sectionsLock = new();
+    private Dictionary<string, IReadOnlyList<SettingsSection>> _sectionsByPlugin = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Creates the layer and starts following which plug-ins are loaded.</summary>
+    /// <param name="configuration">The host's configuration, which contains <paramref name="settingsConfigurationProvider"/>.</param>
+    /// <param name="settingsConfigurationProvider">The layer of the settings page.</param>
+    /// <param name="pluginHost">The plug-in host.</param>
+    /// <param name="logger">The logger.</param>
+    public SettingsLayer(IConfiguration configuration, SettingsConfigurationProvider settingsConfigurationProvider, PluginHost pluginHost, ILogger<SettingsLayer> logger)
+    {
+        _configurationRoot = (IConfigurationRoot)configuration;
+        _settingsConfigurationProvider = settingsConfigurationProvider;
+        _pluginHost = pluginHost;
+        _logger = logger;
+        pluginHost.PluginLoaded += OnPluginLoaded;
+        pluginHost.PluginUnloading += OnPluginUnloading;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<SettingsSection> Sections
+    {
+        get
+        {
+            lock (_sectionsLock)
+            {
+                return _sectionsByPlugin.Values.SelectMany(s => s).OrderBy(s => s.PluginKey, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Section, StringComparer.OrdinalIgnoreCase).ToList();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public SettingValue Describe(string key)
+    {
+        var providers = _configurationRoot.Providers.ToList();
+        var layerIndex = providers.IndexOf(_settingsConfigurationProvider);
+        for (var index = providers.Count - 1; index >= 0; index--)
+        {
+            if (!providers[index].TryGet(key, out var value))
+            {
+                continue;
+            }
+
+            if (index > layerIndex)
+            {
+                return new SettingValue(value, SettingSource.Deployment, LockName(providers[index], key));
+            }
+
+            return new SettingValue(value, index == layerIndex ? SettingSource.Ui : SettingSource.File, null);
+        }
+
+        return new SettingValue(null, SettingSource.Default, null);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> Validate(string section, IReadOnlyDictionary<string, string?> values)
+    {
+        var settingsSection = Sections.FirstOrDefault(s => string.Equals(s.Section, section, StringComparison.OrdinalIgnoreCase));
+        if (settingsSection is null || !_pluginHost.IsLoaded(settingsSection.PluginKey))
+        {
+            return [$"No loaded plug-in declares the settings section {section}."];
+        }
+
+        var proposed = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in _configurationRoot.GetSection(section).AsEnumerable())
+        {
+            proposed[key] = value;
+        }
+
+        foreach (var (key, value) in values)
+        {
+            proposed[key] = value ?? ValueBelowLayer(key);
+        }
+
+        var assembly = _pluginHost.GetPluginServices(settingsSection.PluginKey).GetService<PluginInfo>()?.Assembly;
+        return assembly is null ? [] : ValidateWith(assembly, section, proposed);
+    }
+
+    /// <inheritdoc />
+    public void Apply(IReadOnlyDictionary<string, string> values)
+    {
+        var before = _settingsConfigurationProvider.Snapshot();
+        _settingsConfigurationProvider.Replace(values);
+        var changedKeys = before.Keys.Union(values.Keys, StringComparer.OrdinalIgnoreCase)
+            .Where(k => !before.TryGetValue(k, out var oldValue) || !values.TryGetValue(k, out var newValue) || oldValue != newValue)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var pluginKeys = Sections
+            .Where(s => s.Stage == PluginStage.Feature)
+            .Where(s => s.Settings.Any(d => d.RequiresRestart && changedKeys.Contains(d.Key) && Describe(d.Key).Source != SettingSource.Deployment))
+            .Select(s => s.PluginKey)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var pluginKey in pluginKeys)
+        {
+            // Splicer waits for the plug-in's running requests, so the caller (an event handler) must not.
+            _ = Task.Run(() => Reload(pluginKey));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static List<string> ValidateWith(System.Reflection.Assembly assembly, string section, Dictionary<string, string?> proposed)
+    {
+        var type = SettingsSchemaReader.FindType(assembly, section);
+        if (type is null)
+        {
+            return [];
+        }
+
+        var options = Activator.CreateInstance(type)!;
+        try
+        {
+            new ConfigurationBuilder().AddInMemoryCollection(proposed).Build().GetSection(section).Bind(options);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Names the key and the type; the inner message names neither.
+            return [ex.Message];
+        }
+
+        // Not Validator.TryValidateObject: its attribute cache would keep the plug-in's type for good.
+        var problems = new List<string>();
+        foreach (var property in type.GetProperties())
+        {
+            // A setting the page hides keeps whatever it has: a required password of a switched-off sign-in must not block saving.
+            if (property.GetCustomAttribute<VisibleWhenAttribute>() is { } visibleWhenAttribute
+                && !Equals(type.GetProperty(visibleWhenAttribute.PropertyName)?.GetValue(options), visibleWhenAttribute.Value))
+            {
+                continue;
+            }
+
+            var validationContext = new ValidationContext(options) { MemberName = property.Name, DisplayName = property.GetCustomAttribute<SettingAttribute>()?.Title ?? property.Name };
+            var value = property.GetValue(options);
+            foreach (var validationAttribute in property.GetCustomAttributes(typeof(ValidationAttribute), inherit: true).Cast<ValidationAttribute>())
+            {
+                if (validationAttribute.GetValidationResult(value, validationContext) is { } validationResult)
+                {
+                    problems.Add(validationResult.ErrorMessage ?? $"{property.Name} is not valid.");
+                }
+            }
+        }
+
+        // Rules over several settings run once each setting is valid on its own, as Validator does it.
+        if (problems.Count == 0 && options is IValidatableObject validatableObject)
+        {
+            var validationContext = new ValidationContext(options) { DisplayName = type.Name };
+            problems.AddRange(validatableObject.Validate(validationContext).Select(r => r.ErrorMessage ?? $"The settings of {section} are not valid."));
+        }
+
+        return problems;
+    }
+
+    private static string LockName(IConfigurationProvider configurationProvider, string key)
+    {
+        return configurationProvider switch
+        {
+            EnvironmentVariablesConfigurationProvider => key.Replace(":", "__", StringComparison.Ordinal),
+            CommandLineConfigurationProvider => "--" + key,
+            JsonConfigurationProvider jsonConfigurationProvider => jsonConfigurationProvider.Source.Path ?? "a settings file",
+            _ => configurationProvider.GetType().Name,
+        };
+    }
+
+    private string? ValueBelowLayer(string key)
+    {
+        var providers = _configurationRoot.Providers.ToList();
+        for (var index = providers.IndexOf(_settingsConfigurationProvider) - 1; index >= 0; index--)
+        {
+            if (providers[index].TryGet(key, out var value))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    private void Reload(string pluginKey)
+    {
+        try
+        {
+            SettingsLog.ReloadingPlugin(_logger, pluginKey);
+            _pluginHost.Reload(pluginKey);
+        }
+        catch (Exception ex)
+        {
+            SettingsLog.ReloadFailed(_logger, ex, pluginKey);
+        }
+    }
+
+    private void OnPluginLoaded(object? sender, PluginEventArgs e)
+    {
+        if (e.Plugin.IsContractPackage)
+        {
+            return;
+        }
+
+        IReadOnlyList<SettingsSection> sections;
+        try
+        {
+            var assembly = _pluginHost.GetPluginServices(e.Plugin.Key).GetService<PluginInfo>()?.Assembly;
+            var stage = PluginHostExtensions.IsInfrastructure(e.Plugin) ? PluginStage.Infrastructure : PluginStage.Feature;
+            sections = assembly is null ? [] : SettingsSchemaReader.Read(e.Plugin.Key, stage, assembly);
+        }
+        catch (Exception ex)
+        {
+            SettingsLog.SchemaUnreadable(_logger, ex, e.Plugin.Key);
+            return;
+        }
+
+        lock (_sectionsLock)
+        {
+            _sectionsByPlugin = new Dictionary<string, IReadOnlyList<SettingsSection>>(_sectionsByPlugin, StringComparer.OrdinalIgnoreCase) { [e.Plugin.Key] = sections };
+        }
+    }
+
+    private void OnPluginUnloading(object? sender, PluginEventArgs e)
+    {
+        lock (_sectionsLock)
+        {
+            var sectionsByPlugin = new Dictionary<string, IReadOnlyList<SettingsSection>>(_sectionsByPlugin, StringComparer.OrdinalIgnoreCase);
+            sectionsByPlugin.Remove(e.Plugin.Key);
+            _sectionsByPlugin = sectionsByPlugin;
+        }
+    }
+}

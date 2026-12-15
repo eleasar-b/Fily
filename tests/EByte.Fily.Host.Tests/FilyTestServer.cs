@@ -2,6 +2,7 @@ using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Host.Tests.Fakes;
 using Microsoft.AspNetCore.Authentication;
@@ -68,8 +69,11 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets the fake lease provider, so a test can hold a lease.</summary>
     public InMemoryLeaseProvider LeaseProvider { get; } = new();
 
-    /// <summary>Gets the fake event bus, used with the fake metadata store.</summary>
-    public InMemoryEventBus EventBus { get; } = new();
+    /// <summary>Gets the fake event bus, used with the fake metadata store; give two servers the same one to connect them.</summary>
+    public InMemoryEventBus EventBus { get; init; } = new();
+
+    /// <summary>Gets the fake settings store, used with the fake metadata store; give two servers the same one to share settings.</summary>
+    public InMemorySettingsStore SettingsStore { get; init; } = new();
 
     /// <summary>Gets a value indicating whether the fake sign-in provider is used instead of a plug-in; default <see langword="true"/>.</summary>
     public bool FakeSignIn { get; init; } = true;
@@ -121,6 +125,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
                 services.AddSingleton<ILeaseProvider>(LeaseProvider);
                 services.AddSingleton<IXmlRepository>(XmlRepository);
                 services.AddSingleton<IEventBus>(EventBus);
+                services.AddSingleton<ISettingsStore>(SettingsStore);
             }
 
             if (_fakeBlobs)

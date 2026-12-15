@@ -33,6 +33,19 @@ internal static class PluginHostExtensions
         HostingLog.PluginsLoaded(logger, infrastructurePlugins.Count, featurePlugins.Count, pluginDirectory);
     }
 
+    /// <summary>
+    /// Runs every <see cref="IInfrastructureInitializer"/> the loaded plug-ins register, one after
+    /// another, and waits for each.
+    /// </summary>
+    /// <param name="pluginHost">The plug-in host, with the infrastructure plug-ins loaded.</param>
+    public static void RunInfrastructureInitializers(this PluginHost pluginHost)
+    {
+        foreach (var infrastructureInitializer in pluginHost.GetServices<IInfrastructureInitializer>())
+        {
+            infrastructureInitializer.InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
+    }
+
     /// <summary>Returns whether a plug-in declares itself an infrastructure plug-in.</summary>
     /// <param name="pluginDescriptor">The plug-in, read but not loaded.</param>
     /// <returns><see langword="true"/> for <see cref="PluginStage.Infrastructure"/>.</returns>
