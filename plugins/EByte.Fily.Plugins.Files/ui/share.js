@@ -82,8 +82,12 @@ class SharePage extends LitElement {
   _summary() {
     const share = this._share;
     const kind = share.node.kind === "Folder" ? "folder" : "file";
-    return html`${share.sharedBy} shared the ${kind} “${share.node.name}” with you.${share.expires
-      ? ` The link works until ${dateFormat.format(new Date(share.expires))}.` : ""}`;
+    return html`${share.sharedBy} shared the ${kind} “${share.node.name}” with you.`;
+  }
+
+  _meta() {
+    const share = this._share;
+    return `Shared by ${share.sharedBy}${share.expires ? ` · Link expires ${dateFormat.format(new Date(share.expires))}` : ""}`;
   }
 
   _locked() {
@@ -103,40 +107,31 @@ class SharePage extends LitElement {
       </section>`;
   }
 
-  _file() {
-    const file = this._share.node;
-    return html`
-      <section class="fy-panel" style="width: 100%; max-width: 560px; padding: var(--space-6)">
-        <div class="fy-stack" style="gap: var(--space-4)">
-          <p class="fy-help" style="margin: 0">${this._summary()}</p>
-          <div class="fy-row" style="flex-wrap: nowrap">
-            ${icon(icons.file)}
-            <span style="flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere">${file.name}</span>
-            <span class="fy-muted">${formatSize(file.size)}</span>
-          </div>
-          <a class="fy-btn fy-btn--primary" style="align-self: flex-start; text-decoration: none" href=${this._api.contentUrl(file.id)} download=${file.name}>
-            ${icon(icons.download)}Download</a>
-        </div>
-      </section>`;
-  }
-
-  _folderView() {
-    const folder = this._folder;
+  _listing() {
+    // A file and a folder get the same page: the head with name and Download all, then the list.
+    const share = this._share;
+    const isFolder = share.node.kind === "Folder";
+    const folder = isFolder ? this._folder : { path: [share.node], children: [share.node] };
     if (!folder) {
       return html`<p class="fy-muted">Loading…</p>`;
     }
+    const current = folder.path.at(-1);
     return html`
       <section class="fy-panel" style="width: 100%; max-width: 1120px; min-width: 0">
-        <div class="fy-panel__head" style="font-weight: 400">
-          <nav class="fy-crumbs" aria-label="Folder path" style="flex-wrap: wrap">
-            ${folder.path.map((node, i) => i === folder.path.length - 1
-              ? html`<span aria-current="page">${node.name}</span>`
-              : html`<a href="?folder=${node.id}" @click=${e => this._open(e, node.id)}>${node.name}</a><span class="fy-sep">/</span>`)}
-          </nav>
-          <a class="fy-btn fy-btn--secondary fy-btn--sm" style="text-decoration: none" href=${this._api.zipUrl([folder.path.at(-1).id])}
-            download title="Download this folder as a ZIP file">${icon(icons.download)}Download all</a>
+        <div class="fy-panel__head" style="gap: var(--space-4)">
+          <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+            ${folder.path.length > 1 ? html`
+              <nav class="fy-crumbs" aria-label="Folder path" style="flex-wrap: wrap; font-size: inherit; line-height: inherit">
+                ${folder.path.map((node, i) => i === folder.path.length - 1
+                  ? html`<span aria-current="page" style="padding: 0">${node.name}</span>`
+                  : html`<a href="?folder=${node.id}" style="padding: 0" @click=${e => this._open(e, node.id)}>${node.name}</a><span class="fy-sep">/</span>`)}
+              </nav>` : html`<h1 style="margin: 0; font-size: inherit; line-height: inherit; overflow-wrap: anywhere">${current.name}</h1>`}
+            <span class="fy-help" style="font-weight: 400">${this._meta()}</span>
+          </div>
+          <a class="fy-btn fy-btn--secondary fy-btn--sm" style="text-decoration: none"
+            href=${isFolder ? this._api.zipUrl([current.id]) : this._api.contentUrl(current.id)} download=${isFolder ? "" : current.name}
+            title=${isFolder ? "Download this folder as a ZIP file" : "Download the file"}>${icon(icons.download)}Download all</a>
         </div>
-        <p class="fy-help" style="margin: 0; padding: var(--space-3) var(--space-4) 0">${this._summary()}</p>
         <div style="overflow-x: auto">
           <table class="fy-files">
             <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Download</span></th></tr></thead>
@@ -145,14 +140,16 @@ class SharePage extends LitElement {
                 <tr>
                   <td class="fy-name">
                     ${node.kind === "Folder"
-                      ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="?folder=${node.id}" style="color: inherit" @click=${e => this._open(e, node.id)}>${node.name}</a></span>`
-                      : html`<span>${icon(icons.file)}<a href=${this._api.contentUrl(node.id)} download=${node.name} style="color: inherit">${node.name}</a></span>`}
+                      ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="?folder=${node.id}" @click=${e => this._open(e, node.id)}>${node.name}</a></span>`
+                      : html`<span>${icon(icons.file)}<a href=${this._api.contentUrl(node.id)} download=${node.name}>${node.name}</a></span>`}
                   </td>
-                  <td>${node.kind === "Folder" ? "" : formatSize(node.size)}</td>
+                  <td>${node.kind === "Folder" ? `${node.itemCount ?? 0} ${node.itemCount === 1 ? "item" : "items"}` : formatSize(node.size)}</td>
                   <td>${dateFormat.format(new Date(node.modified))}</td>
                   <td>${node.kind === "File" ? html`
                     <a class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" href=${this._api.contentUrl(node.id)} download=${node.name}
-                      aria-label="Download ${node.name}" title="Download">${icon(icons.download)}</a>` : null}</td>
+                      aria-label="Download ${node.name}" title="Download">${icon(icons.download)}</a>` : html`
+                    <a class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" href=${this._api.zipUrl([node.id])} download
+                      aria-label="Download ${node.name} as a ZIP file" title="Download as ZIP">${icon(icons.download)}</a>`}</td>
                 </tr>`)}
             </tbody>
           </table>
@@ -170,7 +167,7 @@ class SharePage extends LitElement {
     } else if (this._share.locked) {
       content = this._locked();
     } else {
-      content = this._share.node.kind === "File" ? this._file() : this._folderView();
+      content = this._listing();
     }
 
     return html`

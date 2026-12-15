@@ -37,7 +37,8 @@ public sealed class ShareLinkTests
         var listed = Assert.Single((await ada.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{projects.Id}/children"))!, n => n.Id == contracts.Id);
 
         Assert.Equal(("Contracts", "Ada Lovelace", false), (share!.Node.Name, share.SharedBy, share.Locked));
-        Assert.Equal("Inner", Assert.Single(top!.Children).Name);
+        Assert.Equal(("Inner", (int?)1), (Assert.Single(top!.Children).Name, top.Children[0].ItemCount));
+        Assert.Null(file.ItemCount);
         Assert.Equal(["Contracts", "Inner"], below.Path.Select(n => n.Name));
         Assert.Equal("secret", content);
         Assert.Equal(HttpStatusCode.NotFound, above.StatusCode);
