@@ -273,7 +273,7 @@ class FilesApp extends LitElement {
     const nodes = this._selectedNodes;
     const removable = canWrite(this._folder) && !this._busy;
     return html`
-      <div class="fy-row" role="toolbar" aria-label="Selected items">
+      <div class="fy-row" style="flex-wrap: nowrap" role="toolbar" aria-label="Selected items">
         <span class="fy-muted">${nodes.length} selected</span>
         <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${!removable || nodes.length !== 1} @click=${this._startRenaming}>${icon(icons.rename)}Rename</button>
         <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${!removable} @click=${() => this._moveOrCopy(false)}>${icon(icons.move)}Move to…</button>
@@ -346,12 +346,14 @@ class FilesApp extends LitElement {
             <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
           </form>` : null}
         <fily-upload-list @uploaded=${this._load}></fily-upload-list>
-        ${this._selected.size > 0 ? this._selectionBar() : null}
         <table class="fy-files">
           <thead><tr>
             <th><input type="checkbox" class="fy-check" aria-label="Select all"
               .checked=${this._children.length > 0 && this._selected.size === this._children.length} @change=${e => this._toggleAll(e.target.checked)}></th>
-            <th>Name</th><th>Size</th><th>Modified</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Actions</span></th>
+            ${this._selected.size > 0
+              // In place of the column titles, at their height, so selecting does not move the rows.
+              ? html`<th colspan="4" style="padding-top: 2px; padding-bottom: 2px">${this._selectionBar()}</th>`
+              : html`<th>Name</th><th>Size</th><th>Modified</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Actions</span></th>`}
           </tr></thead>
           <tbody>
             ${this._children.map(node => html`
