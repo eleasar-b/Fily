@@ -33,6 +33,9 @@
 .fy-field--error .fy-input { border-color: var(--danger); }
 .fy-field--error .fy-help { color: var(--danger); }
 
+/* Text cut off with an ellipsis, such as a long file name; give the element a title with the full text */
+.fy-truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Badge */
 .fy-badge { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px 8px; border-radius: var(--radius-sm); font-size: 12px; line-height: 16px; font-weight: 500; border: 1px solid currentColor; }
 .fy-badge--shared { color: var(--accent); }
@@ -43,7 +46,9 @@
 .fy-badge--neutral { color: var(--ink-muted); }
 
 /* Breadcrumbs */
-.fy-crumbs { display: flex; align-items: center; gap: var(--space-1); font-size: 16px; line-height: 24px; }
+.fy-crumbs { display: flex; align-items: center; gap: var(--space-1); min-width: 0; font-size: 16px; line-height: 24px; }
+.fy-crumbs a, .fy-crumbs [aria-current] { flex: 0 1 auto; min-width: 3em; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fy-crumbs .fy-sep, .fy-crumbs > :first-child { flex: none; }
 .fy-crumbs a { color: var(--ink-muted); text-decoration: none; padding: 2px 6px; border-radius: var(--radius-md); }
 .fy-crumbs a:hover { background: var(--surface-100); color: var(--ink); }
 .fy-crumbs [aria-current] { font-weight: 600; color: var(--ink); padding: 2px 6px; }
@@ -53,8 +58,12 @@
 .fy-files { width: 100%; border-collapse: collapse; }
 .fy-files th { text-align: left; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); padding: 8px var(--space-3); border-bottom: 1px solid var(--border); }
 .fy-files td { height: var(--row-height); padding: 0 var(--space-3); border-bottom: 1px solid var(--border); font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
-.fy-files td.fy-name { font-size: 14px; color: var(--ink); width: 100%; }
+/* max-width: 0 makes the name column take only the space left, so a long name is cut off instead of widening the table */
+.fy-files td.fy-name { font-size: 14px; color: var(--ink); width: 100%; max-width: 0; }
 .fy-files .fy-name span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.fy-files .fy-name > span { display: flex; min-width: 0; }
+.fy-files .fy-name > span > * { flex: none; }
+.fy-files .fy-name > span > .fy-truncate { display: block; flex: 0 1 auto; }
 .fy-files tr:hover td { background: var(--surface-50); }
 .fy-files tr[aria-selected="true"] td { background: var(--primary-subtle); }
 .fy-files .fy-folder { color: var(--primary); }
@@ -93,6 +102,9 @@
 .fy-dialog { width: 480px; max-width: 100%; background: var(--surface-0); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); }
 .fy-dialog__head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-4) var(--space-6) 0; }
 .fy-dialog__title { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0; }
+/* A title with a long name breaks anywhere and stops after two lines; give it a title with the full text */
+.fy-dialog__title { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.fy-dialog__head > :not(.fy-dialog__title) { flex: none; }
 .fy-dialog__body { padding: var(--space-4) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
 .fy-dialog__foot { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); }
 .fy-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
@@ -122,6 +134,10 @@
 .fy-shell__navlabel { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); padding: var(--space-4) var(--space-3) var(--space-1); }
 .fy-shell__main { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); overflow: auto; }
 .fy-shell__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+/* Long folder names shorten the breadcrumbs, never the buttons next to them */
+.fy-shell__bar:has(> .fy-crumbs) { flex-wrap: wrap; }
+.fy-shell__bar > .fy-crumbs { flex: 1 1 0; min-width: min(240px, 100%); }
+.fy-shell__bar > :not(.fy-crumbs) { flex: none; }
 .fy-avatar { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--surface-100); color: var(--ink); font-size: 12px; font-weight: 600; }
 .fy-plugin-slot { border: 1px dashed var(--border-strong); border-radius: var(--radius-md); }
 .fy-help code { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink); background: var(--surface-100); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1px 5px; }

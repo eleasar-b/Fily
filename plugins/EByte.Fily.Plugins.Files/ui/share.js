@@ -92,7 +92,7 @@ class SharePage extends LitElement {
         <form class="fy-stack" style="gap: var(--space-4)" @submit=${this._unlock}>
           <span style="color: var(--accent); display: inline-flex">${icon(icons.lock)}</span>
           <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">This link is protected</h1>
-          <p class="fy-help" style="margin: 0">${this._summary()} Enter the password you received to open it.</p>
+          <p class="fy-help" style="margin: 0; overflow-wrap: anywhere">${this._summary()} Enter the password you received to open it.</p>
           <label class="fy-field ${this._passwordError ? "fy-field--error" : ""}">
             <span class="fy-label">Password</span>
             <input class="fy-input" type="password" name="password" required autocomplete="current-password" autofocus>
@@ -108,7 +108,7 @@ class SharePage extends LitElement {
     return html`
       <section class="fy-panel" style="width: 100%; max-width: 560px; padding: var(--space-6)">
         <div class="fy-stack" style="gap: var(--space-4)">
-          <p class="fy-help" style="margin: 0">${this._summary()}</p>
+          <p class="fy-help" style="margin: 0; overflow-wrap: anywhere">${this._summary()}</p>
           <div class="fy-row" style="flex-wrap: nowrap">
             ${icon(icons.file)}
             <span style="flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere">${file.name}</span>
@@ -130,13 +130,13 @@ class SharePage extends LitElement {
         <div class="fy-panel__head" style="font-weight: 400">
           <nav class="fy-crumbs" aria-label="Folder path" style="flex-wrap: wrap">
             ${folder.path.map((node, i) => i === folder.path.length - 1
-              ? html`<span aria-current="page">${node.name}</span>`
-              : html`<a href="?folder=${node.id}" @click=${e => this._open(e, node.id)}>${node.name}</a><span class="fy-sep">/</span>`)}
+              ? html`<span aria-current="page" title=${node.name}>${node.name}</span>`
+              : html`<a href="?folder=${node.id}" @click=${e => this._open(e, node.id)} title=${node.name}>${node.name}</a><span class="fy-sep">/</span>`)}
           </nav>
           <a class="fy-btn fy-btn--secondary fy-btn--sm" style="text-decoration: none" href=${this._api.zipUrl([folder.path.at(-1).id])}
             download title="Download this folder as a ZIP file">${icon(icons.download)}Download all</a>
         </div>
-        <p class="fy-help" style="margin: 0; padding: var(--space-3) var(--space-4) 0">${this._summary()}</p>
+        <p class="fy-help" style="margin: 0; padding: var(--space-3) var(--space-4) 0; overflow-wrap: anywhere">${this._summary()}</p>
         <div style="overflow-x: auto">
           <table class="fy-files">
             <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Download</span></th></tr></thead>
@@ -145,8 +145,8 @@ class SharePage extends LitElement {
                 <tr>
                   <td class="fy-name">
                     ${node.kind === "Folder"
-                      ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="?folder=${node.id}" style="color: inherit" @click=${e => this._open(e, node.id)}>${node.name}</a></span>`
-                      : html`<span>${icon(icons.file)}<a href=${this._api.contentUrl(node.id)} download=${node.name} style="color: inherit">${node.name}</a></span>`}
+                      ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a class="fy-truncate" href="?folder=${node.id}" style="color: inherit" title=${node.name} @click=${e => this._open(e, node.id)}>${node.name}</a></span>`
+                      : html`<span>${icon(icons.file)}<a class="fy-truncate" href=${this._api.contentUrl(node.id)} download=${node.name} style="color: inherit" title=${node.name}>${node.name}</a></span>`}
                   </td>
                   <td>${node.kind === "Folder" ? "" : formatSize(node.size)}</td>
                   <td>${dateFormat.format(new Date(node.modified))}</td>

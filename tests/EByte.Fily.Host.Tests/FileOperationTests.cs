@@ -63,6 +63,23 @@ public sealed class FileOperationTests
         Assert.Equal("abc"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{copiedFile.Id}/content"));
     }
 
+    /// <summary>A name longer than 255 characters is refused; a copy of a 255-character name is shortened to fit its number.</summary>
+    [Fact]
+    public async Task KeepsNamesWithinTheMaximumLength()
+    {
+        using var filyTestServer = new FilyTestServer();
+        using var httpClient = filyTestServer.CreateClient();
+        var root = (await httpClient.GetFromJsonAsync<NodeDto>("/api/files/folders/root"))!;
+        var longName = new string('o', 251) + ".txt";
+        var file = await UploadAsync(httpClient, null, longName, "abc"u8.ToArray());
+
+        using var tooLong = await httpClient.PostAsJsonAsync($"/api/files/folders/{root.Id}/children", new { name = new string('o', 256) });
+        var copy = await CopyAsync(httpClient, file.Id, root.Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Equal(new string('o', 247) + " (2).txt", copy.Name);
+    }
+
     /// <summary>
     /// A deleted node is gone from its folder and frees its name; it comes back with a number if the name is
     /// taken. Removing it for good deletes its blob once the cleanup runs, but not a blob a copy still uses.
