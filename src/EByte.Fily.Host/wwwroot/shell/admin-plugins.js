@@ -114,6 +114,18 @@ class AdminPlugins extends HTMLElement {
     clearTimeout(this._timer);
   }
 
+  // The shell sets this on every navigation, also when a search result opens this page while it is shown.
+  set route(_) {
+    const query = new URLSearchParams(location.search).get("q");
+    if (this.shadowRoot && query !== null) {
+      this._query = query;
+      this._show = "all";
+      if (this._plugins) {
+        this._render();
+      }
+    }
+  }
+
   async _load() {
     clearTimeout(this._timer);
     // Drawing the page anew would close an open confirmation; look again once it is answered.
