@@ -15,5 +15,6 @@
     <Project Path="tests/EByte.Fily.Host.Tests/EByte.Fily.Host.Tests.csproj" />
     <Project Path="tests/EByte.Fily.TestPlugins.EventEcho/EByte.Fily.TestPlugins.EventEcho.csproj" />
     <Project Path="tests/EByte.Fily.TestPlugins.SettingsProbe/EByte.Fily.TestPlugins.SettingsProbe.csproj" />
+    <Project Path="tests/EByte.Fily.TestPlugins.SignInProbe/EByte.Fily.TestPlugins.SignInProbe.csproj" />
   </Folder>
 </Solution>

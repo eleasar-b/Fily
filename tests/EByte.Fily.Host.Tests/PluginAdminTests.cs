@@ -212,6 +212,35 @@ public sealed class PluginAdminTests : IDisposable
         await WaitForAsync(admin, p => AllInstances(p[OidcId], "Unloaded", 1));
     }
 
+    /// <summary>
+    /// A sign-in plug-in already switched off counts as gone even before this pod has unloaded it, so a
+    /// second unload right after cannot take the last sign-in plug-in with it.
+    /// </summary>
+    [Fact]
+    public async Task KeepsTheLastSignInPluginWhileAnotherIsStillBeingUnloaded()
+    {
+        await using var fakeOidcServer = await Fakes.FakeOidcServer.StartAsync();
+        var settings = new Dictionary<string, string>
+        {
+            ["Fily:Oidc:Authority"] = fakeOidcServer.Authority,
+            ["Fily:Oidc:ClientId"] = "fily",
+            ["Fily:Oidc:ClientSecret"] = "secret",
+            ["Fily:Oidc:RequireHttpsMetadata"] = "false",
+        };
+        var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, "two-sign-ins"), TestPlugins.Oidc, TestPlugins.SignInProbe);
+        await using var filyTestServer = new FilyTestServer(pluginDirectory, settings, true, true) { FakeSignIn = false };
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+        const string OidcId = "5c1d8e2a-7f4b-4a93-8e60-2b9d4f1a7c35";
+        const string ProbeId = "9b2f4c71-6e38-4d05-a1c9-3f7e8d2b5a64";
+
+        // Switched off without the event, so this pod keeps it loaded until its next heartbeat.
+        await filyTestServer.PluginStateStore.SetDesiredStateAsync(Guid.Parse(OidcId), false, false, "root", CancellationToken.None);
+        using var unloadResponse = await admin.PostAsync($"/api/admin/plugins/{ProbeId}/unload", null);
+
+        Assert.True(IsLoaded(filyTestServer, "Fily.Oidc"));
+        Assert.Equal(HttpStatusCode.Conflict, unloadResponse.StatusCode);
+    }
+
     /// <summary>The only sign-in plug-in cannot be unloaded, or nobody could sign in any more.</summary>
     [Fact]
     public async Task KeepsTheLastSignInPlugin()

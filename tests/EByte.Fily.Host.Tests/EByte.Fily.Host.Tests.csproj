@@ -21,5 +21,6 @@
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.Settings/EByte.Fily.Plugins.Settings.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../EByte.Fily.TestPlugins.EventEcho/EByte.Fily.TestPlugins.EventEcho.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../EByte.Fily.TestPlugins.SettingsProbe/EByte.Fily.TestPlugins.SettingsProbe.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../EByte.Fily.TestPlugins.SignInProbe/EByte.Fily.TestPlugins.SignInProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
