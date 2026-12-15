@@ -66,7 +66,7 @@ class SettingsPage extends HTMLElement {
       element("div", { className: "fy-shell__bar", style: "flex-wrap: wrap" },
         element("div", {},
           element("h1", { style: "margin: 0; font-size: 22px; line-height: 28px; font-weight: 600", textContent: "Settings" }),
-          element("p", { className: "fy-help", style: "margin: 4px 0 0", textContent: "Each section is saved on its own and applies to every node of this installation. Settings your deployment sets are locked here." }))),
+          element("p", { className: "fy-help", style: "margin: 4px 0 0", textContent: "Each section is saved on its own and applies to every instance of this installation. Settings your deployment sets are locked here." }))),
       sections.length === 0
         ? element("p", { className: "fy-help", textContent: "No plug-in has settings." })
         : sections.length === 1
@@ -270,7 +270,7 @@ class SectionPanel {
       }) : null].filter(button => button !== null));
   }
 
-  // A change to a setting read only at start reloads the plug-in on every node: ask first.
+  // A change to a setting read only at start reloads the plug-in on every instance: ask first.
   _confirmAndSave() {
     const restarting = this.section.settings.filter(f => f.requiresRestart && this._changes.has(f.key));
     if (restarting.length === 0) {
@@ -281,7 +281,7 @@ class SectionPanel {
     const dialog = element("dialog", { className: "fy fy-dialog", style: "padding: 0", onclose: () => dialog.remove() },
       element("div", { className: "fy-dialog__head" }, element("h2", { className: "fy-dialog__title", id: `${this.id}-restart`, textContent: "Reload needed" })),
       element("div", { className: "fy-dialog__body" },
-        element("p", { style: "margin: 0", textContent: "Some of these settings apply only after a reload. Saving reloads this part of Fily on every node." })),
+        element("p", { style: "margin: 0", textContent: "Some of these settings apply only after a reload. Saving reloads this part of Fily on every instance." })),
       element("div", { className: "fy-dialog__foot" },
         element("button", { className: "fy-btn fy-btn--ghost", textContent: "Cancel", onclick: () => dialog.close() }),
         element("button", { className: "fy-btn fy-btn--primary", textContent: "Save and reload", onclick: () => { dialog.close(); this._save(); } })));
