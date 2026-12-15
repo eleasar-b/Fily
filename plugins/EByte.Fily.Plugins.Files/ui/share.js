@@ -147,7 +147,9 @@ class SharePage extends LitElement {
                   <td>${dateFormat.format(new Date(node.modified))}</td>
                   <td>${node.kind === "File" ? html`
                     <a class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" href=${this._api.contentUrl(node.id)} download=${node.name}
-                      aria-label="Download ${node.name}" title="Download">${icon(icons.download)}</a>` : null}</td>
+                      aria-label="Download ${node.name}" title="Download">${icon(icons.download)}</a>` : html`
+                    <a class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" href=${this._api.zipUrl([node.id])} download
+                      aria-label="Download ${node.name} as a ZIP file" title="Download as ZIP">${icon(icons.download)}</a>`}</td>
                 </tr>`)}
             </tbody>
           </table>
