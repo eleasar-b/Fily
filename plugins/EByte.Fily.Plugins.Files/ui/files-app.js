@@ -354,6 +354,10 @@ class FilesApp extends LitElement {
             <h2 class="fy-empty__title">This folder is empty</h2>
             <p>${canWrite(this._folder) ? "Drop files here or use Upload to add some." : "Nothing has been added to this folder yet."}</p>
           </div>` : html`
+        ${canWrite(this._folder) ? html`
+          <div class="fy-dropzone" ?data-active=${this._dropping}>
+            ${icon(icons.upload)}<span>Drop files here to upload.</span>
+          </div>` : null}
         <table class="fy-files">
           <thead><tr>
             <th><input type="checkbox" class="fy-check" aria-label="Select all"
@@ -380,11 +384,7 @@ class FilesApp extends LitElement {
                     @click=${() => this._manageAccess(node)}>${icon(icons.people)}</button>` : null}</td>
               </tr>`)}
           </tbody>
-        </table>
-        ${canWrite(this._folder) ? html`
-          <div class="fy-dropzone" ?data-active=${this._dropping}>
-            ${icon(icons.upload)}<span>Drop files here to upload.</span>
-          </div>` : null}`}
+        </table>`}
         <fily-access-dialog></fily-access-dialog>
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
         <fily-folder-dialog></fily-folder-dialog>
