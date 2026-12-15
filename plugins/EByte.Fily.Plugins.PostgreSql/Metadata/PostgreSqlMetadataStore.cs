@@ -92,6 +92,33 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Node>> SearchNodesAsync(Guid userId, IReadOnlyCollection<string> groups, string text, int limit, CancellationToken cancellationToken)
+    {
+        var userIdText = userId.ToString();
+        var groupNames = groups.ToArray();
+        var pattern = "%" + text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        // shortcut: walks every node the person can reach and matches names without an index; fine for spaces of
+        // some 100k nodes, switch to a pg_trgm index plus an upward access check (or the full-text plug-in) beyond that.
+        return await filyDbContext.Nodes.FromSql($"""
+            with recursive roots as (
+                select n.* from fily_nodes n where n.owner_id = {userId} and n.parent_id is null
+                union
+                select n.* from fily_nodes n join fily_grants g on g.node_id = n.id
+                where (g.principal_kind = {(short)PrincipalKind.User} and g.principal_id = {userIdText})
+                   or (g.principal_kind = {(short)PrincipalKind.Group} and g.principal_id = any({groupNames}))),
+            tree as (
+                select * from roots where trashed is null
+                union
+                select c.* from fily_nodes c join tree on c.parent_id = tree.id where c.trashed is null)
+            select id, parent_id, owner_id, kind, name, size, blob_id, created, modified, trashed, trashed_by from tree
+            where parent_id is not null and name ilike {pattern}
+            order by kind, lower(name)
+            limit {limit}
+            """).AsNoTracking().ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<bool> TryAddNodeAsync(Node node, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);

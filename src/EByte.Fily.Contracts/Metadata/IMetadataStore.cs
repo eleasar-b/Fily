@@ -52,6 +52,18 @@ public interface IMetadataStore
     /// <returns>The nodes; empty for an empty or unknown folder.</returns>
     Task<IReadOnlyList<Node>> GetDescendantsAsync(Guid folderId, int limit, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Finds nodes by name in a person's own space and below the nodes granted to the person or to any of
+    /// the groups. Nodes in the trash, nodes below a folder in the trash and home folders are left out.
+    /// </summary>
+    /// <param name="userId">The person's account id.</param>
+    /// <param name="groups">The person's groups.</param>
+    /// <param name="text">The text the name must contain, compared case-insensitively; not a pattern.</param>
+    /// <param name="limit">The most nodes to return.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The nodes, folders first, then by name.</returns>
+    Task<IReadOnlyList<Node>> SearchNodesAsync(Guid userId, IReadOnlyCollection<string> groups, string text, int limit, CancellationToken cancellationToken);
+
     /// <summary>Adds a node unless its parent already holds a node with the same name.</summary>
     /// <param name="node">The node to add; its parent must exist.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>

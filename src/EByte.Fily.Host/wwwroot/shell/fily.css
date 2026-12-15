@@ -116,3 +116,14 @@
 .fy-spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: fy-spin .8s linear infinite; }
 @keyframes fy-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .fy-spin { animation-duration: 2.4s; } }
+
+/* Search field in the top bar, with its result list */
+.fy-shell__search { position: relative; }
+.fy-shell__search .fy-input::-webkit-search-cancel-button { display: none; }
+.fy-search__results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; margin: 0; padding: var(--space-1); list-style: none; max-height: 400px; overflow-y: auto; background: var(--surface-0); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); }
+.fy-search__results [role="option"] { display: flex; align-items: center; gap: var(--space-3); padding: 6px var(--space-3); border-radius: var(--radius-md); cursor: pointer; }
+.fy-search__results [role="option"]:hover, .fy-search__results [aria-selected="true"] { background: var(--surface-100); }
+.fy-search__text { display: flex; flex-direction: column; min-width: 0; }
+.fy-search__label, .fy-search__detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fy-search__detail { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.fy-search__empty { padding: var(--space-2) var(--space-3); color: var(--ink-muted); }

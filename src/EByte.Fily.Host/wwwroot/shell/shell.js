@@ -1,6 +1,8 @@
 // The Fily shell. It owns the frame (brand, navigation, main area) and the look; plug-in frontends
 // register into it through window.fily and render inside the main area. See README "Web UI".
 
+import { registerSearchProvider } from "./search.js";
+
 const navigationEntries = [];
 const nav = document.getElementById("nav");
 const main = document.getElementById("main");
@@ -45,6 +47,14 @@ window.fily = Object.freeze({
   registerNavigation(entry) {
     navigationEntries.push(entry);
   },
+
+  /**
+   * Adds a source of results for the search field in the top bar.
+   * @param {(text: string, signal: AbortSignal) => Promise<Array<{ label: string, detail?: string, icon?: string, href: string, download?: string }>>} provider
+   *   Returns what matches the text, best first. href: the path to open, or the file to download when
+   *   download (a file name) is set. detail: one line below the label, such as where it is. icon: SVG path data (24x24).
+   */
+  registerSearchProvider,
 
   /** Moves to another path of the web UI without reloading the page. */
   navigate(path) {

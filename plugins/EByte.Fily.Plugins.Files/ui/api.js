@@ -138,3 +138,8 @@ export function setLink(nodeId, settings) {
 export function removeLink(nodeId) {
   return request(`/${nodeId}/link`, { method: "DELETE" });
 }
+
+/** Folders and files whose name contains the text, own and shared: [{ id, parentId, kind, name, location, shared }]. */
+export function search(text, signal) {
+  return request(`/search?${new URLSearchParams({ q: text })}`, { signal });
+}
