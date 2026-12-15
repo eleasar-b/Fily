@@ -1,6 +1,8 @@
 // The search field in the top bar. The results come from GET /api/search, which asks every plug-in's
 // search provider (ISearchProvider).
 
+import { icon } from "./icon.js";
+
 const input = document.getElementById("search");
 const list = document.getElementById("search-results");
 let results = [];
@@ -17,9 +19,16 @@ function show(items, message) {
     li.id = `search-result-${index}`;
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", "false");
-    li.innerHTML = `<svg class="fy-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${item.icon ?? ""}"/></svg><span class="fy-search__text"><span class="fy-search__label"></span><span class="fy-search__detail"></span></span>`;
-    li.querySelector(".fy-search__label").textContent = item.title;
-    li.querySelector(".fy-search__detail").textContent = item.detail ?? "";
+    const text = document.createElement("span");
+    text.className = "fy-search__text";
+    const label = document.createElement("span");
+    label.className = "fy-search__label";
+    label.textContent = item.title;
+    const detail = document.createElement("span");
+    detail.className = "fy-search__detail";
+    detail.textContent = item.detail ?? "";
+    text.append(label, detail);
+    li.append(icon(item.icon), text);
     // mousedown, not click: the field must not lose focus and close the list first.
     li.addEventListener("mousedown", e => {
       e.preventDefault();
@@ -93,6 +102,7 @@ input.addEventListener("focus", () => {
   }
 });
 input.addEventListener("blur", () => {
+  clearTimeout(timer);
   controller?.abort();
   show([]);
 });

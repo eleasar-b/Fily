@@ -1,6 +1,7 @@
 // The Fily shell. It owns the frame (brand, navigation, main area) and the look; plug-in frontends
 // register into it through window.fily and render inside the main area. See README "Web UI".
 
+import { icon } from "./icon.js";
 import "./search.js";
 
 const navigationEntries = [];
@@ -69,8 +70,7 @@ function render() {
   const link = entry => {
     const a = document.createElement("a");
     a.href = entry.path;
-    a.innerHTML = `<svg class="fy-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${entry.icon ?? ""}"/></svg>`;
-    a.append(entry.label);
+    a.append(icon(entry.icon), entry.label);
     if (entry === current) {
       a.setAttribute("aria-current", "page");
     }

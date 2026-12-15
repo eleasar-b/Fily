@@ -27,7 +27,6 @@ public sealed class FilesPlugin : IPlugin
         services.AddSingleton<AccessService>();
         services.AddSingleton<NodeOperationService>();
         services.AddSingleton<TrashService>();
-        services.AddSingleton<SearchService>();
         services.AddSingleton<ISearchProvider, FileSearchProvider>();
         services.AddSingleton<ShareLinkService>();
         services.AddSingleton<PublicShareService>();
