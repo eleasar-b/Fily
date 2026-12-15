@@ -216,16 +216,9 @@ class SectionPanel {
 
       const changed = this._changes.has(row.field.key);
       row.element.style.background = changed ? "var(--primary-subtle)" : "";
-      if (!changed) {
-        row.help.textContent = "";
-      } else if (this._changes.get(row.field.key) === null) {
-        row.help.textContent = `Resets to ${row.field.isSecret ? "not set" : row.field.defaultValue || "empty"} when saved.`;
-      } else if (row.field.isSecret) {
-        row.help.textContent = "Changed, not saved yet.";
-      } else {
-        const was = row.field.value ?? "empty";
-        row.help.textContent = `Changed, not saved yet. Was ${was}${row.field.source === "Default" ? " (default)" : ""}.`;
-      }
+      row.help.textContent = changed && this._changes.get(row.field.key) === null
+        ? `Resets to ${row.field.isSecret ? "not set" : row.field.defaultValue || "empty"} when saved.`
+        : "";
     }
     if (lastVisible) {
       lastVisible.element.style.borderBottom = "";
