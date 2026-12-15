@@ -5,6 +5,11 @@ import { icon } from "./icon.js";
 import "./search.js";
 
 const navigationEntries = [];
+// The plug-in frontends whose plug-in is loaded now; only their navigation entries show.
+let activeApps = new Set();
+// The plug-in whose module runs right now: what it registers belongs to it.
+let loadingApp = null;
+const importedApps = new Set();
 const nav = document.getElementById("nav");
 const main = document.getElementById("main");
 
@@ -46,7 +51,7 @@ window.fily = Object.freeze({
    *   section: "Administration" puts the entry below the apps, under that heading.
    */
   registerNavigation(entry) {
-    navigationEntries.push(entry);
+    navigationEntries.push({ ...entry, app: loadingApp });
   },
 
   /** Moves to another path of the web UI without reloading the page. */
@@ -58,10 +63,11 @@ window.fily = Object.freeze({
 
 function render() {
   const path = location.pathname;
-  const current = navigationEntries.find(e => path === e.path || path.startsWith(e.path + "/"));
+  const visibleEntries = navigationEntries.filter(e => e.app === null || activeApps.has(e.app));
+  const current = visibleEntries.find(e => path === e.path || path.startsWith(e.path + "/"));
   if (!current) {
-    if (navigationEntries.length > 0) {
-      history.replaceState(null, "", navigationEntries[0].path);
+    if (visibleEntries.length > 0) {
+      history.replaceState(null, "", visibleEntries[0].path);
       render();
     }
     return;
@@ -76,12 +82,12 @@ function render() {
     }
     return a;
   };
-  const admin = navigationEntries.filter(e => e.section === "Administration");
+  const admin = visibleEntries.filter(e => e.section === "Administration");
   const label = document.createElement("div");
   label.className = "fy-shell__navlabel";
   label.textContent = "Administration";
   nav.replaceChildren(
-    ...navigationEntries.filter(e => !admin.includes(e)).map(link),
+    ...visibleEntries.filter(e => !admin.includes(e)).map(link),
     ...(admin.length > 0 ? [label, ...admin.map(link)] : []));
 
   let element = main.firstElementChild;
@@ -123,7 +129,36 @@ if (user.isAdmin) {
   await import("/shell/admin-users.js");
   await import("/shell/admin-plugins.js");
 }
-// Load every plug-in frontend; one that fails must not take the others down.
-const apps = await (await fetch("/api/shell/apps")).json();
-await Promise.all(apps.map(app => import(app.entry).catch(error => console.error(`Plug-in ${app.key}: ${error}`))));
-render();
+// Loads the frontends of the plug-ins that are loaded now and hides those of unloaded ones. A browser
+// cannot forget a module, so an app that comes back shows the entries it registered the first time.
+async function refreshApps() {
+  const response = await fetch("/api/shell/apps").catch(() => null);
+  if (!response?.ok) {
+    return;
+  }
+  const apps = await response.json();
+  // One after another, so every entry is put down to the app that registered it.
+  for (const app of apps.filter(a => !importedApps.has(a.key))) {
+    importedApps.add(app.key);
+    loadingApp = app.key;
+    try {
+      await import(app.entry);
+    } catch (error) {
+      // One that fails must not take the others down.
+      console.error(`Plug-in ${app.key}: ${error}`);
+    } finally {
+      loadingApp = null;
+    }
+  }
+  activeApps = new Set(apps.map(a => a.key));
+  render();
+}
+
+await refreshApps();
+// Plug-ins are loaded and unloaded while Fily runs: on the plug-ins page, and in other tabs or by others.
+addEventListener("fily:apps-changed", refreshApps);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    refreshApps();
+  }
+});

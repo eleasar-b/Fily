@@ -434,7 +434,9 @@ response, as names without a path.
 
 The host serves a small shell (`src/EByte.Fily.Host/wwwroot`): top bar, navigation, the design
 tokens and the `fy-*` component styles. Every plug-in with a frontend brings its own app as a
-JavaScript module; the shell finds them through `GET /api/shell/apps` and imports each one. The
+JavaScript module; the shell finds them through `GET /api/shell/apps` and imports each one. It
+asks again after a change on the plug-ins page and whenever the tab becomes visible, and hides the
+navigation entries of plug-ins that are no longer loaded. The
 browser paths of the shell are client routes: the host answers them with `index.html`. Share
 links (`/s/{token}`) get `share.html` instead, a public page without the shell that loads the Files
 plug-in's `share.js`; plug-in frontends are served without sign-in for it, as they hold no data.

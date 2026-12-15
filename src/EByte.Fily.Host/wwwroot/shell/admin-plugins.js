@@ -122,12 +122,20 @@ class AdminPlugins extends HTMLElement {
     }
     this._render();
     // While a change is on its way to the instances, look again soon.
-    if (this.isConnected && (this._loadError || this._plugins.some(p => stateOf(p).busy))) {
+    const busy = !this._loadError && this._plugins.some(p => stateOf(p).busy);
+    if (this.isConnected && (this._loadError || busy)) {
       this._timer = setTimeout(() => this._load(), 2000);
+    }
+    // Once it has arrived, the navigation shows the apps of the plug-ins that run now.
+    const changed = this._plugins?.find(p => p.id === this._changedId);
+    if (changed && !this._loadError && !stateOf(changed).busy) {
+      this._changedId = null;
+      dispatchEvent(new Event("fily:apps-changed"));
     }
   }
 
   async _change(plugin, action) {
+    this._changedId = plugin.id;
     this._errors.delete(plugin.id);
     const response = await fetch(`/api/admin/plugins/${plugin.id}/${action}`, { method: "POST" }).catch(() => null);
     if (!response?.ok) {
