@@ -32,6 +32,8 @@ services.AddHealthChecks();
 services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(jsonOptions => jsonOptions.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 services.ConfigureHttpJsonOptions(jsonOptions => jsonOptions.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 services.AddSingleton(TimeProvider.System);
+// The shell's file names carry no version, so browsers must ask again (ETag) and get a new release at once.
+services.Configure<StaticFileOptions>(staticFileOptions => staticFileOptions.OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache");
 services.AddSingleton<FilyStores>();
 services.AddSingleton<IFilyStores>(serviceProvider => serviceProvider.GetRequiredService<FilyStores>());
 services.AddSingleton<QuotaPolicy>();
