@@ -218,8 +218,7 @@ private repository this needs GitHub Pro):
 
 | Job | What it checks |
 | --- | --- |
-| Lint and scan | `dotnet format --verify-no-changes`, ESLint on the Files app (`npm run lint`), `helm lint` and kubeconform on the rendered chart, Trivy on the npm dependencies |
-| Build and test | `dotnet test` against PostgreSQL and SeaweedFS (S3), with a coverage report on the run's summary page |
+| Lint, build and test | `dotnet format --verify-no-changes`, ESLint on the Files app (`npm run lint`), `helm lint` and kubeconform on the rendered chart, Trivy on the npm dependencies; `dotnet test` against PostgreSQL and SeaweedFS (S3), with a coverage report on the run's summary page |
 | Kubernetes (kind) | `eng/kind/test.sh`, once with each blob store |
 | Image | Builds the image for `linux/amd64` and `linux/arm64`; Trivy on the image, including the NuGet packages of the host and the plug-ins |
 
