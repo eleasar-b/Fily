@@ -16,9 +16,9 @@ function endOfDay(dateValue) {
 }
 
 /**
- * The share dialog: creates a public link to a folder or file, with an optional password and expiry
- * date, shows and copies it, changes its settings and removes it. Changes to an existing link are saved
- * at once; there is no Save button. Open it with show(node); it fires "changed" when a link is created,
+ * The share dialog: opening it creates the public link to a folder or file if there is none yet; it
+ * sets an optional password and expiry date, shows and copies the link, and removes it (which closes
+ * the dialog). Changes are saved at once; there is no Save button. Open it with show(node); it fires "changed" when a link is created,
  * changed or removed.
  */
 class ShareDialog extends LitElement {
@@ -45,6 +45,10 @@ class ShareDialog extends LitElement {
     this.renderRoot.querySelector("dialog").showModal();
     try {
       this._link = await getLink(node.id);
+      if (!this._link) {
+        this._link = await setLink(node.id, { expires: null, passwordRequired: false, password: null });
+        this.dispatchEvent(new CustomEvent("changed"));
+      }
       this._applySettings(this._link);
     } catch (error) {
       this._error = error.message;
@@ -71,9 +75,9 @@ class ShareDialog extends LitElement {
     return this._passwordRequired && !this._link?.hasPassword && !this.renderRoot.querySelector("input[name=password]")?.value;
   }
 
-  /** Creates the link, or saves a changed setting of an existing one; does nothing without a link unless creating. */
-  async _save(create = false) {
-    if ((!this._link && !create) || this._passwordMissing) {
+  /** Saves the link's settings; waits while a password is asked for but not typed yet. */
+  async _save() {
+    if (!this._link || this._passwordMissing) {
       return;
     }
     const password = this.renderRoot.querySelector("input[name=password]")?.value || null;
@@ -91,12 +95,6 @@ class ShareDialog extends LitElement {
     }
   }
 
-  async _create() {
-    if (!this._askForPassword()) {
-      await this._save(true);
-    }
-  }
-
   /** Shows the error at the password field if a password is asked for but missing; returns whether it did. */
   _askForPassword() {
     if (!this._passwordMissing) {
@@ -111,9 +109,8 @@ class ShareDialog extends LitElement {
     try {
       await removeLink(this._node.id);
       this._link = null;
-      this._applySettings(null);
-      this._error = null;
       this.dispatchEvent(new CustomEvent("changed"));
+      this.renderRoot.querySelector("dialog").close();
     } catch (error) {
       this._error = error.message;
     }
@@ -179,16 +176,11 @@ class ShareDialog extends LitElement {
             </label>` : null}
           <div class="fy-field">
             <span class="fy-label">Link</span>
-            ${this._link ? html`
-              <div class="fy-row" style="flex-wrap: nowrap">
-                <input class="fy-input fy-input--mono" name="url" readonly .value=${this._url} aria-label="Share link">
-                <button type="button" class="fy-btn fy-btn--secondary" @click=${this._copy}>${icon(icons.copy)}${this._copied ? "Copied" : "Copy"}</button>
-              </div>
-              <span class="fy-help">Anyone with the link can view and download ${what}.</span>` : html`
-              <div class="fy-row">
-                <button type="button" class="fy-btn fy-btn--secondary" ?disabled=${!this._loaded} @click=${this._create}>${icon(icons.link)}Create link</button>
-              </div>
-              <span class="fy-help">Anyone with the link will be able to view and download ${what}, without signing in.</span>`}
+            <div class="fy-row" style="flex-wrap: nowrap">
+              <input class="fy-input fy-input--mono" name="url" readonly .value=${this._url} aria-label="Share link" placeholder=${this._loaded ? "" : "Creating link…"}>
+              <button type="button" class="fy-btn fy-btn--secondary" ?disabled=${!this._link} @click=${this._copy}>${icon(icons.copy)}${this._copied ? "Copied" : "Copy"}</button>
+            </div>
+            <span class="fy-help">Anyone with the link can view and download ${what}.</span>
           </div>
           ${this._error ? html`<p class="fy-help" style="color: var(--danger); margin: 0" role="alert">${this._error}</p>` : null}
         </div>
