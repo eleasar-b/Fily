@@ -14,10 +14,11 @@ internal static class OidcOptionsSetup
     /// <param name="configuration">The application's configuration.</param>
     public static void Configure(OpenIdConnectOptions openIdConnectOptions, IConfiguration configuration)
     {
-        openIdConnectOptions.Authority = configuration[OidcSettings.Authority];
-        openIdConnectOptions.ClientId = configuration[OidcSettings.ClientId];
-        openIdConnectOptions.ClientSecret = configuration[OidcSettings.ClientSecret];
-        openIdConnectOptions.RequireHttpsMetadata = configuration.GetValue(OidcSettings.RequireHttpsMetadata, true);
+        var oidcOptions = configuration.GetSection(OidcOptions.Section).Get<OidcOptions>() ?? new OidcOptions();
+        openIdConnectOptions.Authority = oidcOptions.Authority;
+        openIdConnectOptions.ClientId = oidcOptions.ClientId;
+        openIdConnectOptions.ClientSecret = oidcOptions.ClientSecret;
+        openIdConnectOptions.RequireHttpsMetadata = oidcOptions.RequireHttpsMetadata;
         openIdConnectOptions.SignInScheme = IdentityDefaults.SessionScheme;
         openIdConnectOptions.SignOutScheme = IdentityDefaults.SessionScheme;
         openIdConnectOptions.ResponseType = "code";

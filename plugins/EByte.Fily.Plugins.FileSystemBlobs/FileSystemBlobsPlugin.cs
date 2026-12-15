@@ -16,18 +16,15 @@ namespace EByte.Fily.Plugins.FileSystemBlobs;
 /// </summary>
 public sealed class FileSystemBlobsPlugin : IPlugin
 {
-    /// <summary>The configuration key of the folder that holds the blobs.</summary>
-    public const string RootPathKey = "Fily:FileSystemBlobs:RootPath";
-
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton<IBlobStore>(serviceProvider =>
         {
-            var rootPath = serviceProvider.GetRequiredService<IConfiguration>()[RootPathKey];
+            var rootPath = serviceProvider.GetRequiredService<IConfiguration>().GetSection(FileSystemBlobsOptions.Section).Get<FileSystemBlobsOptions>()?.RootPath;
             if (string.IsNullOrWhiteSpace(rootPath))
             {
-                throw new InvalidOperationException($"Set {RootPathKey} to the folder that holds the blobs.");
+                throw new InvalidOperationException($"Set {FileSystemBlobsOptions.Section}:RootPath to the folder that holds the blobs.");
             }
 
             return new FileSystemBlobStore(Path.GetFullPath(rootPath));

@@ -76,7 +76,8 @@ also change them on the settings page; the deployment still wins. From lowest to
 3. The settings page (stored by the database plug-in, secrets encrypted with Data Protection)
 4. Environment variables (`Fily__S3Blobs__Bucket`) and the command line
 
-A value the deployment sets is locked on the page, which names the environment variable. A plug-in
+Administrators find the page under Administration > Settings, one panel per section with its own
+Save. A value the deployment sets is locked on the page, which names the environment variable. A plug-in
 declares what the page shows with attributes on its settings class:
 
 ```csharp
@@ -424,6 +425,7 @@ A plug-in gets a frontend like the Files plug-in does:
 
 1. `<SplicerNpmBuild>true</SplicerNpmBuild>` in the project: the build runs `npm run build`, which
    writes the module into `wwwroot`. Splicer serves that folder at `/apps/{plug-in key in lower case}/`.
+   A small app needs no build: the settings plug-in keeps a plain module in `wwwroot`.
 2. `[assembly: SplicerWebPlugin(FrontendEntry = "index.js")]` names the module.
 3. The module registers itself with the shell through `window.fily`:
 

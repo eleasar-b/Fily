@@ -41,23 +41,23 @@ public sealed class SettingsService
     /// <param name="values">The new values by configuration key; <see langword="null"/> resets one.</param>
     /// <param name="userAccount">Who saves them.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>A message for each problem; empty when the values were saved.</returns>
-    public async Task<IReadOnlyList<string>> SaveAsync(string section, IReadOnlyDictionary<string, string?> values, UserAccount userAccount, CancellationToken cancellationToken)
+    /// <returns>Each problem with the settings it is about; empty when the values were saved.</returns>
+    public async Task<IReadOnlyList<SettingProblem>> SaveAsync(string section, IReadOnlyDictionary<string, string?> values, UserAccount userAccount, CancellationToken cancellationToken)
     {
         var settingsSection = _settingsLayer.Sections.FirstOrDefault(s => string.Equals(s.Section, section, StringComparison.OrdinalIgnoreCase));
         if (settingsSection is null)
         {
-            return [$"There is no settings section {section}."];
+            return [new SettingProblem([], $"There is no settings section {section}.")];
         }
 
-        var problems = new List<string>();
+        var problems = new List<SettingProblem>();
         var changes = new Dictionary<SettingDefinition, string?>();
         foreach (var (key, value) in values)
         {
             var settingDefinition = settingsSection.Settings.FirstOrDefault(d => string.Equals(d.Key, key, StringComparison.OrdinalIgnoreCase));
             if (settingDefinition is null)
             {
-                problems.Add($"{key} is not a setting of {settingsSection.Section}.");
+                problems.Add(new SettingProblem([key], $"{key} is not a setting of {settingsSection.Section}."));
             }
             else if (settingDefinition.IsSecret && value == "")
             {
@@ -66,11 +66,11 @@ public sealed class SettingsService
             }
             else if (settingDefinition.IsBootstrap)
             {
-                problems.Add($"{settingDefinition.Title} can only be set by the deployment, with {settingDefinition.Key.Replace(":", "__", StringComparison.Ordinal)}.");
+                problems.Add(new SettingProblem([settingDefinition.Key], $"{settingDefinition.Title} can only be set by the deployment, with {settingDefinition.Key.Replace(":", "__", StringComparison.Ordinal)}."));
             }
             else if (_settingsLayer.Describe(settingDefinition.Key).LockedBy is { } lockedBy)
             {
-                problems.Add($"{settingDefinition.Title} is set by {lockedBy}.");
+                problems.Add(new SettingProblem([settingDefinition.Key], $"{settingDefinition.Title} is set by {lockedBy}."));
             }
             else
             {

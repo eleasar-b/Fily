@@ -116,10 +116,11 @@ setInterval(async () => {
   }
 }, 5 * 60 * 1000);
 
-// Load every plug-in frontend; one that fails must not take the others down.
-const apps = await (await fetch("/api/shell/apps")).json();
-await Promise.all(apps.map(app => import(app.entry).catch(error => console.error(`Plug-in ${app.key}: ${error}`))));
+// The shell's own administration page first, so it leads that section of the navigation.
 if (user.isAdmin) {
   await import("/shell/admin-users.js");
 }
+// Load every plug-in frontend; one that fails must not take the others down.
+const apps = await (await fetch("/api/shell/apps")).json();
+await Promise.all(apps.map(app => import(app.entry).catch(error => console.error(`Plug-in ${app.key}: ${error}`))));
 render();

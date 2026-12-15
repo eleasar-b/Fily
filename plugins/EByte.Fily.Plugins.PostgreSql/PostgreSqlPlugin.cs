@@ -31,9 +31,6 @@ namespace EByte.Fily.Plugins.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlPlugin : IPlugin
 {
-    /// <summary>The configuration key of the connection string.</summary>
-    public const string ConnectionStringKey = "Fily:PostgreSql:ConnectionString";
-
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
     {
@@ -74,9 +71,9 @@ public sealed class PostgreSqlPlugin : IPlugin
 
     private static string ReadConnectionString(IConfiguration configuration)
     {
-        var connectionString = configuration[ConnectionStringKey];
+        var connectionString = configuration.GetSection(PostgreSqlOptions.Section).Get<PostgreSqlOptions>()?.ConnectionString;
         return string.IsNullOrWhiteSpace(connectionString)
-            ? throw new InvalidOperationException($"Set {ConnectionStringKey} to the PostgreSQL connection string.")
+            ? throw new InvalidOperationException($"Set {PostgreSqlOptions.Section}:ConnectionString to the PostgreSQL connection string.")
             : connectionString;
     }
 }

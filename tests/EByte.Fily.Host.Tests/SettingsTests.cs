@@ -107,13 +107,20 @@ public sealed class SettingsTests : IDisposable
         using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
 
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = "Howdy", ["Fily:SettingsProbe:Limit"] = "11" }, "The field Upper limit must be between 1 and 10.");
-        await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Limit"] = "many" }, "Limit");
+        await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Limit"] = "many" }, "Upper limit must be a whole number.");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Endpoint"] = "https://other.example" }, "Fily__SettingsProbe__Endpoint");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Locked"] = "ui" }, "is set by");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Unknown"] = "x" }, "not a setting");
 
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:UseApiKey"] = "true" }, "API key");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Limit"] = "8", ["Fily:SettingsProbe:MaxLimit"] = "6" }, "must not be larger than the largest limit");
+
+        // Each problem names the settings it is about, so the page shows it under those fields.
+        using (var response = await admin.PutAsJsonAsync("/api/settings/" + Section, new { values = new Dictionary<string, string?> { ["Fily:SettingsProbe:Limit"] = "8", ["Fily:SettingsProbe:MaxLimit"] = "6" } }))
+        {
+            var problem = Assert.Single((await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
+            Assert.Equal(["Fily:SettingsProbe:Limit", "Fily:SettingsProbe:MaxLimit"], problem.GetProperty("keys").EnumerateArray().Select(k => k.GetString()));
+        }
 
         Assert.Empty((await filyTestServer.SettingsStore.LoadAsync(CancellationToken.None)).Settings);
         // The required API key is hidden while it is not used, so it does not block other values.
@@ -178,6 +185,31 @@ public sealed class SettingsTests : IDisposable
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
         var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
         Assert.DoesNotContain(sections.EnumerateArray(), s => s.GetProperty("section").GetString() == Section);
+    }
+
+    /// <summary>A real plug-in's settings show up read-only, and the settings page is one of the shell's apps.</summary>
+    [Fact]
+    public async Task ShowsTheSettingsOfThePluginsAndServesThePage()
+    {
+        var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, "real"), TestPlugins.Settings, TestPlugins.FileSystemBlobs);
+        await using var filyTestServer = new FilyTestServer(pluginDirectory, new Dictionary<string, string>(), fakeMetadataAndLeases: true, fakeBlobs: true)
+        {
+            ExtraSettings = new Dictionary<string, string> { ["Fily:FileSystemBlobs:RootPath"] = Path.Combine(_workDirectory, "blobs") },
+        };
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+
+        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
+        var section = sections.EnumerateArray().Single(s => s.GetProperty("section").GetString() == "Fily:FileSystemBlobs");
+        var rootPath = Assert.Single(section.GetProperty("settings").EnumerateArray());
+        Assert.Equal("Infrastructure", section.GetProperty("stage").GetString());
+        Assert.True(rootPath.GetProperty("isBootstrap").GetBoolean());
+        Assert.Equal("Fily__FileSystemBlobs__RootPath", rootPath.GetProperty("environmentVariable").GetString());
+
+        var apps = await admin.GetFromJsonAsync<JsonElement>("/api/shell/apps");
+        var entry = apps.EnumerateArray().Single(a => a.GetProperty("key").GetString() == "Settings").GetProperty("entry").GetString();
+        using var script = await admin.GetAsync(entry);
+        Assert.Equal(HttpStatusCode.OK, script.StatusCode);
+        Assert.Contains("fily-settings", await script.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     /// <summary>The PostgreSQL store saves, replaces and removes values, and raises the version with each save.</summary>
