@@ -79,6 +79,11 @@ export function contentUrl(fileId) {
   return `/api/files/${fileId}/content`;
 }
 
+/** One ZIP archive of folders and files, streamed by the server. */
+export function zipUrl(nodeIds) {
+  return `/api/files/zip?${nodeIds.map(id => `ids=${id}`).join("&")}`;
+}
+
 /** The folder and the folders above it that the person may read, highest first. */
 export function getPath(folderId) {
   return request(`/folders/${folderId}/path`);

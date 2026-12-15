@@ -1,6 +1,7 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
+using EByte.Fily.Plugins.Files.Downloads;
 using EByte.Fily.Plugins.Files.Operations;
 using EByte.Fily.Plugins.Files.Sharing;
 using Microsoft.AspNetCore.Http;
@@ -21,18 +22,21 @@ public sealed class FilesController : ControllerBase
     private readonly AccessService _accessService;
     private readonly ShareLinkService _shareLinkService;
     private readonly NodeOperationService _nodeOperationService;
+    private readonly ZipDownloadService _zipDownloadService;
 
     /// <summary>Creates the controller.</summary>
     /// <param name="fileService">Reads and changes the file tree.</param>
     /// <param name="accessService">Shows and changes who has access.</param>
     /// <param name="shareLinkService">Shows and changes share links.</param>
     /// <param name="nodeOperationService">Renames, moves, copies and deletes.</param>
-    public FilesController(FileService fileService, AccessService accessService, ShareLinkService shareLinkService, NodeOperationService nodeOperationService)
+    /// <param name="zipDownloadService">Builds ZIP downloads.</param>
+    public FilesController(FileService fileService, AccessService accessService, ShareLinkService shareLinkService, NodeOperationService nodeOperationService, ZipDownloadService zipDownloadService)
     {
         _fileService = fileService;
         _accessService = accessService;
         _shareLinkService = shareLinkService;
         _nodeOperationService = nodeOperationService;
+        _zipDownloadService = zipDownloadService;
     }
 
     private UserAccount UserAccount => HttpContext.GetUserAccount();
@@ -106,6 +110,21 @@ public sealed class FilesController : ControllerBase
     {
         var (file, content) = await _fileService.OpenFileAsync(fileId, UserAccount, cancellationToken);
         return File(content, "application/octet-stream", file.Name, enableRangeProcessing: content.CanSeek);
+    }
+
+    /// <summary>
+    /// Downloads folders and files as one ZIP archive, streamed and uncompressed. Folders come with
+    /// everything below them that the person may read; the trash is left out.
+    /// </summary>
+    /// <param name="ids">The folders' and files' ids.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The archive.</returns>
+    [HttpGet("zip")]
+    public async Task<IActionResult> GetZip([FromQuery] Guid[] ids, CancellationToken cancellationToken)
+    {
+        var zipItems = await _zipDownloadService.CollectAsync(ids, UserAccount, cancellationToken);
+        await _zipDownloadService.SendAsync(zipItems, Response, cancellationToken);
+        return new EmptyResult();
     }
 
     /// <summary>

@@ -37,5 +37,10 @@ export function publicApi(token) {
     contentUrl(fileId) {
       return `${base}/files/${fileId}/content`;
     },
+
+    /** One ZIP archive of folders and files in the link. */
+    zipUrl(nodeIds) {
+      return `${base}/zip?${nodeIds.map(id => `ids=${id}`).join("&")}`;
+    },
   };
 }

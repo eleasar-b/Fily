@@ -238,7 +238,7 @@ public sealed class ShareLinkTests
         return httpClient;
     }
 
-    private static async Task<ShareLinkDto> SetLinkAsync(HttpClient httpClient, Guid nodeId, object settings)
+    internal static async Task<ShareLinkDto> SetLinkAsync(HttpClient httpClient, Guid nodeId, object settings)
     {
         using var httpResponseMessage = await httpClient.PutAsJsonAsync($"/api/files/{nodeId}/link", settings);
         Assert.Equal(HttpStatusCode.OK, httpResponseMessage.StatusCode);

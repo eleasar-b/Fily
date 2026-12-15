@@ -49,7 +49,9 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
         var blobUploadId = await _filyStores.Blobs.StartUploadAsync(cancellationToken);
         var now = _timeProvider.GetUtcNow();
         var uploadSession = new UploadSession(Guid.NewGuid(), uploadLength, blobUploadId, metadata, owner.Id, _userAccount.Id, now, now);
-        if (!await _filyStores.Metadata.TryAddUploadSessionAsync(uploadSession, _quotaPolicy.GetQuotaBytes(owner), cancellationToken))
+        // Content an upload replaces stops counting once the upload finishes, so only the growth needs room.
+        var quotaBytes = _quotaPolicy.GetQuotaBytes(owner) + uploadValidation.ReplacedBytes;
+        if (!await _filyStores.Metadata.TryAddUploadSessionAsync(uploadSession, quotaBytes, cancellationToken))
         {
             await _filyStores.Blobs.AbortUploadAsync(blobUploadId, cancellationToken);
             // tusdotnet answers 400 Bad Request; it keeps 413 to itself.

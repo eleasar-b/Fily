@@ -1,3 +1,4 @@
+using EByte.Fily.Plugins.Files.Downloads;
 using EByte.Fily.Plugins.Files.Sharing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -19,12 +20,15 @@ public sealed class PublicSharesController : ControllerBase
     private const string UnlockCookieName = "fily_link";
 
     private readonly PublicShareService _publicShareService;
+    private readonly ZipDownloadService _zipDownloadService;
 
     /// <summary>Creates the controller.</summary>
     /// <param name="publicShareService">Opens share links.</param>
-    public PublicSharesController(PublicShareService publicShareService)
+    /// <param name="zipDownloadService">Builds ZIP downloads.</param>
+    public PublicSharesController(PublicShareService publicShareService, ZipDownloadService zipDownloadService)
     {
         _publicShareService = publicShareService;
+        _zipDownloadService = zipDownloadService;
     }
 
     private string? UnlockTicket => Request.Cookies[UnlockCookieName];
@@ -80,5 +84,18 @@ public sealed class PublicSharesController : ControllerBase
     {
         var (file, content) = await _publicShareService.OpenFileAsync(token, fileId, UnlockTicket, cancellationToken);
         return File(content, "application/octet-stream", file.Name, enableRangeProcessing: content.CanSeek);
+    }
+
+    /// <summary>Downloads folders and files in the link as one ZIP archive, streamed and uncompressed.</summary>
+    /// <param name="token">The link's token.</param>
+    /// <param name="ids">The folders' and files' ids.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The archive.</returns>
+    [HttpGet("zip")]
+    public async Task<IActionResult> GetZip(string token, [FromQuery] Guid[] ids, CancellationToken cancellationToken)
+    {
+        var zipItems = await _zipDownloadService.CollectSharedAsync(token, ids, UnlockTicket, cancellationToken);
+        await _zipDownloadService.SendAsync(zipItems, Response, cancellationToken);
+        return new EmptyResult();
     }
 }

@@ -26,15 +26,19 @@ class UploadList extends LitElement {
     this.shadowRoot.adoptedStyleSheets = [window.fily.styles];
   }
 
-  /** Starts uploading files into a folder. */
-  add(files, parentId) {
+  /**
+   * Starts uploading files into a folder. A file whose name is in replaceIds (name to file id) replaces
+   * that file's content instead of becoming a new file.
+   */
+  add(files, parentId, replaceIds = new Map()) {
     for (const file of files) {
       const item = { file, sent: 0, state: "uploading", error: null };
+      const replace = replaceIds.get(file.name);
       item.upload = new Upload(file, {
         endpoint: "/api/uploads",
         chunkSize: ChunkSize,
         retryDelays: [0, 1000, 3000, 5000, 10000, 20000],
-        metadata: { filename: file.name, parentId },
+        metadata: replace ? { filename: file.name, replace } : { filename: file.name, parentId },
         removeFingerprintOnSuccess: true,
         onProgress: sent => { item.sent = sent; this.requestUpdate(); },
         onError: error => { item.state = "failed"; item.error = error.message; this.requestUpdate(); },
@@ -51,8 +55,9 @@ class UploadList extends LitElement {
   }
 
   async _start(item) {
-    // Only resume an upload of the same file into the same folder; the target is fixed when it is created.
-    const previous = (await item.upload.findPreviousUploads()).find(p => p.metadata.parentId === item.upload.options.metadata.parentId);
+    // Only resume an upload of the same file to the same target; the target is fixed when it is created.
+    const { parentId, replace } = item.upload.options.metadata;
+    const previous = (await item.upload.findPreviousUploads()).find(p => p.metadata.parentId === parentId && p.metadata.replace === replace);
     if (previous) {
       item.upload.resumeFromPreviousUpload(previous);
     }
