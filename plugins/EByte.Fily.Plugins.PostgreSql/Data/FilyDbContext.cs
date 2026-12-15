@@ -36,6 +36,9 @@ internal sealed class FilyDbContext : DbContext
     /// <summary>Gets the blobs no node uses any more, until the host's cleanup deletes them.</summary>
     public DbSet<OrphanedBlob> OrphanedBlobs => Set<OrphanedBlob>();
 
+    /// <summary>Gets the thumbnails made for blobs.</summary>
+    public DbSet<BlobThumbnail> Thumbnails => Set<BlobThumbnail>();
+
     /// <summary>Gets the Data Protection keys all pods share.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
@@ -93,6 +96,11 @@ internal sealed class FilyDbContext : DbContext
             entityTypeBuilder.ToTable("fily_orphaned_blobs");
             entityTypeBuilder.HasKey(o => o.BlobId);
             entityTypeBuilder.HasIndex(o => o.Orphaned);
+        });
+        modelBuilder.Entity<BlobThumbnail>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_thumbnails");
+            entityTypeBuilder.HasKey(t => t.BlobId);
         });
         modelBuilder.Entity<DataProtectionKey>(entityTypeBuilder =>
         {

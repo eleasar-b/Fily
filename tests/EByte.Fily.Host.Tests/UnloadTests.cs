@@ -10,13 +10,13 @@ namespace EByte.Fily.Host.Tests;
 public sealed class UnloadTests
 {
     /// <summary>
-    /// After an upload, a listing, a share link opened with its password and a search, unloading the files
+    /// After an upload, a listing, a share link opened with its password, a search and a thumbnail, unloading the files
     /// plug-in frees it and its API is gone.
     /// </summary>
     [Fact]
     public async Task UnloadsTheFilesPluginAfterUse()
     {
-        await using var filyTestServer = new FilyTestServer();
+        await using var filyTestServer = FilyTestServer.WithPlugins(TestPlugins.Thumbnails);
         using var httpClient = filyTestServer.CreateClient();
         var location = await TusTestClient.CreateUploadAsync(httpClient, "a.txt", 3);
         await TusTestClient.PatchAsync(httpClient, location, 0, "abc"u8.ToArray());
@@ -49,6 +49,13 @@ public sealed class UnloadTests
         }
 
         Assert.NotEmpty((await httpClient.GetFromJsonAsync<SearchResultResponse[]>("/api/search?q=txt"))!);
+
+        // The files plug-in asked the thumbnails plug-in's generator: it must still unload.
+        var image = await FileOperationTests.UploadAsync(httpClient, file.ParentId, "photo.png", TestImages.Png600By400);
+        using (var thumbnail = await httpClient.GetAsync($"/api/files/{image.Id}/thumbnail"))
+        {
+            Assert.Equal(HttpStatusCode.OK, thumbnail.StatusCode);
+        }
 
         // The test server finishes a request on this thread, so this method can run on top of the
         // stack frames of the request that just ended; they would keep the plug-in alive.

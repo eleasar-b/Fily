@@ -1,7 +1,8 @@
 import { LitElement, html } from "lit";
 import { formatSize } from "./format.js";
-import { contentUrl, getShared } from "./api.js";
+import { contentUrl, getShared, thumbnailUrl } from "./api.js";
 import { icons } from "./icons.js";
+import { fileIcon } from "./preview.js";
 import { icon } from "./svg-icon.js";
 
 /** Shared with me: the folders and files others have given the person access to. */
@@ -39,7 +40,7 @@ class SharedApp extends LitElement {
                 <td class="fy-name">
                   ${node.kind === "Folder"
                     ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a class="fy-truncate" href="/files/${node.id}" style="color: inherit" title=${node.name}>${node.name}</a></span>`
-                    : html`<span>${icon(icons.file)}<a class="fy-truncate" href=${contentUrl(node.id)} download=${node.name} style="color: inherit" title=${node.name}>${node.name}</a></span>`}
+                    : html`<span>${fileIcon(node, thumbnailUrl)}<a class="fy-truncate" href=${contentUrl(node.id)} download=${node.name} style="color: inherit" title=${node.name}>${node.name}</a></span>`}
                 </td>
                 <td>${node.kind === "Folder" ? "" : formatSize(node.size)}</td>
                 <td>${node.access}</td>

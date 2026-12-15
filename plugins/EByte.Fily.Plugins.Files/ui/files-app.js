@@ -1,9 +1,10 @@
 import { LitElement, html } from "lit";
 import { live } from "lit/directives/live.js";
 import { formatDate, formatSize } from "./format.js";
-import { contentUrl, copyNode, createFolder, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode, zipUrl } from "./api.js";
+import { contentUrl, copyNode, createFolder, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode, thumbnailUrl, zipUrl } from "./api.js";
 import { folderName } from "./folder-path.js";
 import { icons } from "./icons.js";
+import { fileIcon } from "./preview.js";
 import { icon } from "./svg-icon.js";
 import "./access-dialog.js";
 import "./folder-dialog.js";
@@ -329,7 +330,7 @@ class FilesApp extends LitElement {
     return html`
       ${node.kind === "Folder"
         ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a class="fy-truncate" href="/files/${node.id}" title=${node.name}>${node.name}</a>${this._badge(node)}</span>`
-        : html`<span>${icon(icons.file)}<a class="fy-truncate" href=${contentUrl(node.id)} download=${node.name} title=${node.name}>${node.name}</a>${this._badge(node)}</span>`}`;
+        : html`<span>${fileIcon(node, thumbnailUrl)}<a class="fy-truncate" href=${contentUrl(node.id)} download=${node.name} title=${node.name}>${node.name}</a>${this._badge(node)}</span>`}`;
   }
 
   _badge(node) {

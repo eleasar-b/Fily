@@ -2,6 +2,7 @@ import { LitElement, html } from "lit";
 import { formatSize, isShortName } from "./format.js";
 import { publicApi } from "./public-api.js";
 import { icons } from "./icons.js";
+import { fileIcon } from "./preview.js";
 import { icon } from "./svg-icon.js";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -141,7 +142,7 @@ class SharePage extends LitElement {
                   <td class="fy-name">
                     ${node.kind === "Folder"
                       ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a class="fy-truncate" href="?folder=${node.id}" title=${node.name} @click=${e => this._open(e, node.id)}>${node.name}</a></span>`
-                      : html`<span>${icon(icons.file)}<a class="fy-truncate" href=${this._api.contentUrl(node.id)} download=${node.name} title=${node.name}>${node.name}</a></span>`}
+                      : html`<span>${fileIcon(node, id => this._api.thumbnailUrl(id))}<a class="fy-truncate" href=${this._api.contentUrl(node.id)} download=${node.name} title=${node.name}>${node.name}</a></span>`}
                   </td>
                   <td>${node.kind === "Folder" ? `${node.itemCount ?? 0} ${node.itemCount === 1 ? "item" : "items"}` : formatSize(node.size)}</td>
                   <td>${dateFormat.format(new Date(node.modified))}</td>
