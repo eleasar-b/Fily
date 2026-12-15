@@ -18,6 +18,7 @@ Status: early development.
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
 | `plugins/EByte.Fily.Plugins.S3Blobs` | Blob store in an S3 bucket (Amazon S3, MinIO, Ceph, SeaweedFS, Garage) |
 | `plugins/EByte.Fily.Plugins.Settings` | The settings page's API: shows and saves the settings plug-ins declare |
+| `plugins/EByte.Fily.Plugins.ApiDocs` | The API page for administrators: an OpenAPI document of the host and the loaded plug-ins, shown in Swagger UI (`ui`) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
 | `Dockerfile` | The image: host plus built-in plug-ins in `/app/plugins` |
 | `charts/fily` | Helm chart |
@@ -240,7 +241,7 @@ private repository this needs GitHub Pro):
 
 | Job | What it checks |
 | --- | --- |
-| Lint, build and test | `dotnet format --verify-no-changes`, ESLint on the Files app (`npm run lint`), `helm lint` and kubeconform on the rendered chart, Trivy on the npm dependencies; `dotnet test` against PostgreSQL and SeaweedFS (S3), with a coverage report on the run's summary page |
+| Lint, build and test | `dotnet format --verify-no-changes`, ESLint on the Files app and the API page (`npm run lint`), `helm lint` and kubeconform on the rendered chart, Trivy on the npm dependencies; `dotnet test` against PostgreSQL and SeaweedFS (S3), with a coverage report on the run's summary page |
 | Kubernetes (kind) | `eng/kind/test.sh`, once with each blob store |
 | Image | Builds the image for `linux/amd64` and `linux/arm64`; Trivy on the image, including the NuGet packages of the host and the plug-ins |
 
@@ -468,6 +469,10 @@ The other extension points (file actions, New menu, file viewers) come later.
 ## HTTP API
 
 Every call needs a session (see [Sign-in](#sign-in)), except those below `/api/files/public`.
+Administrators find the API of the running installation, with the plug-ins loaded now, on the API
+page (API documentation plug-in): `GET /api/apidocs/openapi.json` returns it as an OpenAPI 3.1
+document, built anew for each request, so plug-ins loaded or unloaded since then show up or go away.
+It leaves out the tus endpoint below.
 
 | Method and path | What |
 | --- | --- |

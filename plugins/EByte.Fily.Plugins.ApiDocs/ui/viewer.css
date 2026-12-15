@@ -1,0 +1,25 @@
+/* Swagger UI in Fily's look: Fily's font and primary color. Swagger UI has no dark theme, so the dark
+   one inverts its light colors and turns the hues back. */
+html, body { margin: 0; background: var(--surface-0); }
+.swagger-ui, .swagger-ui .opblock-tag, .swagger-ui .opblock .opblock-summary-description,
+.swagger-ui .opblock .opblock-summary-operation-id, .swagger-ui .opblock .opblock-summary-path,
+.swagger-ui .btn, .swagger-ui table thead tr td, .swagger-ui table thead tr th, .swagger-ui .parameter__name,
+.swagger-ui .response-col_status, .swagger-ui .tab li, .swagger-ui .opblock-description-wrapper p,
+.swagger-ui .markdown p, .swagger-ui .renderedMarkdown p, .swagger-ui .model-title, .swagger-ui section.models h4,
+.swagger-ui .filter .operation-filter-input, .swagger-ui label, .swagger-ui select, .swagger-ui input {
+  font-family: var(--font-sans);
+}
+.swagger-ui { color: var(--ink); }
+.swagger-ui .wrapper { max-width: none; padding: 0 var(--space-4); }
+/* The API page shows the title and the download link above the frame. */
+.swagger-ui .information-container { display: none; }
+.swagger-ui .filter-container .filter { padding-top: var(--space-4); }
+.swagger-ui .opblock-tag { font-size: 18px; }
+.swagger-ui .opblock .opblock-summary-path { font-size: 14px; }
+.swagger-ui .filter .operation-filter-input { margin: 0; width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.swagger-ui .btn { border-radius: var(--radius-md); box-shadow: none; }
+.swagger-ui .btn.execute { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.swagger-ui .opblock, .swagger-ui section.models { border-radius: var(--radius-md); box-shadow: none; }
+.swagger-ui a.nostyle, .swagger-ui .opblock-tag { color: var(--ink); }
+html.dark { background: #0e1316; }
+html.dark body { background: #fff; filter: invert(0.93) hue-rotate(180deg); }

@@ -54,8 +54,10 @@ jobs:
         run: dotnet format Fily.slnx --verify-no-changes
 
       - name: ESLint
-        working-directory: plugins/EByte.Fily.Plugins.Files
-        run: npm ci --ignore-scripts && npm run lint
+        run: |
+          for plugin in plugins/EByte.Fily.Plugins.Files plugins/EByte.Fily.Plugins.ApiDocs; do
+            (cd "$plugin" && npm ci --ignore-scripts && npm run lint) || exit 1
+          done
 
       # Pinned by checksum: Dependabot does not update these two, bump them by hand
       - name: Install Trivy and kubeconform
