@@ -113,6 +113,7 @@ public sealed class SettingsTests : IDisposable
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Unknown"] = "x" }, "not a setting");
 
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:UseApiKey"] = "true" }, "API key");
+        await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Limit"] = "8", ["Fily:SettingsProbe:MaxLimit"] = "6" }, "must not be larger than the largest limit");
 
         Assert.Empty((await filyTestServer.SettingsStore.LoadAsync(CancellationToken.None)).Settings);
         // The required API key is hidden while it is not used, so it does not block other values.

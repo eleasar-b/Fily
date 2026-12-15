@@ -161,6 +161,13 @@ internal sealed class SettingsLayer : ISettingsLayer
             }
         }
 
+        // Rules over several settings run once each setting is valid on its own, as Validator does it.
+        if (problems.Count == 0 && options is IValidatableObject validatableObject)
+        {
+            var validationContext = new ValidationContext(options) { DisplayName = type.Name };
+            problems.AddRange(validatableObject.Validate(validationContext).Select(r => r.ErrorMessage ?? $"The settings of {section} are not valid."));
+        }
+
         return problems;
     }
 

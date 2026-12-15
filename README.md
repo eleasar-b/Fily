@@ -103,7 +103,9 @@ public sealed class MailOptions
 - `[VisibleWhen(nameof(RequiresSignIn), true)]`: shown only while another setting of the class has
   that value, such as user name and password only when the SMTP server needs sign-in. A hidden
   setting keeps its saved value; the plug-in decides with the switch whether to use it.
-- Data annotations (`[Range]`, `[Required]`, ...) are checked before anything is saved.
+- Data annotations (`[Range]`, `[Required]`, ...) are checked before anything is saved, and so are
+  rules over several settings in `IValidatableObject.Validate` once each setting is valid on its
+  own. Hidden settings (`[VisibleWhen]`) are not checked.
 
 **Rule: a setting whose wrong value can lock the installation out is `[Bootstrap]`.** That covers
 every infrastructure connection and its credentials: database, blob store endpoint, bucket, key

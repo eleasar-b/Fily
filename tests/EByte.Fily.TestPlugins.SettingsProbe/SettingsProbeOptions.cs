@@ -5,7 +5,7 @@ namespace EByte.Fily.TestPlugins.SettingsProbe;
 
 /// <summary>One setting of every kind the settings page knows.</summary>
 [Settings(Section, Title = "Settings probe")]
-public sealed class SettingsProbeOptions
+public sealed class SettingsProbeOptions : IValidatableObject
 {
     /// <summary>The configuration section.</summary>
     public const string Section = "Fily:SettingsProbe";
@@ -35,6 +35,10 @@ public sealed class SettingsProbeOptions
     [Range(1, 10)]
     public int Limit { get; set; } = 5;
 
+    /// <summary>Gets or sets the largest value <see cref="Limit"/> may have.</summary>
+    [Setting("Largest limit")]
+    public int MaxLimit { get; set; } = 10;
+
     /// <summary>Gets or sets a value only the deployment can set.</summary>
     [Setting("Endpoint")]
     [Bootstrap]
@@ -43,4 +47,13 @@ public sealed class SettingsProbeOptions
     /// <summary>Gets or sets a value the tests set in the deployment, so it is locked.</summary>
     [Setting("Locked")]
     public string Locked { get; set; } = "default";
+
+    /// <inheritdoc />
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Limit > MaxLimit)
+        {
+            yield return new ValidationResult("Upper limit must not be larger than the largest limit.", [nameof(Limit), nameof(MaxLimit)]);
+        }
+    }
 }
