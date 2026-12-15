@@ -75,12 +75,12 @@ internal sealed class SettingsLayer : ISettingsLayer
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> Validate(string section, IReadOnlyDictionary<string, string?> values)
+    public IReadOnlyList<SettingProblem> Validate(string section, IReadOnlyDictionary<string, string?> values)
     {
         var settingsSection = Sections.FirstOrDefault(s => string.Equals(s.Section, section, StringComparison.OrdinalIgnoreCase));
         if (settingsSection is null || !_pluginHost.IsLoaded(settingsSection.PluginKey))
         {
-            return [$"No loaded plug-in declares the settings section {section}."];
+            return [new SettingProblem([], $"No loaded plug-in declares the settings section {section}.")];
         }
 
         var proposed = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -120,7 +120,7 @@ internal sealed class SettingsLayer : ISettingsLayer
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static List<string> ValidateWith(System.Reflection.Assembly assembly, string section, Dictionary<string, string?> proposed)
+    private static List<SettingProblem> ValidateWith(Assembly assembly, string section, Dictionary<string, string?> proposed)
     {
         var type = SettingsSchemaReader.FindType(assembly, section);
         if (type is null)
@@ -133,14 +133,13 @@ internal sealed class SettingsLayer : ISettingsLayer
         {
             new ConfigurationBuilder().AddInMemoryCollection(proposed).Build().GetSection(section).Bind(options);
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException)
         {
-            // Names the key and the type; the inner message names neither.
-            return [ex.Message];
+            return FindUnconvertibleValues(type, section, proposed);
         }
 
         // Not Validator.TryValidateObject: its attribute cache would keep the plug-in's type for good.
-        var problems = new List<string>();
+        var problems = new List<SettingProblem>();
         foreach (var property in type.GetProperties())
         {
             // A setting the page hides keeps whatever it has: a required password of a switched-off sign-in must not block saving.
@@ -156,7 +155,7 @@ internal sealed class SettingsLayer : ISettingsLayer
             {
                 if (validationAttribute.GetValidationResult(value, validationContext) is { } validationResult)
                 {
-                    problems.Add(validationResult.ErrorMessage ?? $"{property.Name} is not valid.");
+                    problems.Add(new SettingProblem([section + ":" + property.Name], validationResult.ErrorMessage ?? $"{property.Name} is not valid."));
                 }
             }
         }
@@ -165,10 +164,44 @@ internal sealed class SettingsLayer : ISettingsLayer
         if (problems.Count == 0 && options is IValidatableObject validatableObject)
         {
             var validationContext = new ValidationContext(options) { DisplayName = type.Name };
-            problems.AddRange(validatableObject.Validate(validationContext).Select(r => r.ErrorMessage ?? $"The settings of {section} are not valid."));
+            problems.AddRange(validatableObject.Validate(validationContext).Select(r => new SettingProblem(
+                r.MemberNames.Select(m => section + ":" + m).ToList(),
+                r.ErrorMessage ?? $"The settings of {section} are not valid.")));
         }
 
         return problems;
+    }
+
+    // Binds one setting at a time, to tell which values do not fit their type, such as "many" for a number.
+    private static List<SettingProblem> FindUnconvertibleValues(Type type, string section, Dictionary<string, string?> proposed)
+    {
+        var problems = new List<SettingProblem>();
+        foreach (var property in type.GetProperties())
+        {
+            var key = section + ":" + property.Name;
+            var values = proposed.Where(p => p.Key.StartsWith(key, StringComparison.OrdinalIgnoreCase)).ToDictionary();
+            try
+            {
+                new ConfigurationBuilder().AddInMemoryCollection(values).Build().GetSection(section).Bind(Activator.CreateInstance(type)!);
+            }
+            catch (InvalidOperationException)
+            {
+                var title = property.GetCustomAttribute<SettingAttribute>()?.Title ?? property.Name;
+                problems.Add(new SettingProblem([key], $"{title} must be {Describe(property.PropertyType)}."));
+            }
+        }
+
+        return problems.Count > 0 ? problems : [new SettingProblem([], $"The settings of {section} cannot be read.")];
+    }
+
+    private static string Describe(Type propertyType)
+    {
+        var valueType = Nullable.GetUnderlyingType(propertyType) ?? propertyType;
+        return valueType.IsEnum ? "one of " + string.Join(", ", Enum.GetNames(valueType))
+            : valueType == typeof(bool) ? "true or false"
+            : Type.GetTypeCode(valueType) is TypeCode.Single or TypeCode.Double or TypeCode.Decimal ? "a number"
+            : Type.GetTypeCode(valueType) is >= TypeCode.SByte and <= TypeCode.UInt64 ? "a whole number"
+            : "a valid value";
     }
 
     private static string LockName(IConfigurationProvider configurationProvider, string key)

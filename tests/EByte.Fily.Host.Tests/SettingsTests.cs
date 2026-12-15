@@ -107,13 +107,20 @@ public sealed class SettingsTests : IDisposable
         using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
 
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = "Howdy", ["Fily:SettingsProbe:Limit"] = "11" }, "The field Upper limit must be between 1 and 10.");
-        await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Limit"] = "many" }, "Limit");
+        await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Limit"] = "many" }, "Upper limit must be a whole number.");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Endpoint"] = "https://other.example" }, "Fily__SettingsProbe__Endpoint");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Locked"] = "ui" }, "is set by");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Unknown"] = "x" }, "not a setting");
 
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:UseApiKey"] = "true" }, "API key");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Limit"] = "8", ["Fily:SettingsProbe:MaxLimit"] = "6" }, "must not be larger than the largest limit");
+
+        // Each problem names the settings it is about, so the page shows it under those fields.
+        using (var response = await admin.PutAsJsonAsync("/api/settings/" + Section, new { values = new Dictionary<string, string?> { ["Fily:SettingsProbe:Limit"] = "8", ["Fily:SettingsProbe:MaxLimit"] = "6" } }))
+        {
+            var problem = Assert.Single((await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
+            Assert.Equal(["Fily:SettingsProbe:Limit", "Fily:SettingsProbe:MaxLimit"], problem.GetProperty("keys").EnumerateArray().Select(k => k.GetString()));
+        }
 
         Assert.Empty((await filyTestServer.SettingsStore.LoadAsync(CancellationToken.None)).Settings);
         // The required API key is hidden while it is not used, so it does not block other values.

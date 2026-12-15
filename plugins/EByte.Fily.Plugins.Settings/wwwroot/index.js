@@ -133,7 +133,7 @@ class SectionPanel {
       element("label", { className: "fy-label", htmlFor: id, textContent: field.title }),
       field.description ? element("span", { className: "fy-help", textContent: field.description }) : null,
       help);
-    const row = { field, help, element: element("div", { style: rowStyle }, left) };
+    const row = { field, help, error: element("span", { className: "fy-help", id: `${id}-error`, style: "color: var(--danger)" }), element: element("div", { style: rowStyle }, left) };
     const lockedBy = field.lockedBy ?? (field.isBootstrap ? field.environmentVariable : null);
 
     if (lockedBy !== null) {
@@ -155,6 +155,8 @@ class SectionPanel {
     }
 
     const change = value => {
+      // A field that is edited again drops its old problems.
+      this._problems = this._problems.filter(p => !p.keys.some(k => k.toLowerCase() === field.key.toLowerCase()));
       if (value === (field.isSecret ? "" : field.value ?? "")) {
         this._changes.delete(field.key);
       } else {
@@ -165,7 +167,7 @@ class SectionPanel {
 
     if (field.type === "Boolean") {
       row.input = element("input", { id, type: "checkbox", className: "fy-toggle", checked: field.value === "true", onchange: e => change(String(e.target.checked)) });
-      row.element.append(element("div", { className: "fy-row", style: "justify-content: flex-end" }, row.input));
+      row.element.append(element("div", { className: "fy-stack", style: "gap: 4px; align-items: flex-end" }, row.input, row.error));
       return row;
     }
 
@@ -199,7 +201,7 @@ class SectionPanel {
       }, icon(icons.reset)));
       controls.lastChild.setAttribute("aria-label", label);
     }
-    row.element.append(element("div", { className: "fy-stack", style: "gap: 4px" }, controls));
+    row.element.append(element("div", { className: "fy-stack", style: "gap: 4px" }, controls, row.error));
     return row;
   }
 
@@ -231,7 +233,25 @@ class SectionPanel {
       lastVisible.element.style.borderBottom = "";
     }
 
-    this._alert.replaceChildren(...this._problems.map(problem => element("p", { style: "margin: 8px 0", textContent: problem })));
+    // A problem goes under the fields it is about, if they are shown; the rest goes to the top of the panel.
+    const shown = new Set();
+    for (const row of this._rows) {
+      const messages = row.element.style.display === "none" || !row.input
+        ? []
+        : this._problems.filter(p => p.keys.some(k => k.toLowerCase() === row.field.key.toLowerCase()));
+      messages.forEach(p => shown.add(p));
+      row.error.textContent = messages.map(p => p.message).join(" ");
+      if (row.input) {
+        row.input.style.borderColor = messages.length > 0 ? "var(--danger)" : "";
+        row.input.toggleAttribute("aria-invalid", messages.length > 0);
+        if (messages.length > 0) {
+          row.input.setAttribute("aria-describedby", row.error.id);
+        } else {
+          row.input.removeAttribute("aria-describedby");
+        }
+      }
+    }
+    this._alert.replaceChildren(...this._problems.filter(p => !shown.has(p)).map(p => element("p", { style: "margin: 8px 0", textContent: p.message })));
     if (this._saving) {
       const button = element("button", { className: "fy-btn fy-btn--secondary fy-btn--sm", disabled: true, style: "gap: 6px" },
         element("span", { className: "fy-spin" }), element("span", { role: "status", textContent: "Saving" }));
@@ -261,9 +281,9 @@ class SectionPanel {
     }
 
     const dialog = element("dialog", { className: "fy fy-dialog", style: "padding: 0", onclose: () => dialog.remove() },
-      element("div", { className: "fy-dialog__head" }, element("h2", { className: "fy-dialog__title", id: `${this.id}-restart`, textContent: `Restart ${this.section.title}?` })),
+      element("div", { className: "fy-dialog__head" }, element("h2", { className: "fy-dialog__title", id: `${this.id}-restart`, textContent: "Restart needed" })),
       element("div", { className: "fy-dialog__body" },
-        element("p", { style: "margin: 0", textContent: `${restarting.map(f => f.title).join(", ")} ${restarting.length === 1 ? "applies" : "apply"} only after a restart. Saving restarts ${this.section.title} on every server; requests that are running finish first.` })),
+        element("p", { style: "margin: 0", textContent: "Some of these settings apply only after a restart. Saving restarts this part of Fily on every server; requests that are running finish first." })),
       element("div", { className: "fy-dialog__foot" },
         element("button", { className: "fy-btn fy-btn--ghost", textContent: "Cancel", onclick: () => dialog.close() }),
         element("button", { className: "fy-btn fy-btn--primary", textContent: "Save and restart", onclick: () => { dialog.close(); this._save(); } })));
@@ -292,7 +312,7 @@ class SectionPanel {
     }
 
     const problems = await response?.json().catch(() => null);
-    this._problems = Array.isArray(problems) ? problems : [`Fily could not save the settings (${response?.status ?? "no connection"}).`];
+    this._problems = Array.isArray(problems) ? problems : [{ keys: [], message: `Fily could not save the settings (${response?.status ?? "no connection"}).` }];
     this._update();
   }
 }
