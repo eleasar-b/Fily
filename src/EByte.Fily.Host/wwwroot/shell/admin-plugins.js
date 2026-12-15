@@ -213,7 +213,7 @@ class AdminPlugins extends HTMLElement {
     const meta = [plugin.version, plugin.authors].filter(Boolean);
     const error = this._errors.get(plugin.id);
     return element("article", { className: "fy-panel", ariaLabel: plugin.name, style: "display: flex; flex-direction: column" },
-      element("div", { className: "fy-stack", style: `gap: 8px; padding: 16px; flex: 1;${state.loaded || state.busy || state.problem || plugin.loaded ? "" : " opacity: .72;"}` },
+      element("div", { className: "fy-stack", style: "gap: 8px; padding: 16px; flex: 1" },
         element("div", { className: "fy-row", style: "gap: 8px; flex-wrap: nowrap; align-items: flex-start" },
           element("h2", { className: "card-title", title: plugin.key, textContent: plugin.name }), badge),
         meta.length > 0 ? element("div", { className: "fy-row", style: "gap: 6px; font-size: 12px; line-height: 16px; color: var(--ink-muted)", textContent: meta.join(" · ") }) : null,
