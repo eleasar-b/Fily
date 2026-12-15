@@ -21,5 +21,7 @@ html, body { margin: 0; background: var(--surface-0); }
 .swagger-ui .btn.execute { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .swagger-ui .opblock, .swagger-ui section.models { border-radius: var(--radius-md); box-shadow: none; }
 .swagger-ui a.nostyle, .swagger-ui .opblock-tag { color: var(--ink); }
-html.dark { background: #0e1316; }
-html.dark body { background: #fff; filter: invert(0.93) hue-rotate(180deg); }
+/* On the root, so the whole frame gets one background, also below the content. */
+html.dark { filter: invert(0.95) hue-rotate(180deg); }
+html.dark, html.dark body { background: #fff; }
+.swagger-ui .wrapper:last-child { padding-bottom: var(--space-4); }
