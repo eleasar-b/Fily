@@ -31,7 +31,7 @@ internal sealed class PluginSearchProvider : ISearchProvider
             .OrderBy(p => p.DisplayName.Contains(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
             .Take(limit)
-            .Select(p => new SearchResult("plugin", p.Id.ToString(), p.DisplayName, "Plug-ins", PlugIcon, $"/admin/plugins?q={Uri.EscapeDataString(p.DisplayName)}"))
+            .Select(p => new SearchResult("plugin", p.Id.ToString(), p.DisplayName, "Plug-ins", PlugIcon, $"/admin/plugins?q={Uri.EscapeDataString(p.Key)}"))
             .ToList();
         return Task.FromResult(results);
     }

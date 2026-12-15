@@ -263,8 +263,10 @@ class AdminPlugins extends HTMLElement {
       problems: p => stateOf(p).problem,
     };
     const query = this._query.trim().toLowerCase();
+    // A whole key (as the search links with) shows only that plug-in, not others whose key contains it.
+    const exact = plugins.some(p => p.key.toLowerCase() === query);
     const shown = plugins.filter(filters[this._show])
-      .filter(p => query === "" || [p.name, p.key, p.authors].some(text => text?.toLowerCase().includes(query)));
+      .filter(p => query === "" || (exact ? p.key.toLowerCase() === query : [p.name, p.key, p.authors].some(text => text?.toLowerCase().includes(query))));
     const segment = (key, label) => element("button", {
       ariaPressed: String(this._show === key),
       textContent: `${label} ${plugins.filter(filters[key]).length}`,

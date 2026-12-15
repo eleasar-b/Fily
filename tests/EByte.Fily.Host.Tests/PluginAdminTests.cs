@@ -68,7 +68,7 @@ public sealed class PluginAdminTests : IDisposable
 
         var found = Assert.Single(adminDocument.RootElement.EnumerateArray(), r => r.GetProperty("type").GetString() == "plugin");
         Assert.Equal("Event echo, for tests", found.GetProperty("title").GetString());
-        Assert.Equal("/admin/plugins?q=Event%20echo%2C%20for%20tests", found.GetProperty("url").GetString());
+        Assert.Equal($"/admin/plugins?q={EchoKey}", found.GetProperty("url").GetString());
         Assert.DoesNotContain(userDocument.RootElement.EnumerateArray(), r => r.GetProperty("type").GetString() == "plugin");
     }
 
