@@ -24,6 +24,7 @@ function show(items, message) {
     const label = document.createElement("span");
     label.className = "fy-search__label";
     label.textContent = item.title;
+    li.title = item.title;
     const detail = document.createElement("span");
     detail.className = "fy-search__detail";
     detail.textContent = item.detail ?? "";

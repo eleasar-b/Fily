@@ -77,8 +77,8 @@ class FolderDialog extends LitElement {
         <div class="fy-dialog__body">
           <nav class="fy-crumbs" aria-label="Folder path">
             ${this._path.map((folder, i) => i === this._path.length - 1
-              ? html`<span aria-current="page">${this._crumb(folder)}</span>`
-              : html`<a href="#" @click=${e => { e.preventDefault(); this._open(folder.id); }}>${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
+              ? html`<span aria-current="page" title=${this._crumb(folder)}>${this._crumb(folder)}</span>`
+              : html`<a href="#" @click=${e => { e.preventDefault(); this._open(folder.id); }} title=${this._crumb(folder)}>${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
           </nav>
           <table class="fy-files">
             <tbody>
@@ -86,7 +86,7 @@ class FolderDialog extends LitElement {
                 <tr>
                   <td class="fy-name">
                     <span><span class="fy-folder">${icon(icons.folder)}</span>
-                    <a href="#" style="color: inherit" @click=${e => { e.preventDefault(); this._open(folder.id); }}>${folder.name}</a></span>
+                    <a class="fy-truncate" href="#" style="color: inherit" title=${folder.name} @click=${e => { e.preventDefault(); this._open(folder.id); }}>${folder.name}</a></span>
                   </td>
                 </tr>`)}
             </tbody>

@@ -187,9 +187,9 @@ class FilesApp extends LitElement {
 
   async _moveOrCopy(copy) {
     const nodes = this._selectedNodes;
-    const what = nodes.length === 1 ? `“${nodes[0].name}”` : `${nodes.length} items`;
+    const what = nodes.length === 1 ? html`“<span class="fy-truncate" title=${nodes[0].name}>${nodes[0].name}</span>”` : `${nodes.length} items`;
     const folderId = await this.renderRoot.querySelector("fily-folder-dialog").pick({
-      title: `${copy ? "Copy" : "Move"} ${what} to`,
+      title: html`${copy ? "Copy" : "Move"} ${what} to`,
       action: copy ? "Copy here" : "Move here",
       folderId: this._folder.id,
     });
@@ -289,15 +289,15 @@ class FilesApp extends LitElement {
     if (this._renaming === node.id) {
       return html`
         <form @submit=${e => this._rename(e, node)}>
-          <input class="fy-input" style="max-width: 320px" name="rename" aria-label="New name for ${node.name}" required .value=${node.name}
+          <input class="fy-input" style="max-width: 320px" name="rename" aria-label="New name for ${node.name}" required maxlength="255" .value=${node.name}
             @keydown=${e => { if (e.key === "Escape") { this._renaming = null; } }} @blur=${() => { this._renaming = null; }}>
         </form>`;
     }
 
     return html`
       ${node.kind === "Folder"
-        ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="/files/${node.id}">${node.name}</a>${this._badge(node)}</span>`
-        : html`<span>${icon(icons.file)}<a href=${contentUrl(node.id)} download=${node.name}>${node.name}</a>${this._badge(node)}</span>`}`;
+        ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a class="fy-truncate" href="/files/${node.id}" title=${node.name}>${node.name}</a>${this._badge(node)}</span>`
+        : html`<span>${icon(icons.file)}<a class="fy-truncate" href=${contentUrl(node.id)} download=${node.name} title=${node.name}>${node.name}</a>${this._badge(node)}</span>`}`;
   }
 
   _badge(node) {
@@ -320,9 +320,9 @@ class FilesApp extends LitElement {
         <div class="fy-shell__bar">
           <nav class="fy-crumbs" aria-label="Folder path">
             ${this._path.map((folder, i) => i === this._path.length - 1
-              ? html`<span aria-current="page">${this._crumb(folder)}</span>`
+              ? html`<span aria-current="page" title=${this._crumb(folder)}>${this._crumb(folder)}</span>`
               : html`<a href="/files/${folder.id}" @dragover=${this._dropHandlers(folder).dragover} @dragleave=${this._dropHandlers(folder).dragleave}
-                  @drop=${this._dropHandlers(folder).drop} style=${this._dropTarget === folder.id ? "outline: 2px solid var(--primary)" : ""}>${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
+                  @drop=${this._dropHandlers(folder).drop} style=${this._dropTarget === folder.id ? "outline: 2px solid var(--primary)" : ""} title=${this._crumb(folder)}>${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
           </nav>
           <div class="fy-row">
             ${canShare(this._folder) && this._folder.parentId ? html`
@@ -341,7 +341,7 @@ class FilesApp extends LitElement {
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
         ${this._creating ? html`
           <form class="fy-row" @submit=${this._createFolder}>
-            <input class="fy-input" style="max-width: 320px" name="name" aria-label="Folder name" placeholder="Folder name" required>
+            <input class="fy-input" style="max-width: 320px" name="name" aria-label="Folder name" placeholder="Folder name" required maxlength="255">
             <button class="fy-btn fy-btn--primary" ?disabled=${!canWrite(this._folder)}>Create</button>
             <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
           </form>` : null}

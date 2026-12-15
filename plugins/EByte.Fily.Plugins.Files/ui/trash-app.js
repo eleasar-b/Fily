@@ -78,7 +78,7 @@ class TrashApp extends LitElement {
             ${items.map(item => html`
               <tr>
                 <td class="fy-name">
-                  <span>${item.kind === "Folder" ? html`<span class="fy-folder">${icon(icons.folder)}</span>` : icon(icons.file)}${item.name}</span>
+                  <span>${item.kind === "Folder" ? html`<span class="fy-folder">${icon(icons.folder)}</span>` : icon(icons.file)}<span class="fy-truncate" title=${item.name}>${item.name}</span></span>
                 </td>
                 <td>${item.kind === "Folder" ? "" : formatSize(item.size)}</td>
                 ${this._confirming === item.id ? this._confirmRow(item) : html`

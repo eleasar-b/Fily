@@ -8,6 +8,6 @@ export function locationLink(item) {
   const own = item.ownerId === window.fily.user.id;
   const text = item.location ? (own ? `My files/${item.location}` : item.location) : (own ? "My files" : "Shared with me");
   return item.folderId
-    ? html`<a href="/files/${item.folderId}" style="color: inherit">${text}</a>`
-    : html`<span class="fy-muted">${text}</span>`;
+    ? html`<a class="fy-truncate" href="/files/${item.folderId}" style="color: inherit" title=${text}>${text}</a>`
+    : html`<span class="fy-truncate fy-muted" title=${text}>${text}</span>`;
 }

@@ -35,7 +35,7 @@ class RecentApp extends LitElement {
               ${(this._files ?? []).map(file => html`
                 <tr>
                   <td class="fy-name">
-                    <span>${icon(icons.file)}<a href=${contentUrl(file.id)} download=${file.name} style="color: inherit">${file.name}</a></span>
+                    <span>${icon(icons.file)}<a class="fy-truncate" href=${contentUrl(file.id)} download=${file.name} style="color: inherit" title=${file.name}>${file.name}</a></span>
                   </td>
                   <td>${locationLink(file)}</td>
                   <td>${formatSize(file.size)}</td>

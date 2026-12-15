@@ -32,8 +32,8 @@ class SharedApp extends LitElement {
               <tr>
                 <td class="fy-name">
                   ${node.kind === "Folder"
-                    ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a href="/files/${node.id}" style="color: inherit">${node.name}</a></span>`
-                    : html`<span>${icon(icons.file)}<a href=${contentUrl(node.id)} download=${node.name} style="color: inherit">${node.name}</a></span>`}
+                    ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a class="fy-truncate" href="/files/${node.id}" style="color: inherit" title=${node.name}>${node.name}</a></span>`
+                    : html`<span>${icon(icons.file)}<a class="fy-truncate" href=${contentUrl(node.id)} download=${node.name} style="color: inherit" title=${node.name}>${node.name}</a></span>`}
                 </td>
                 <td>${node.kind === "Folder" ? "" : formatSize(node.size)}</td>
                 <td>${node.access}</td>

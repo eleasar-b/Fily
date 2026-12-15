@@ -37,7 +37,10 @@ internal static class NodeName
         return null;
     }
 
-    /// <summary>Returns the <paramref name="number"/>-th alternative of a taken name: <c>report (2).pdf</c>.</summary>
+    /// <summary>
+    /// Returns the <paramref name="number"/>-th alternative of a taken name: <c>report (2).pdf</c>. The part before
+    /// the extension is shortened where needed, so the alternative is never longer than <see cref="MaxLength"/>.
+    /// </summary>
     /// <param name="name">The taken name.</param>
     /// <param name="number">The number to add, 2 or more.</param>
     /// <returns>The alternative name.</returns>
@@ -45,11 +48,19 @@ internal static class NodeName
     {
         var extension = Path.GetExtension(name);
         var stem = extension.Length == name.Length ? name : name[..^extension.Length];
-        if (stem.Length == 0)
+        var suffix = $" ({number})";
+        if (stem.Length == 0 || suffix.Length + extension.Length >= MaxLength)
         {
             (stem, extension) = (name, string.Empty);
         }
 
-        return $"{stem} ({number}){extension}";
+        var room = MaxLength - suffix.Length - extension.Length;
+        if (stem.Length > room)
+        {
+            // Never cut a surrogate pair in half.
+            stem = stem[..(char.IsHighSurrogate(stem[room - 1]) ? room - 1 : room)];
+        }
+
+        return $"{stem}{suffix}{extension}";
     }
 }
