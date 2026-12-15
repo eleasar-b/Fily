@@ -30,6 +30,7 @@ class ShareDialog extends LitElement {
     _expires: { state: true },
     _copied: { state: true },
     _error: { state: true },
+    _passwordError: { state: true },
   };
 
   connectedCallback() {
@@ -38,7 +39,7 @@ class ShareDialog extends LitElement {
   }
 
   async show(node) {
-    [this._node, this._link, this._loaded, this._copied, this._error] = [node, null, false, false, null];
+    [this._node, this._link, this._loaded, this._copied, this._error, this._passwordError] = [node, null, false, false, null, null];
     this._applySettings(null);
     await this.updateComplete;
     this.renderRoot.querySelector("dialog").showModal();
@@ -52,6 +53,7 @@ class ShareDialog extends LitElement {
   }
 
   _applySettings(link) {
+    this._passwordError = null;
     this._passwordRequired = link?.hasPassword ?? false;
     this._expires = link?.expires ? toDateValue(link.expires) : null;
     const password = this.renderRoot?.querySelector("input[name=password]");
@@ -90,11 +92,19 @@ class ShareDialog extends LitElement {
   }
 
   async _create() {
-    if (this._passwordMissing) {
-      this._error = "Enter a password, or turn the password off.";
-      return;
+    if (!this._askForPassword()) {
+      await this._save(true);
     }
-    await this._save(true);
+  }
+
+  /** Shows the error at the password field if a password is asked for but missing; returns whether it did. */
+  _askForPassword() {
+    if (!this._passwordMissing) {
+      return false;
+    }
+    this._passwordError = "Enter a password, or turn the password off.";
+    this.renderRoot.querySelector("input[name=password]").focus();
+    return true;
   }
 
   async _remove() {
@@ -122,8 +132,7 @@ class ShareDialog extends LitElement {
 
   _done() {
     // Closing now would leave the link open while the person thinks it asks for a password.
-    if (this._link && this._passwordMissing) {
-      this._error = "Enter a password, or turn the password off.";
+    if (this._link && this._askForPassword()) {
       return;
     }
     this.renderRoot.querySelector("dialog").close();
@@ -147,13 +156,15 @@ class ShareDialog extends LitElement {
           <label class="fy-switch">
             <span><span class="fy-label">Password</span><br><span class="fy-help">Ask for a password before opening.</span></span>
             <input type="checkbox" class="fy-toggle" .checked=${this._passwordRequired} ?disabled=${!this._loaded}
-              @change=${async e => { this._passwordRequired = e.target.checked; await this.updateComplete; this._save(); }}>
+              @change=${async e => { this._passwordRequired = e.target.checked; this._passwordError = null; await this.updateComplete; this._save(); }}>
           </label>
           ${this._passwordRequired ? html`
-            <form class="fy-field" @submit=${this._passwordChanged}>
+            <form class="fy-field ${this._passwordError ? "fy-field--error" : ""}" @submit=${this._passwordChanged}>
               <label class="fy-label" for="password">${this._link?.hasPassword ? "New password" : "Password"}</label>
               <input class="fy-input" type="password" id="password" name="password" autocomplete="new-password" maxlength="256"
-                placeholder=${this._link?.hasPassword ? "Leave empty to keep the current one" : ""} @change=${() => this._save()}>
+                placeholder=${this._link?.hasPassword ? "Leave empty to keep the current one" : ""} aria-invalid=${this._passwordError ? "true" : "false"}
+                aria-describedby="password-error" @input=${() => { this._passwordError = null; }} @change=${() => this._save()}>
+              ${this._passwordError ? html`<span class="fy-help" id="password-error">${this._passwordError}</span>` : null}
             </form>` : null}
           <label class="fy-switch">
             <span><span class="fy-label">Expiry date</span><br><span class="fy-help">The link stops working after this date.</span></span>
