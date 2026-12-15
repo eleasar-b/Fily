@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Search;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Host.DataProtection;
 using EByte.Fily.Host.Hosting;
@@ -42,6 +43,7 @@ services.AddSingleton<StorageCleanup>();
 services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<StorageCleanup>());
 services.AddSingleton<PluginManager>();
 services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<PluginManager>());
+services.AddSingleton<ISearchProvider, PluginSearchProvider>();
 services.AddFilyIdentity();
 
 var webApplication = webApplicationBuilder.Build();

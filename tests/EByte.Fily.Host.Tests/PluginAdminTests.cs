@@ -55,6 +55,23 @@ public sealed class PluginAdminTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, unloadResponse.StatusCode);
     }
 
+    /// <summary>The search finds installed plug-ins for administrators only, and opens the Plug-ins page filtered to them.</summary>
+    [Fact]
+    public async Task SearchFindsPluginsForAdministratorsOnly()
+    {
+        await using var filyTestServer = Pod();
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+        using var user = TestUsers.CreateClient(filyTestServer, "alice");
+
+        using var adminDocument = JsonDocument.Parse(await admin.GetStringAsync("/api/search?q=event%20ECHO"));
+        using var userDocument = JsonDocument.Parse(await user.GetStringAsync("/api/search?q=event%20ECHO"));
+
+        var found = Assert.Single(adminDocument.RootElement.EnumerateArray(), r => r.GetProperty("type").GetString() == "plugin");
+        Assert.Equal("Event echo, for tests", found.GetProperty("title").GetString());
+        Assert.Equal("/admin/plugins?q=Event%20echo%2C%20for%20tests", found.GetProperty("url").GetString());
+        Assert.DoesNotContain(userDocument.RootElement.EnumerateArray(), r => r.GetProperty("type").GetString() == "plugin");
+    }
+
     /// <summary>
     /// Unloading on one pod unloads the plug-in on every pod and frees its memory, a new pod starts
     /// without it, and loading and reloading reach every pod too.

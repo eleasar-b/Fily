@@ -102,7 +102,8 @@ class AdminPlugins extends HTMLElement {
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" }).adoptedStyleSheets = [window.fily.styles, pageStyles];
       this._show = "all";
-      this._query = "";
+      // The search links here with ?q= to show one plug-in.
+      this._query = new URLSearchParams(location.search).get("q") ?? "";
       this._errors = new Map();
       this._closed = new Set();
       this._load();
