@@ -61,6 +61,11 @@ export function getTrash() {
   return request("/trash");
 }
 
+/** How long the trash keeps what is in it: { days }. */
+export function getTrashRetention() {
+  return request("/trash/retention");
+}
+
 export function restoreNode(nodeId) {
   return request(`/trash/${nodeId}/restore`, { method: "POST" });
 }

@@ -73,7 +73,7 @@
 .fy-files .fy-name a { color: inherit; text-decoration: none; }
 .fy-files .fy-name a:hover { text-decoration: underline; }
 /* Where files dragged in from the desktop can be dropped */
-.fy-dropzone { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); color: var(--ink-muted); }
+.fy-dropzone { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); color: var(--ink-muted); }
 .fy-dropzone[data-active] { border-color: var(--primary); background: var(--primary-subtle); color: var(--ink); }
 
 /* Upload progress (tus) */

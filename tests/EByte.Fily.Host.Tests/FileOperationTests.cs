@@ -105,7 +105,7 @@ public sealed class FileOperationTests
         var names = (await TusTestClient.GetRootChildrenAsync(httpClient)).Select(n => n.Name);
 
         Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
-        Assert.Equal((folder.Id, ""), (Assert.Single(trash).Id, trash[0].Location));
+        Assert.Equal((folder.Id, "", (int?)3), (Assert.Single(trash).Id, trash[0].Location, trash[0].ItemCount));
         Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
         Assert.Equal(["Docs", "Docs (2)"], names.Order());
         Assert.NotEqual(replacement.Id, folder.Id);
@@ -129,7 +129,7 @@ public sealed class FileOperationTests
         Assert.Equal("abc"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{copy.Id}/content"));
     }
 
-    /// <summary>The cleanup removes what has been in the trash longer than the retention, and nothing newer.</summary>
+    /// <summary>The cleanup removes what has been in the trash longer than the retention, and nothing newer; the API tells the retention.</summary>
     [Fact]
     public async Task EmptiesTheTrashAfterTheRetention()
     {
@@ -147,6 +147,7 @@ public sealed class FileOperationTests
 
         Assert.Equal(1, nodeCount);
         Assert.Equal(recent.Id, Assert.Single((await httpClient.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!).Id);
+        Assert.Equal(7, (await httpClient.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/files/trash/retention")).GetProperty("days").GetInt32());
     }
 
     /// <summary>

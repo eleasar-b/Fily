@@ -2,6 +2,7 @@ using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
+using Microsoft.Extensions.Configuration;
 
 namespace EByte.Fily.Plugins.Files.Trash;
 
@@ -12,16 +13,30 @@ namespace EByte.Fily.Plugins.Files.Trash;
 /// </summary>
 public sealed class TrashService
 {
+    // The host's setting; its cleanup removes trash older than this and refuses invalid values at start.
+    private const string RetentionDaysSetting = "Fily:Trash:RetentionDays";
+    private const int DefaultRetentionDays = 30;
+
     private readonly IFilyStores _filyStores;
     private readonly TimeProvider _timeProvider;
+    private readonly IConfiguration _configuration;
 
     /// <summary>Creates the service.</summary>
     /// <param name="filyStores">The stores.</param>
     /// <param name="timeProvider">The clock.</param>
-    public TrashService(IFilyStores filyStores, TimeProvider timeProvider)
+    /// <param name="configuration">The host's settings.</param>
+    public TrashService(IFilyStores filyStores, TimeProvider timeProvider, IConfiguration configuration)
     {
         _filyStores = filyStores;
         _timeProvider = timeProvider;
+        _configuration = configuration;
+    }
+
+    /// <summary>Returns how many days a folder or file stays in the trash before it is removed for good.</summary>
+    /// <returns>The days.</returns>
+    public int GetRetentionDays()
+    {
+        return int.TryParse(_configuration[RetentionDaysSetting], out var days) && days > 0 ? days : DefaultRetentionDays;
     }
 
     /// <summary>Returns what is in the person's trash.</summary>
@@ -34,6 +49,7 @@ public sealed class TrashService
         var trashedNodes = await metadata.GetTrashAsync(userAccount.Id, cancellationToken);
         var nodesById = (await metadata.GetNodesWithAncestorsAsync([.. trashedNodes.Select(n => n.Id)], cancellationToken)).ToDictionary(n => n.Id);
         var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);
+        var childCounts = await metadata.GetChildCountsAsync([.. trashedNodes.Where(n => n.Kind == NodeKind.Folder).Select(n => n.Id)], cancellationToken);
         var trashItems = new List<TrashItem>();
         foreach (var trashedNode in trashedNodes)
         {
@@ -46,7 +62,8 @@ public sealed class TrashService
             if (IsRestorable(path, grants, userAccount))
             {
                 var location = string.Join('/', path.Skip(1).SkipLast(1).Select(n => n.Name));
-                trashItems.Add(new TrashItem(trashedNode.Id, trashedNode.Kind, trashedNode.Name, trashedNode.Size, location, trashedNode.OwnerId, trashedNode.Trashed!.Value));
+                trashItems.Add(new TrashItem(trashedNode.Id, trashedNode.Kind, trashedNode.Name, trashedNode.Size, location, trashedNode.OwnerId, trashedNode.Trashed!.Value,
+                    trashedNode.Kind == NodeKind.Folder ? childCounts.GetValueOrDefault(trashedNode.Id) : null));
             }
         }
 

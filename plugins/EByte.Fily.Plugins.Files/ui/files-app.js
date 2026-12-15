@@ -273,15 +273,16 @@ class FilesApp extends LitElement {
     const nodes = this._selectedNodes;
     const removable = canWrite(this._folder) && !this._busy;
     return html`
-      <div class="fy-row" role="toolbar" aria-label="Selected items">
-        <span class="fy-muted">${nodes.length} selected</span>
+      <div class="fy-row" style="flex-wrap: nowrap; min-width: 0; min-height: var(--control-height); overflow-x: auto" role="toolbar" aria-label="Selected items">
+        <span class="fy-muted" style="white-space: nowrap">${nodes.length} selected</span>
         <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${!removable || nodes.length !== 1} @click=${this._startRenaming}>${icon(icons.rename)}Rename</button>
         <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${!removable} @click=${() => this._moveOrCopy(false)}>${icon(icons.move)}Move to…</button>
         <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${this._busy} @click=${() => this._moveOrCopy(true)}>${icon(icons.copy)}Copy to…</button>
         <a class="fy-btn fy-btn--secondary fy-btn--sm" style="text-decoration: none" download
           href=${nodes.length === 1 && nodes[0].kind === "File" ? contentUrl(nodes[0].id) : zipUrl(nodes.map(n => n.id))}>${icon(icons.download)}Download</a>
         <button class="fy-btn fy-btn--danger fy-btn--sm" ?disabled=${!removable} @click=${this._delete}>${icon(icons.trash)}Delete</button>
-        <button class="fy-btn fy-btn--ghost fy-btn--sm" @click=${() => this._toggleAll(false)}>Clear selection</button>
+        <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Clear selection" title="Clear selection"
+          @click=${() => this._toggleAll(false)}>${icon(icons.close)}</button>
       </div>`;
   }
 
@@ -318,13 +319,14 @@ class FilesApp extends LitElement {
     return html`
       <div class="fy fy-stack" @dragover=${this._filesOver} @dragleave=${this._filesLeave} @drop=${this._filesDropped}>
         <div class="fy-shell__bar">
-          <nav class="fy-crumbs" aria-label="Folder path">
+          <nav class="fy-crumbs" aria-label="Folder path" style=${this._selected.size > 0 ? "flex-shrink: 0" : ""}>
             ${this._path.map((folder, i) => i === this._path.length - 1
               ? html`<span aria-current="page" title=${this._crumb(folder)}>${this._crumb(folder)}</span>`
               : html`<a href="/files/${folder.id}" @dragover=${this._dropHandlers(folder).dragover} @dragleave=${this._dropHandlers(folder).dragleave}
                   @drop=${this._dropHandlers(folder).drop} style=${this._dropTarget === folder.id ? "outline: 2px solid var(--primary)" : ""} title=${this._crumb(folder)}>${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
           </nav>
-          <div class="fy-row">
+          <!-- A selection swaps the folder actions for its own, in the same row, so the table does not move. -->
+          ${this._selected.size > 0 ? this._selectionBar() : html`<div class="fy-row">
             ${canShare(this._folder) && this._folder.parentId ? html`
               <button class="fy-btn fy-btn--secondary" @click=${() => this._share(this._folder)}>${icon(icons.link)}Share</button>` : null}
             ${this._folder?.access === "Manage" && this._folder.parentId ? html`
@@ -335,8 +337,8 @@ class FilesApp extends LitElement {
             <button class="fy-btn fy-btn--primary" @click=${this._pickFiles} ?disabled=${!canWrite(this._folder)}>
               ${icon(icons.upload)}Upload
             </button>
-            <input type="file" multiple hidden @change=${this._filesPicked}>
-          </div>
+          </div>`}
+          <input type="file" multiple hidden @change=${this._filesPicked}>
         </div>
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
         ${this._creating ? html`
@@ -346,7 +348,6 @@ class FilesApp extends LitElement {
             <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
           </form>` : null}
         <fily-upload-list @uploaded=${this._load}></fily-upload-list>
-        ${this._selected.size > 0 ? this._selectionBar() : null}
         <table class="fy-files">
           <thead><tr>
             <th><input type="checkbox" class="fy-check" aria-label="Select all"
@@ -377,7 +378,7 @@ class FilesApp extends LitElement {
         ${this._folder && this._children.length === 0 ? html`<p class="fy-muted">This folder is empty.</p>` : null}
         ${canWrite(this._folder) ? html`
           <div class="fy-dropzone" ?data-active=${this._dropping}>
-            ${icon(icons.upload)}<span>Drop files here to upload. A large upload that stopped continues where it left off when you add the same file again.</span>
+            ${icon(icons.upload)}<span>Drop files here to upload.</span>
           </div>` : null}
         <fily-access-dialog></fily-access-dialog>
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
