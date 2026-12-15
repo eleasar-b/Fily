@@ -190,6 +190,20 @@ public sealed class FileService
         throw new NameConflictException($"Found no free name for '{fileName}'.");
     }
 
+    /// <summary>
+    /// Gives a file the content of a finished upload and removes the upload. The old content's blob is
+    /// deleted later by the host's cleanup, unless another node still uses it.
+    /// </summary>
+    /// <param name="uploadSession">The finished upload.</param>
+    /// <param name="fileId">The file whose content the upload replaces.</param>
+    /// <param name="blobId">The id of the upload's blob.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns><see langword="false"/> if the file was removed for good while the upload ran.</returns>
+    public Task<bool> TryReplaceContentAsync(UploadSession uploadSession, Guid fileId, string blobId, CancellationToken cancellationToken)
+    {
+        return _filyStores.Metadata.TryCompleteReplacementAsync(uploadSession.Id, fileId, blobId, uploadSession.Length, _timeProvider.GetUtcNow(), cancellationToken);
+    }
+
     /// <summary>Returns a node with the person's access to it, which must be at least <paramref name="requiredAccessLevel"/>.</summary>
     /// <param name="nodeId">The node's id.</param>
     /// <param name="nodeKind">The kind the node must have.</param>

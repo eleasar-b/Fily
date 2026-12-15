@@ -42,6 +42,16 @@ public interface IMetadataStore
     /// <returns>Each node and folder once, in no particular order; unknown ids are left out.</returns>
     Task<IReadOnlyList<Node>> GetNodesWithAncestorsAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Returns the nodes below a folder, not the folder itself, in no particular order. Nodes in the trash
+    /// and everything below them are left out.
+    /// </summary>
+    /// <param name="folderId">The folder's id.</param>
+    /// <param name="limit">The most nodes to return.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The nodes; empty for an empty or unknown folder.</returns>
+    Task<IReadOnlyList<Node>> GetDescendantsAsync(Guid folderId, int limit, CancellationToken cancellationToken);
+
     /// <summary>Adds a node unless its parent already holds a node with the same name.</summary>
     /// <param name="node">The node to add; its parent must exist.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
@@ -179,6 +189,19 @@ public interface IMetadataStore
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns><see langword="false"/> if the name is taken.</returns>
     Task<bool> TryCompleteUploadAsync(Guid uploadSessionId, Node fileNode, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Finishes an upload that replaces a file's content, in one step: removes the upload, gives the file
+    /// the new blob, size and modification time, and records the old blob as orphaned unless another node uses it.
+    /// </summary>
+    /// <param name="uploadSessionId">The upload's id.</param>
+    /// <param name="fileId">The id of the file to replace.</param>
+    /// <param name="blobId">The id of the upload's blob.</param>
+    /// <param name="size">The new content's size in bytes.</param>
+    /// <param name="modified">When the content was replaced; also when the old blob became orphaned.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns><see langword="false"/> if there is no such file any more; then nothing changes.</returns>
+    Task<bool> TryCompleteReplacementAsync(Guid uploadSessionId, Guid fileId, string blobId, long size, DateTimeOffset modified, CancellationToken cancellationToken);
 
     /// <summary>Returns the bytes each account's files use.</summary>
     /// <param name="cancellationToken">Cancels the operation.</param>

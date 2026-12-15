@@ -58,6 +58,19 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Node>> GetDescendantsAsync(Guid folderId, int limit, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Nodes.FromSql($"""
+            with recursive subtree as (
+                select * from fily_nodes where parent_id = {folderId} and trashed is null
+                union all
+                select c.* from fily_nodes c join subtree on c.parent_id = subtree.id where c.trashed is null)
+            select * from subtree limit {limit}
+            """).AsNoTracking().ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Node>> GetPathAsync(Guid nodeId, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -319,6 +332,27 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
 
         await dbContextTransaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> TryCompleteReplacementAsync(Guid uploadSessionId, Guid fileId, string blobId, long size, DateTimeOffset modified, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        // One statement: all parts see the rows as they were before it, so "old" still holds the replaced blob.
+        var replaced = await filyDbContext.Database.SqlQuery<int>($"""
+            with old as (select blob_id from fily_nodes where id = {fileId} and blob_id is not null for update),
+            replaced as (update fily_nodes set blob_id = {blobId}, size = {size}, modified = {modified} where id in (select {fileId} from old) returning id),
+            session as (delete from fily_upload_sessions where id = {uploadSessionId} and exists (select 1 from replaced)),
+            orphaned as (
+                insert into fily_orphaned_blobs (blob_id, orphaned)
+                select o.blob_id, {modified}::timestamptz from old o
+                where exists (select 1 from replaced)
+                    and not exists (select 1 from fily_nodes n where n.blob_id = o.blob_id and n.id <> {fileId})
+                on conflict (blob_id) do nothing)
+            select count(*)::int as "Value" from replaced
+            """).ToListAsync(cancellationToken);
+        // Not composed: PostgreSQL allows data-modifying WITH only at the top level.
+        return replaced.Single() == 1;
     }
 
     /// <inheritdoc />

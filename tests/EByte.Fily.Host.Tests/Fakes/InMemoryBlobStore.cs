@@ -8,6 +8,7 @@ internal sealed class InMemoryBlobStore : IBlobStore
 {
     private readonly ConcurrentDictionary<string, MemoryStream> _uploads = new();
     private readonly ConcurrentDictionary<string, byte[]> _blobs = new();
+    private readonly ConcurrentDictionary<string, long> _zeroBlobs = new();
 
     private Action? _afterFirstPart;
 
@@ -83,8 +84,23 @@ internal sealed class InMemoryBlobStore : IBlobStore
         return _blobs.ContainsKey(blobId);
     }
 
+    /// <summary>Adds a blob of zeros that takes no memory, however long it is.</summary>
+    /// <param name="length">The blob's length.</param>
+    /// <returns>The blob's id.</returns>
+    public string AddZeros(long length)
+    {
+        var blobId = Guid.NewGuid().ToString("N");
+        _zeroBlobs[blobId] = length;
+        return blobId;
+    }
+
     public Task<Stream> OpenReadAsync(string blobId, CancellationToken cancellationToken)
     {
+        if (_zeroBlobs.TryGetValue(blobId, out var length))
+        {
+            return Task.FromResult<Stream>(new ZeroStream(length));
+        }
+
         return _blobs.TryGetValue(blobId, out var bytes)
             ? Task.FromResult<Stream>(new MemoryStream(bytes, writable: false))
             : throw new FileNotFoundException(blobId);

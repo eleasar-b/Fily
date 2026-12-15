@@ -157,9 +157,14 @@ public sealed class PublicShareService : IDisposable
     /// Grants closer to the node than the link count: where they leave the creator less than share
     /// access, the node is not part of the link.
     /// </summary>
+    /// <param name="token">The link's token.</param>
+    /// <param name="nodeId">The node's id.</param>
+    /// <param name="nodeKind">The kind the node must have; <see langword="null"/> for either.</param>
+    /// <param name="unlockTicket">The ticket from the unlock cookie, if any.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The node's full path, the index of the shared node in it, the grants on the path, and the creator.</returns>
-    private async Task<(IReadOnlyList<Node> Path, int Start, IReadOnlyList<Grant> Grants, UserAccount Creator)> GetNodeInLinkAsync(
-        string token, Guid nodeId, NodeKind nodeKind, string? unlockTicket, CancellationToken cancellationToken)
+    internal async Task<(IReadOnlyList<Node> Path, int Start, IReadOnlyList<Grant> Grants, UserAccount Creator)> GetNodeInLinkAsync(
+        string token, Guid nodeId, NodeKind? nodeKind, string? unlockTicket, CancellationToken cancellationToken)
     {
         var (shareLink, _, creator) = await ResolveAsync(token, cancellationToken);
         if (!IsUnlocked(shareLink, unlockTicket))
@@ -171,8 +176,8 @@ public sealed class PublicShareService : IDisposable
         var path = await metadata.GetPathAsync(nodeId, cancellationToken);
         var start = path.Select(n => n.Id).ToList().IndexOf(shareLink.NodeId);
         IReadOnlyList<Grant> grants = start < 0 || path[^1].OwnerId == creator.Id ? [] : await metadata.GetGrantsAsync([.. path.Select(n => n.Id)], cancellationToken);
-        return start < 0 || path[^1].Kind != nodeKind || AccessResolver.Resolve(path, grants, creator) < AccessLevel.Share
-            ? throw new NodeNotFoundException($"There is no {nodeKind.ToString().ToLowerInvariant()} with id {nodeId} in this link.")
+        return start < 0 || (nodeKind is not null && path[^1].Kind != nodeKind) || AccessResolver.Resolve(path, grants, creator) < AccessLevel.Share
+            ? throw new NodeNotFoundException($"There is no {nodeKind?.ToString().ToLowerInvariant() ?? "folder or file"} with id {nodeId} in this link.")
             : (path, start, grants, creator);
     }
 

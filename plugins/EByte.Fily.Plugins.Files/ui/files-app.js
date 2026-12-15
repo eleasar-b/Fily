@@ -1,10 +1,11 @@
 import { LitElement, html } from "lit";
 import { formatSize } from "./format.js";
-import { contentUrl, copyNode, createFolder, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode } from "./api.js";
+import { contentUrl, copyNode, createFolder, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode, zipUrl } from "./api.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
 import "./access-dialog.js";
 import "./folder-dialog.js";
+import "./replace-dialog.js";
 import "./share-dialog.js";
 import "./upload-list.js";
 
@@ -101,9 +102,24 @@ class FilesApp extends LitElement {
     this.renderRoot.querySelector("input[type=file]").click();
   }
 
-  _filesPicked(e) {
-    this.renderRoot.querySelector("fily-upload-list").add([...e.target.files], this._folder.id);
+  async _filesPicked(e) {
+    const files = [...e.target.files];
+    const folderId = this._folder.id;
     e.target.value = "";
+    // Names compare without case, as on the server.
+    const existing = new Map(this._children.filter(n => n.kind === "File").map(n => [n.name.toLowerCase(), n]));
+    const clashes = files.map(f => existing.get(f.name.toLowerCase())).filter(Boolean);
+    let replaceIds = new Map();
+    if (clashes.length > 0) {
+      const choice = await this.renderRoot.querySelector("fily-replace-dialog").ask(clashes.map(n => n.name));
+      if (!choice) {
+        return;
+      }
+      if (choice === "replace") {
+        replaceIds = new Map(files.filter(f => existing.has(f.name.toLowerCase())).map(f => [f.name, existing.get(f.name.toLowerCase()).id]));
+      }
+    }
+    this.renderRoot.querySelector("fily-upload-list").add(files, folderId, replaceIds);
   }
 
   _manageAccess(node) {
@@ -221,6 +237,8 @@ class FilesApp extends LitElement {
         <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${!removable || nodes.length !== 1} @click=${this._startRenaming}>${icon(icons.rename)}Rename</button>
         <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${!removable} @click=${() => this._moveOrCopy(false)}>${icon(icons.move)}Move to…</button>
         <button class="fy-btn fy-btn--secondary fy-btn--sm" ?disabled=${this._busy} @click=${() => this._moveOrCopy(true)}>${icon(icons.copy)}Copy to…</button>
+        <a class="fy-btn fy-btn--secondary fy-btn--sm" style="text-decoration: none" download
+          href=${nodes.length === 1 && nodes[0].kind === "File" ? contentUrl(nodes[0].id) : zipUrl(nodes.map(n => n.id))}>${icon(icons.download)}Download</a>
         <button class="fy-btn fy-btn--danger fy-btn--sm" ?disabled=${!removable} @click=${this._delete}>${icon(icons.trash)}Delete</button>
         <button class="fy-btn fy-btn--ghost fy-btn--sm" @click=${() => this._toggleAll(false)}>Clear selection</button>
       </div>`;
@@ -311,6 +329,7 @@ class FilesApp extends LitElement {
         <fily-access-dialog></fily-access-dialog>
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
         <fily-folder-dialog></fily-folder-dialog>
+        <fily-replace-dialog></fily-replace-dialog>
       </div>`;
   }
 }

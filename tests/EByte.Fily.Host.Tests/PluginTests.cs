@@ -349,6 +349,39 @@ public sealed class PluginTests : IDisposable
         Assert.Empty(Directory.GetFiles(Path.Combine(_workDirectory, "blobs", "blobs")));
     }
 
+    /// <summary>
+    /// With PostgreSQL, replacing a file's content orphans its old blob only once no copy uses it, and a
+    /// ZIP download holds the tree below a folder without the trash.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task ReplacesAndZipsWithPostgreSql()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        await using var filyTestServer = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        using var httpClient = TestUsers.CreateClient(filyTestServer, "replacer-" + Guid.NewGuid().ToString("N"));
+        var folder = await TusTestClient.CreateFolderInRootAsync(httpClient, "Docs");
+        var sub = await TusTestClient.CreateFolderAsync(httpClient, folder.Id, "Sub");
+        var deleted = await TusTestClient.CreateFolderAsync(httpClient, sub.Id, "Deleted");
+        await TusTestClient.CreateFolderAsync(httpClient, deleted.Id, "Inside deleted");
+        await FileOperationTests.DeleteAsync(httpClient, deleted.Id);
+        var file = await FileOperationTests.UploadAsync(httpClient, sub.Id, "a.txt", "abc"u8.ToArray());
+        var copy = await FileOperationTests.CopyAsync(httpClient, file.Id, folder.Id);
+        var sharedBlobId = (string)(await ExecuteAsync("select blob_id from fily_nodes where id = @id", ("id", file.Id)))!;
+        const string IsOrphaned = "select count(*) from fily_orphaned_blobs where blob_id = @blobId";
+
+        await ReplaceTests.ReplaceAsync(httpClient, file.Id, "hello"u8.ToArray());
+        var orphanedWhileCopied = await ExecuteAsync(IsOrphaned, ("blobId", sharedBlobId));
+        await ReplaceTests.ReplaceAsync(httpClient, copy.Id, "world"u8.ToArray());
+        var orphanedAfterwards = await ExecuteAsync(IsOrphaned, ("blobId", sharedBlobId));
+        using var zipResponse = await httpClient.GetAsync($"/api/files/zip?ids={folder.Id}");
+        await using var zipArchive = new System.IO.Compression.ZipArchive(new MemoryStream(await zipResponse.Content.ReadAsByteArrayAsync()));
+
+        Assert.Equal("hello"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+        Assert.Equal("world"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{copy.Id}/content"));
+        Assert.Equal((0L, 1L), (orphanedWhileCopied, orphanedAfterwards));
+        Assert.Equal(["Docs/", "Docs/Sub/", "Docs/Sub/a.txt", "Docs/a.txt"], zipArchive.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+    }
+
     private static async Task<object?> ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
     {
         await using var npgsqlConnection = new NpgsqlConnection(PostgreSqlFactAttribute.ConnectionString);

@@ -133,6 +133,8 @@ class SharePage extends LitElement {
               ? html`<span aria-current="page">${node.name}</span>`
               : html`<a href="?folder=${node.id}" @click=${e => this._open(e, node.id)}>${node.name}</a><span class="fy-sep">/</span>`)}
           </nav>
+          <a class="fy-btn fy-btn--secondary fy-btn--sm" style="text-decoration: none" href=${this._api.zipUrl([folder.path.at(-1).id])}
+            download title="Download this folder as a ZIP file">${icon(icons.download)}Download all</a>
         </div>
         <p class="fy-help" style="margin: 0; padding: var(--space-3) var(--space-4) 0">${this._summary()}</p>
         <div style="overflow-x: auto">

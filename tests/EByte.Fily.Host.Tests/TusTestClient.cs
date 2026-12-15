@@ -24,7 +24,7 @@ internal static class TusTestClient
         return httpRequestMessage;
     }
 
-    public static HttpRequestMessage CreateUploadRequest(string fileName, long length, Guid? parentId)
+    public static HttpRequestMessage CreateUploadRequest(string fileName, long length, Guid? parentId, Guid? replaceId = null)
     {
         var httpRequestMessage = TusRequest(HttpMethod.Post, "/api/uploads");
         httpRequestMessage.Headers.Add("Upload-Length", length.ToString(CultureInfo.InvariantCulture));
@@ -32,6 +32,11 @@ internal static class TusTestClient
         if (parentId is not null)
         {
             metadata += ",parentId " + Convert.ToBase64String(Encoding.UTF8.GetBytes(parentId.Value.ToString()));
+        }
+
+        if (replaceId is not null)
+        {
+            metadata += ",replace " + Convert.ToBase64String(Encoding.UTF8.GetBytes(replaceId.Value.ToString()));
         }
 
         httpRequestMessage.Headers.Add("Upload-Metadata", metadata);

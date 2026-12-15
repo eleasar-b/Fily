@@ -7,10 +7,11 @@ using EByte.Fily.Plugins.Files.Access;
 namespace EByte.Fily.Plugins.Files.Uploads;
 
 /// <summary>
-/// Turns finished uploads into files. Upload metadata: <c>filename</c> (required) and
-/// <c>parentId</c> (the target folder; the uploader's home folder if it is missing). The uploader
-/// needs write access to the folder; the file counts against the quota of the folder's owner. An upload
-/// whose folder was removed for good before it finished is discarded.
+/// Turns finished uploads into files. Upload metadata: <c>filename</c> (required),
+/// <c>parentId</c> (the target folder; the uploader's home folder if it is missing) and <c>replace</c>
+/// (the id of a file whose content the upload replaces; then <c>parentId</c> is ignored). The uploader
+/// needs write access to the folder or file; the bytes count against the quota of its owner. An upload
+/// whose folder or file was removed for good before it finished is discarded.
 /// </summary>
 internal sealed class FileUploadHandler : IUploadHandler
 {
@@ -19,6 +20,9 @@ internal sealed class FileUploadHandler : IUploadHandler
 
     /// <summary>The metadata key of the target folder's id.</summary>
     public const string ParentIdKey = "parentId";
+
+    /// <summary>The metadata key of the id of the file whose content the upload replaces.</summary>
+    public const string ReplaceKey = "replace";
 
     private readonly FileService _fileService;
     private readonly IFilyStores _filyStores;
@@ -43,6 +47,17 @@ internal sealed class FileUploadHandler : IUploadHandler
 
         try
         {
+            if (metadata.TryGetValue(ReplaceKey, out var fileIdText))
+            {
+                if (!Guid.TryParse(fileIdText, out var fileId))
+                {
+                    return UploadValidation.Refuse($"Metadata '{ReplaceKey}' is not a file id.");
+                }
+
+                var file = (await _fileService.GetAccessAsync(fileId, NodeKind.File, userAccount, AccessLevel.Write, cancellationToken)).Node;
+                return UploadValidation.Accept(file.OwnerId, file.Size);
+            }
+
             if (!metadata.TryGetValue(ParentIdKey, out var parentIdText))
             {
                 return UploadValidation.Accept((await _fileService.GetHomeAsync(userAccount, cancellationToken)).OwnerId);
@@ -66,6 +81,16 @@ internal sealed class FileUploadHandler : IUploadHandler
     public async Task CompleteAsync(UploadSession uploadSession, IReadOnlyDictionary<string, string> metadata, string blobId, CancellationToken cancellationToken)
     {
         // The target was checked when the upload started; the session knows the owner.
+        if (metadata.TryGetValue(ReplaceKey, out var fileIdText))
+        {
+            if (!await _fileService.TryReplaceContentAsync(uploadSession, Guid.Parse(fileIdText), blobId, cancellationToken))
+            {
+                await DiscardAsync(uploadSession, blobId, cancellationToken);
+            }
+
+            return;
+        }
+
         var parentId = metadata.TryGetValue(ParentIdKey, out var parentIdText)
             ? Guid.Parse(parentIdText)
             : (await _filyStores.Metadata.GetOrCreateHomeAsync(uploadSession.OwnerId, cancellationToken)).Id;
@@ -74,11 +99,16 @@ internal sealed class FileUploadHandler : IUploadHandler
             // The folder was removed for good while the upload ran: drop the upload. Session first, so a
             // retried completion finds nothing to do. shortcut: a removal between this check and the insert
             // fails the completion and leaves the blob behind; fine while removals are rare, else orphan the blob.
-            await _filyStores.Metadata.RemoveUploadSessionAsync(uploadSession.Id, cancellationToken);
-            await _filyStores.Blobs.DeleteAsync(blobId, cancellationToken);
+            await DiscardAsync(uploadSession, blobId, cancellationToken);
             return;
         }
 
         await _fileService.AddUploadedFileAsync(uploadSession, parentId, metadata[FileNameKey], blobId, cancellationToken);
+    }
+
+    private async Task DiscardAsync(UploadSession uploadSession, string blobId, CancellationToken cancellationToken)
+    {
+        await _filyStores.Metadata.RemoveUploadSessionAsync(uploadSession.Id, cancellationToken);
+        await _filyStores.Blobs.DeleteAsync(blobId, cancellationToken);
     }
 }

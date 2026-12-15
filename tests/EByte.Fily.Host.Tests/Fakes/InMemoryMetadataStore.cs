@@ -65,6 +65,25 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         return [.. nodes.DistinctBy(n => n.Id)];
     }
 
+    public Task<IReadOnlyList<Node>> GetDescendantsAsync(Guid folderId, int limit, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var descendants = new List<Node>();
+            var queue = new Queue<Guid>([folderId]);
+            while (queue.TryDequeue(out var parentId) && descendants.Count < limit)
+            {
+                foreach (var child in _nodes.Values.Where(n => n.ParentId == parentId && n.Trashed is null).Take(limit - descendants.Count))
+                {
+                    descendants.Add(child);
+                    queue.Enqueue(child.Id);
+                }
+            }
+
+            return Task.FromResult<IReadOnlyList<Node>>(descendants);
+        }
+    }
+
     public Task<IReadOnlyList<Node>> GetChildrenAsync(Guid parentId, CancellationToken cancellationToken)
     {
         lock (_lock)
@@ -151,6 +170,26 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
             }
 
             _uploadSessions.Remove(uploadSessionId);
+            return Task.FromResult(true);
+        }
+    }
+
+    public Task<bool> TryCompleteReplacementAsync(Guid uploadSessionId, Guid fileId, string blobId, long size, DateTimeOffset modified, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (!_nodes.TryGetValue(fileId, out var file) || file.BlobId is not { } oldBlobId)
+            {
+                return Task.FromResult(false);
+            }
+
+            _nodes[fileId] = file with { BlobId = blobId, Size = size, Modified = modified };
+            _uploadSessions.Remove(uploadSessionId);
+            if (!_nodes.Values.Any(n => n.BlobId == oldBlobId))
+            {
+                _orphanedBlobs.TryAdd(oldBlobId, modified);
+            }
+
             return Task.FromResult(true);
         }
     }
