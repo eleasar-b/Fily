@@ -45,6 +45,9 @@ public sealed class SettingsTests : IDisposable
             Assert.Equal("Hello", fields["Greeting"].GetProperty("value").GetString());
             Assert.Equal(JsonValueKind.Null, fields["ApiKey"].GetProperty("value").ValueKind);
             Assert.True(fields["ApiKey"].GetProperty("isSet").GetBoolean());
+            Assert.Equal("Fily:SettingsProbe:UseApiKey", fields["ApiKey"].GetProperty("visibleWhen").GetProperty("key").GetString());
+            Assert.Equal("true", fields["ApiKey"].GetProperty("visibleWhen").GetProperty("value").GetString());
+            Assert.Equal(JsonValueKind.Null, fields["Greeting"].GetProperty("visibleWhen").ValueKind);
             Assert.Equal("from-env", (await GetProbeAsync(probe)).GetProperty("locked").GetString());
         }
         finally

@@ -17,6 +17,7 @@ namespace EByte.Fily.Plugins.Settings.Api;
 /// <param name="IsSecret">Whether the value is secret.</param>
 /// <param name="RequiresRestart">Whether a change reloads the plug-in.</param>
 /// <param name="IsBootstrap">Whether only the deployment may set it.</param>
+/// <param name="VisibleWhen">When to show it: while another setting of the section has a value; <see langword="null"/> for always.</param>
 public sealed record SettingFieldDto(
     string Key,
     string Title,
@@ -31,4 +32,5 @@ public sealed record SettingFieldDto(
     string EnvironmentVariable,
     bool IsSecret,
     bool RequiresRestart,
-    bool IsBootstrap);
+    bool IsBootstrap,
+    SettingCondition? VisibleWhen);

@@ -10,6 +10,7 @@ namespace EByte.Fily.Contracts.Settings;
 /// <param name="IsSecret">Whether the value is secret (<see cref="SecretAttribute"/>).</param>
 /// <param name="RequiresRestart">Whether a change reloads the plug-in (<see cref="RequiresRestartAttribute"/>).</param>
 /// <param name="IsBootstrap">Whether only the deployment may set it (<see cref="BootstrapAttribute"/>).</param>
+/// <param name="VisibleWhen">When the page shows it; <see langword="null"/> for always (<see cref="VisibleWhenAttribute"/>).</param>
 public sealed record SettingDefinition(
     string Key,
     string Title,
@@ -19,4 +20,5 @@ public sealed record SettingDefinition(
     string? DefaultValue,
     bool IsSecret,
     bool RequiresRestart,
-    bool IsBootstrap);
+    bool IsBootstrap,
+    SettingCondition? VisibleWhen);

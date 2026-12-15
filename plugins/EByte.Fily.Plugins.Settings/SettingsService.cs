@@ -115,6 +115,7 @@ public sealed class SettingsService
             settingDefinition.Key.Replace(":", "__", StringComparison.Ordinal),
             settingDefinition.IsSecret,
             settingDefinition.RequiresRestart,
-            settingDefinition.IsBootstrap);
+            settingDefinition.IsBootstrap,
+            settingDefinition.VisibleWhen);
     }
 }

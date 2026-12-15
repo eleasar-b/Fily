@@ -19,8 +19,13 @@ public sealed class SettingsProbeOptions
     [RequiresRestart]
     public string StartGreeting { get; set; } = "Hi";
 
+    /// <summary>Gets or sets a value indicating whether the API key is used.</summary>
+    [Setting("Use API key")]
+    public bool UseApiKey { get; set; }
+
     /// <summary>Gets or sets a secret.</summary>
     [Setting("API key")]
+    [VisibleWhen(nameof(UseApiKey), true)]
     [Secret]
     public string ApiKey { get; set; } = "";
 

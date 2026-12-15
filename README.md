@@ -100,6 +100,9 @@ public sealed class MailOptions
 - `[Secret]`: never sent to the browser; an empty field keeps the saved value.
 - `[RequiresRestart]`: read only at start. Saving it reloads the feature plug-in on every pod.
 - `[Bootstrap]`: only the deployment sets it; the page shows it read-only with its variable.
+- `[VisibleWhen(nameof(RequiresSignIn), true)]`: shown only while another setting of the class has
+  that value, such as user name and password only when the SMTP server needs sign-in. A hidden
+  setting keeps its saved value; the plug-in decides with the switch whether to use it.
 - Data annotations (`[Range]`, `[Required]`, ...) are checked before anything is saved.
 
 **Rule: a setting whose wrong value can lock the installation out is `[Bootstrap]`.** That covers

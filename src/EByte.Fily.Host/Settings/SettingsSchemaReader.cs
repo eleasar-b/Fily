@@ -66,10 +66,26 @@ internal static class SettingsSchemaReader
                 ToText(propertyInfo.GetValue(defaults)),
                 propertyInfo.IsDefined(typeof(SecretAttribute)),
                 requiresRestart && !isBootstrap,
-                isBootstrap));
+                isBootstrap,
+                ReadCondition(type, section, propertyInfo)));
         }
 
         return settings;
+    }
+
+    private static SettingCondition? ReadCondition(Type type, string section, PropertyInfo propertyInfo)
+    {
+        if (propertyInfo.GetCustomAttribute<VisibleWhenAttribute>() is not { } visibleWhenAttribute)
+        {
+            return null;
+        }
+
+        if (type.GetProperty(visibleWhenAttribute.PropertyName)?.IsDefined(typeof(SettingAttribute)) != true)
+        {
+            throw new InvalidOperationException($"{type.FullName}.{propertyInfo.Name} is visible when {visibleWhenAttribute.PropertyName} has a value, but {visibleWhenAttribute.PropertyName} is no setting of the class.");
+        }
+
+        return new SettingCondition(section + ":" + visibleWhenAttribute.PropertyName, ToText(visibleWhenAttribute.Value)!);
     }
 
     private static SettingType ToSettingType(Type valueType)
