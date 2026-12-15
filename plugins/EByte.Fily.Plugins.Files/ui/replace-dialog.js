@@ -69,10 +69,10 @@ class ReplaceDialog extends LitElement {
             </div>
             <table class="fy-files" style="display: block; max-height: 240px; overflow: auto">
               <tbody>
-                ${names.map(name => html`
+                ${names.map((name, i) => html`
                   <tr>
-                    <td class="fy-name" style="width: 100%"><span>${icon(icons.file)}<span style="overflow-wrap: anywhere">${name}</span></span></td>
-                    <td>
+                    <td class="fy-name" style="width: 100%; ${i === names.length - 1 ? "border-bottom: none" : ""}"><span>${icon(icons.file)}<span style="overflow-wrap: anywhere">${name}</span></span></td>
+                    <td style=${i === names.length - 1 ? "border-bottom: none" : ""}>
                       <select class="fy-input" style="width: 140px" aria-label="What to do with ${name}"
                         .value=${this._choices.get(name)} @change=${e => this._set(name, e.target.value)}>
                         <option value="keep">Keep both</option>
