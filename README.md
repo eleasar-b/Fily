@@ -435,7 +435,7 @@ A plug-in gets a frontend like the Files plug-in does:
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
 | `fily.user` | The signed-in person: `{id, subject, name, email, isAdmin}` |
 
-A plug-in adds results to the search (the field in the top bar and `GET /api/search`) by registering an
+A plug-in adds results to the search (the field in the top bar, reached with Ctrl+K or Cmd+K, and `GET /api/search`) by registering an
 `ISearchProvider` (`EByte.Fily.Contracts.Search`) in its services. The host asks every provider and lists
 their results one after the other; each provider decides itself what the person may see.
 
