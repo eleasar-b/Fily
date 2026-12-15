@@ -107,6 +107,23 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         }
     }
 
+    public async Task<IReadOnlyList<Node>> SearchNodesAsync(Guid userId, IReadOnlyCollection<string> groups, string text, int limit, CancellationToken cancellationToken)
+    {
+        var roots = (await GetGrantedNodesAsync(userId, groups, cancellationToken)).Append(await GetOrCreateHomeAsync(userId, cancellationToken));
+        var nodes = new List<Node>();
+        foreach (var root in roots.Where(n => n.Trashed is null))
+        {
+            nodes.AddRange((await GetDescendantsAsync(root.Id, int.MaxValue, cancellationToken)).Prepend(root));
+        }
+
+        return [.. nodes
+            .DistinctBy(n => n.Id)
+            .Where(n => n.ParentId is not null && n.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(n => n.Kind)
+            .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
+            .Take(limit)];
+    }
+
     public Task<IReadOnlyList<Node>> GetChildrenAsync(Guid parentId, CancellationToken cancellationToken)
     {
         lock (_lock)

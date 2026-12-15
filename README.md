@@ -436,6 +436,10 @@ A plug-in gets a frontend like the Files plug-in does:
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
 | `fily.user` | The signed-in person: `{id, subject, name, email, isAdmin}` |
 
+A plug-in adds results to the search (the field in the top bar and `GET /api/search`) by registering an
+`ISearchProvider` (`EByte.Fily.Contracts.Search`) in its services. The host asks every provider and lists
+their results one after the other; each provider decides itself what the person may see.
+
 The other extension points (file actions, New menu, file viewers) come later.
 
 ## HTTP API
@@ -455,6 +459,7 @@ Every call needs a session (see [Sign-in](#sign-in)), except those below `/api/f
 | `GET /api/files/folders/{id}/path` | The folder and the folders above it that the caller may read, for breadcrumbs |
 | `GET /api/files/folders/{id}/children` | A folder's folders and files |
 | `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder (`Write`) |
+| `GET /api/search?q=` | What every plug-in's search provider finds for the caller (up to 50 each): `type`, `id`, `title`, `detail`, `icon`, `url`, `downloadName`. Files finds folders and files by name, own and shared |
 | `GET /api/files/shared` | The folders and files others have given the caller access to |
 | `GET /api/files/{id}/content` | Downloads a file |
 | `GET /api/files/{id}/access` | Owner and grants of a folder or file, inherited ones with the folder they come from (`Manage`) |

@@ -1,9 +1,11 @@
+using EByte.Fily.Contracts.Search;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.Files;
 using EByte.Fily.Plugins.Files.Access;
 using EByte.Fily.Plugins.Files.Downloads;
 using EByte.Fily.Plugins.Files.Operations;
 using EByte.Fily.Plugins.Files.Recent;
+using EByte.Fily.Plugins.Files.Search;
 using EByte.Fily.Plugins.Files.Sharing;
 using EByte.Fily.Plugins.Files.Trash;
 using EByte.Fily.Plugins.Files.Uploads;
@@ -26,6 +28,7 @@ public sealed class FilesPlugin : IPlugin
         services.AddSingleton<AccessService>();
         services.AddSingleton<NodeOperationService>();
         services.AddSingleton<TrashService>();
+        services.AddSingleton<ISearchProvider, FileSearchProvider>();
         services.AddSingleton<ShareLinkService>();
         services.AddSingleton<RecentFileService>();
         services.AddSingleton<PublicShareService>();

@@ -10,7 +10,7 @@ namespace EByte.Fily.Host.Tests;
 public sealed class UnloadTests
 {
     /// <summary>
-    /// After an upload, a listing and a share link opened with its password, unloading the files
+    /// After an upload, a listing, a share link opened with its password and a search, unloading the files
     /// plug-in frees it and its API is gone.
     /// </summary>
     [Fact]
@@ -48,6 +48,8 @@ public sealed class UnloadTests
             Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
         }
 
+        Assert.NotEmpty((await httpClient.GetFromJsonAsync<SearchResultDto[]>("/api/search?q=txt"))!);
+
         // The test server finishes a request on this thread, so this method can run on top of the
         // stack frames of the request that just ended; they would keep the plug-in alive.
         await Task.Yield();
@@ -56,5 +58,6 @@ public sealed class UnloadTests
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
         using var httpResponseMessage = await httpClient.GetAsync("/api/files/folders/root");
         Assert.Equal(HttpStatusCode.NotFound, httpResponseMessage.StatusCode);
+        Assert.Empty((await httpClient.GetFromJsonAsync<SearchResultDto[]>("/api/search?q=txt"))!);
     }
 }

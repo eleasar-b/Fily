@@ -5,4 +5,5 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="Kind">Folder or File.</param>
 /// <param name="Name">The node's name.</param>
 /// <param name="Size">The file size.</param>
-internal sealed record PublicNodeDto(Guid Id, string Kind, string Name, long Size);
+/// <param name="ItemCount">How many nodes a folder holds; only folder listings fill it in.</param>
+internal sealed record PublicNodeDto(Guid Id, string Kind, string Name, long Size, int? ItemCount = null);

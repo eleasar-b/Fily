@@ -59,6 +59,14 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(content, await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
     }
 
+    /// <summary>Search with PostgreSQL finds what a person may read and nothing else.</summary>
+    [PostgreSqlFact]
+    public async Task SearchesWithPostgreSql()
+    {
+        using var filyTestServer = new FilyTestServer(PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql), Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        await SearchTests.FindsOnlyWhatThePersonMayReadAsync(filyTestServer);
+    }
+
     /// <summary>
     /// Accounts, grants, the directory and the quota check work with PostgreSQL: a group member
     /// uploads into a shared folder on one pod, and the owner's next upload on the other pod no
