@@ -2,5 +2,5 @@
 **/obj/
 **/node_modules/
 artifacts/
-plugins/*/wwwroot/
+plugins/EByte.Fily.Plugins.Files/wwwroot/
 .git/
