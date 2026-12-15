@@ -50,22 +50,18 @@ class SettingsPage extends HTMLElement {
     const links = panels.map(panel => element("a", {
       href: `#${panel.id}`,
       textContent: panel.section.title,
-      style: "padding: 8px 12px; border-radius: 6px; text-decoration: none; color: var(--ink)",
       onclick: e => {
         e.preventDefault();
         e.stopPropagation();
         for (const link of links) {
           link.removeAttribute("aria-current");
-          link.style.background = "";
-          link.style.fontWeight = "";
         }
-        e.currentTarget.setAttribute("aria-current", "true");
-        e.currentTarget.style.background = "var(--primary-subtle)";
-        e.currentTarget.style.fontWeight = "600";
+        e.currentTarget.setAttribute("aria-current", "location");
         this.shadowRoot.getElementById(panel.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
       },
     }));
 
+    links[0]?.setAttribute("aria-current", "location");
     this.shadowRoot.replaceChildren(element("div", { className: "fy fy-stack" },
       element("div", { className: "fy-shell__bar", style: "flex-wrap: wrap" },
         element("div", {},
@@ -73,9 +69,11 @@ class SettingsPage extends HTMLElement {
           element("p", { className: "fy-help", style: "margin: 4px 0 0", textContent: "Each section is saved on its own and applies to every server of this installation. Settings your deployment sets are locked here." }))),
       sections.length === 0
         ? element("p", { className: "fy-help", textContent: "No plug-in has settings." })
-        : element("div", { style: "display: grid; grid-template-columns: 200px 1fr; gap: 24px; align-items: start" },
-          Object.assign(element("nav", { className: "fy-stack", style: "gap: 2px; position: sticky; top: 0" }, ...links), { ariaLabel: "Sections" }),
-          element("div", { className: "fy-stack", style: "gap: 24px; min-width: 0" }, ...panels.map(panel => panel.element)))));
+        : sections.length === 1
+          ? element("div", { style: "max-width: 960px" }, panels[0].element)
+          : element("div", { style: "display: grid; grid-template-columns: 200px minmax(0, 960px); gap: 24px; align-items: start" },
+            Object.assign(element("nav", { className: "fy-subnav" }, ...links), { ariaLabel: "Sections" }),
+            element("div", { className: "fy-stack", style: "gap: 24px; min-width: 0" }, ...panels.map(panel => panel.element)))));
   }
 
   // A panel that, after saving or discarding, replaces itself with a fresh one and leaves the other panels' changes alone.
