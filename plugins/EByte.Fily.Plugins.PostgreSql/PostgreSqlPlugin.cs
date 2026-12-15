@@ -33,6 +33,8 @@ namespace EByte.Fily.Plugins.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlPlugin : IPlugin
 {
+    private const long MigrationLockKey = 0x46696C794D696772; // "FilyMigr"
+
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
     {
@@ -67,9 +69,19 @@ public sealed class PostgreSqlPlugin : IPlugin
     /// <inheritdoc />
     public void OnStarted(IServiceProvider serviceProvider)
     {
-        // EF Core takes a database lock while it migrates, so pods that start together do not race.
+        // EF Core's own migration lock does not stop two pods that start together on an empty database
+        // from both creating the first tables, so one session-level advisory lock guards the whole run.
         using var filyDbContext = serviceProvider.GetRequiredService<IDbContextFactory<FilyDbContext>>().CreateDbContext();
-        filyDbContext.Database.Migrate();
+        filyDbContext.Database.OpenConnection();
+        filyDbContext.Database.ExecuteSql($"select pg_advisory_lock({MigrationLockKey})");
+        try
+        {
+            filyDbContext.Database.Migrate();
+        }
+        finally
+        {
+            filyDbContext.Database.ExecuteSql($"select pg_advisory_unlock({MigrationLockKey})");
+        }
     }
 
     private static string ReadConnectionString(IConfiguration configuration)
