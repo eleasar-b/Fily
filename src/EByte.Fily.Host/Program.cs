@@ -61,6 +61,7 @@ pluginHost.LoadPluginsFrom(
         // Such as loading the saved settings, which the feature plug-ins read while they load.
         pluginHost.RunInfrastructureInitializers();
     },
+    webApplication.Services.GetRequiredService<PluginManager>().IsSwitchedOffByDeployment,
     webApplication.Services.GetRequiredService<PluginManager>().LoadFeatures);
 
 webApplication.UseFilyReverseProxy();

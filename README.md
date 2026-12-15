@@ -79,7 +79,9 @@ with the deployment.
 
 - Infrastructure plug-ins cannot be unloaded or reloaded (409).
 - `Fily:Plugins:Disabled` (chart: `plugins.disabled`) switches plug-ins off by key, such as
-  `Fily.WebDav,Other.Plugin`; administrators cannot load them (409).
+  `Fily.WebDav,Other.Plugin`; administrators cannot load them (409). This also works for
+  infrastructure plug-ins Fily does not use, such as `Fily.S3Blobs` with the file system blob store;
+  switching off one that Fily needs (the database, the chosen blob store) stops the start.
 - The last plug-in that signs people in cannot be unloaded (409), so someone can still sign in.
 - A plug-in that fails at start stops the pod, as before; one that fails while Fily runs is shown as
   failed, and Load or Reload tries again.

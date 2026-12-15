@@ -185,11 +185,11 @@ class AdminPlugins extends HTMLElement {
   }
 
   _actions(plugin, state) {
-    if (plugin.stage === "Infrastructure") {
-      return [disabledButton("Unload", icon(icons.lock), "Infrastructure plug-in: always loaded, cannot be unloaded or reloaded here.")];
-    }
     if (plugin.lockedBy) {
       return [disabledButton("Load", icon(icons.ban), `Disabled by the deployment (${plugin.lockedBy}), so it cannot be loaded here.`, "power-locked")];
+    }
+    if (plugin.stage === "Infrastructure") {
+      return [disabledButton("Unload", icon(icons.lock), "Infrastructure plug-in: always loaded, cannot be unloaded or reloaded here.")];
     }
     if (state.busy) {
       return [

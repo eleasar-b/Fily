@@ -52,7 +52,7 @@ internal static class PluginEndpointRouteBuilderExtensions
                         p.Authors,
                         p.Description,
                         isInfrastructure ? PluginStage.Infrastructure : PluginStage.Feature,
-                        isInfrastructure || !(switchedOff || (desiredStates.TryGetValue(p.Id, out var desiredState) && !desiredState.Loaded)),
+                        !switchedOff && (isInfrastructure || !(desiredStates.TryGetValue(p.Id, out var desiredState) && !desiredState.Loaded)),
                         desiredStates.TryGetValue(p.Id, out var state) ? state.Generation : 0,
                         switchedOff ? lockedBy : null,
                         !isInfrastructure && isLoadedHere && filyStores.WouldRemoveLastSignIn([p.Key, .. dependents.Select(d => d.Key)]) ? LastSignInReason : null,

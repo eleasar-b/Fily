@@ -55,6 +55,24 @@ public sealed class PluginAdminTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, unloadResponse.StatusCode);
     }
 
+    /// <summary>The deployment can switch off an infrastructure plug-in it does not use, such as the S3 blob store.</summary>
+    [Fact]
+    public async Task LeavesOutInfrastructurePluginsTheDeploymentSwitchesOff()
+    {
+        await using var filyTestServer = Pod(extraSettings: new Dictionary<string, string> { ["Fily:Plugins:Disabled"] = "Fily.S3Blobs" }, extraPlugins: TestPlugins.S3Blobs);
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+
+        var plugins = await WaitForAsync(admin, p => p.Values.Any(v => v.GetProperty("key").GetString() == "Fily.S3Blobs" && v.GetProperty("instances").GetArrayLength() == 1));
+
+        var s3Blobs = plugins.Values.Single(v => v.GetProperty("key").GetString() == "Fily.S3Blobs");
+        Assert.False(IsLoaded(filyTestServer, "Fily.S3Blobs"));
+        Assert.Equal("Infrastructure", s3Blobs.GetProperty("stage").GetString());
+        Assert.False(s3Blobs.GetProperty("loaded").GetBoolean());
+        Assert.Equal("--Fily:Plugins:Disabled", s3Blobs.GetProperty("lockedBy").GetString());
+        Assert.Equal("Unloaded", s3Blobs.GetProperty("instances")[0].GetProperty("state").GetString());
+        Assert.True(IsLoaded(filyTestServer, EchoKey));
+    }
+
     /// <summary>The search finds installed plug-ins for administrators only, and opens the Plug-ins page filtered to them.</summary>
     [Fact]
     public async Task SearchFindsPluginsForAdministratorsOnly()
@@ -254,9 +272,9 @@ public sealed class PluginAdminTests : IDisposable
         return filyTestServer;
     }
 
-    private FilyTestServer Pod(FilyTestServer? sharedWith = null, IReadOnlyDictionary<string, string>? extraSettings = null)
+    private FilyTestServer Pod(FilyTestServer? sharedWith = null, IReadOnlyDictionary<string, string>? extraSettings = null, params string[] extraPlugins)
     {
-        var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, Guid.NewGuid().ToString("N")), TestPlugins.Settings, TestPlugins.EventEcho);
+        var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, Guid.NewGuid().ToString("N")), [TestPlugins.Settings, TestPlugins.EventEcho, .. extraPlugins]);
         var settings = new Dictionary<string, string>(extraSettings ?? new Dictionary<string, string>()) { ["Fily:InstanceName"] = "pod-" + Guid.NewGuid().ToString("N")[..6] };
         var filyTestServer = new FilyTestServer(pluginDirectory, new Dictionary<string, string>(), fakeMetadataAndLeases: true, fakeBlobs: true)
         {

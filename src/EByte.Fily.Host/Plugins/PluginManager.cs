@@ -308,8 +308,8 @@ internal sealed class PluginManager : BackgroundService
         PluginException? pluginException = null;
         try
         {
-            // Infrastructure plug-ins are loaded already and contract packages come along when needed.
-            _pluginHost.LoadAll(PluginDirectory, d => !featureIds.Contains(d.Id) || !blocked.ContainsKey(d.Id));
+            // Infrastructure plug-ins are loaded already (or switched off) and contract packages come along when needed.
+            _pluginHost.LoadAll(PluginDirectory, d => featureIds.Contains(d.Id) ? !blocked.ContainsKey(d.Id) : !IsSwitchedOffByDeployment(d.Key));
         }
         catch (PluginException ex)
         {
