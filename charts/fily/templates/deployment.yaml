@@ -116,6 +116,10 @@ spec:
             {{- end }}
             - name: Fily__Trash__RetentionDays
               value: {{ .Values.trash.retentionDays | quote }}
+            {{- with .Values.plugins.disabled }}
+            - name: Fily__Plugins__Disabled
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- if .Values.keycloak.enabled }}
             - name: Fily__Oidc__Authority
               value: "http://{{ include "fily.fullname" . }}-keycloak:8080/realms/fily"

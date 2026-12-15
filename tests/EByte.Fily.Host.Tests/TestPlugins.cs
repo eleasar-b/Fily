@@ -27,6 +27,9 @@ internal static class TestPlugins
     /// <summary>The test plug-in that declares settings; see <c>EByte.Fily.TestPlugins.SettingsProbe</c>.</summary>
     public const string SettingsProbe = "EByte.Fily.TestPlugins.SettingsProbe";
 
+    /// <summary>A second sign-in plug-in; see <c>EByte.Fily.TestPlugins.SignInProbe</c>.</summary>
+    public const string SignInProbe = "EByte.Fily.TestPlugins.SignInProbe";
+
     /// <summary>The S3 blob store.</summary>
     public const string S3Blobs = "EByte.Fily.Plugins.S3Blobs";
 

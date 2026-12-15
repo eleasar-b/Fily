@@ -1,4 +1,7 @@
 <Project Sdk="EByte.Splicer.Sdk">
+  <PropertyGroup>
+    <Description>Keeps accounts, the file tree, settings and Data Protection keys in PostgreSQL, and provides leases and the event bus.</Description>
+  </PropertyGroup>
   <ItemGroup>
     <!-- For IXmlRepository (Data Protection keys); ASP.NET Core comes from the host's shared framework -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

@@ -1,5 +1,6 @@
 <Project Sdk="EByte.Splicer.Sdk">
   <PropertyGroup>
+    <Description>Browse, upload, move, share and download files and folders. Adds My files, Shared with me, Share links, Recent and Trash.</Description>
     <!-- Builds the web UI in ui/ into wwwroot with Vite before each build -->
     <SplicerNpmBuild>true</SplicerNpmBuild>
   </PropertyGroup>

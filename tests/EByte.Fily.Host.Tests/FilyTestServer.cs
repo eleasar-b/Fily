@@ -2,6 +2,7 @@ using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Plugins;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Host.Tests.Fakes;
@@ -75,6 +76,9 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets the fake settings store, used with the fake metadata store; give two servers the same one to share settings.</summary>
     public InMemorySettingsStore SettingsStore { get; init; } = new();
 
+    /// <summary>Gets the fake store of the plug-ins page's states, used with the fake metadata store; give two servers the same one to share them.</summary>
+    public InMemoryPluginStateStore PluginStateStore { get; init; } = new();
+
     /// <summary>Gets a value indicating whether the fake sign-in provider is used instead of a plug-in; default <see langword="true"/>.</summary>
     public bool FakeSignIn { get; init; } = true;
 
@@ -126,6 +130,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
                 services.AddSingleton<IXmlRepository>(XmlRepository);
                 services.AddSingleton<IEventBus>(EventBus);
                 services.AddSingleton<ISettingsStore>(SettingsStore);
+                services.AddSingleton<IPluginStateStore>(PluginStateStore);
             }
 
             if (_fakeBlobs)

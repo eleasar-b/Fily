@@ -61,7 +61,10 @@ class SettingsPage extends HTMLElement {
       },
     }));
 
-    links[0]?.setAttribute("aria-current", "location");
+    // The Plug-ins page links here with ?section= to open the plug-in's own section.
+    const wanted = new URLSearchParams(location.search).get("section")?.toLowerCase();
+    const start = Math.max(0, panels.findIndex(panel => panel.section.section.toLowerCase() === wanted));
+    links[start]?.setAttribute("aria-current", "location");
     this.shadowRoot.replaceChildren(element("div", { className: "fy fy-stack" },
       element("div", { className: "fy-shell__bar", style: "flex-wrap: wrap" },
         element("div", {},
@@ -74,6 +77,9 @@ class SettingsPage extends HTMLElement {
           : element("div", { style: "display: grid; grid-template-columns: 200px minmax(0, 960px); gap: 24px; align-items: start" },
             Object.assign(element("nav", { className: "fy-subnav" }, ...links), { ariaLabel: "Sections" }),
             element("div", { className: "fy-stack", style: "gap: 24px; min-width: 0" }, ...panels.map(panel => panel.element)))));
+    if (start > 0) {
+      panels[start].element.scrollIntoView({ block: "start" });
+    }
   }
 
   // A panel that, after saving or discarding, replaces itself with a fresh one and leaves the other panels' changes alone.

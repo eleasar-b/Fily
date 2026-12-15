@@ -66,6 +66,28 @@ version needs a restart. Settings they read only at start come from the deployme
 [Settings](#settings)).
 Feature plug-ins may be unloaded and reloaded at any time and must keep working when that happens.
 
+### Loading and unloading while Fily runs
+
+Administrators unload, load and reload feature plug-ins on the plug-ins page (API below). The choice
+is kept per plug-in id in the database (`IPluginStateStore`, PostgreSQL), so an unloaded plug-in
+stays unloaded after a restart and on new pods. A change goes out as `plugins.changed` on the event
+bus; every pod applies it, waits until an unloaded plug-in's memory is freed, and reports what runs
+on it. Pods also apply and report every 30 seconds, which catches events they missed; a pod that has
+not reported for two minutes is left out. Unloading a plug-in unloads the plug-ins that need it, and
+loading it brings them back. Loading only starts plug-ins that are installed; new ones still come
+with the deployment.
+
+- Infrastructure plug-ins cannot be unloaded or reloaded (409).
+- `Fily:Plugins:Disabled` (chart: `plugins.disabled`) switches plug-ins off by key, such as
+  `Fily.WebDav,Other.Plugin`; administrators cannot load them (409). This also works for
+  infrastructure plug-ins Fily does not use, such as `Fily.S3Blobs` with the file system blob store;
+  switching off one that Fily needs (the database, the chosen blob store) stops the start.
+- The last plug-in that signs people in cannot be unloaded (409), so someone can still sign in.
+- A feature plug-in that fails, at start or while Fily runs, is shown as failed and Fily runs
+  without it; Load or Reload tries again. Only if that leaves no plug-in that signs people in does
+  the start stop, so a broken rollout halts instead of serving an instance nobody can use.
+- Each pod reports under `Fily:InstanceName`, by default the host name (in Kubernetes the pod's name).
+
 ## Settings
 
 Plug-ins read their settings with `IConfiguration` and `IOptions`, as before. Administrators can
@@ -415,7 +437,9 @@ response, as names without a path.
 
 The host serves a small shell (`src/EByte.Fily.Host/wwwroot`): top bar, navigation, the design
 tokens and the `fy-*` component styles. Every plug-in with a frontend brings its own app as a
-JavaScript module; the shell finds them through `GET /api/shell/apps` and imports each one. The
+JavaScript module; the shell finds them through `GET /api/shell/apps` and imports each one. It
+asks again after a change on the plug-ins page and whenever the tab becomes visible, and hides the
+navigation entries of plug-ins that are no longer loaded. The
 browser paths of the shell are client routes: the host answers them with `index.html`. Share
 links (`/s/{token}`) get `share.html` instead, a public page without the shell that loads the Files
 plug-in's `share.js`; plug-in frontends are served without sign-in for it, as they hold no data.
@@ -458,7 +482,7 @@ Every call needs a session (see [Sign-in](#sign-in)), except those below `/api/f
 | `GET /api/files/folders/{id}/path` | The folder and the folders above it that the caller may read, for breadcrumbs |
 | `GET /api/files/folders/{id}/children` | A folder's folders and files |
 | `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder (`Write`) |
-| `GET /api/search?q=` | What every plug-in's search provider finds for the caller (up to 50 each): `type`, `id`, `title`, `detail`, `icon`, `url`, `downloadName`. Files finds folders and files by name, own and shared |
+| `GET /api/search?q=` | What every plug-in's search provider finds for the caller (up to 50 each): `type`, `id`, `title`, `detail`, `icon`, `url`, `downloadName`. Files finds folders and files by name, own and shared; for admins the host also finds installed plug-ins (`type` `plugin`) |
 | `GET /api/files/shared` | The folders and files others have given the caller access to |
 | `GET /api/files/{id}/content` | Downloads a file |
 | `GET /api/files/{id}/access` | Owner and grants of a folder or file, inherited ones with the folder they come from (`Manage`) |
@@ -471,6 +495,10 @@ Every call needs a session (see [Sign-in](#sign-in)), except those below `/api/f
 | `POST /api/files/public/{token}/unlock` `{"password": "..."}` | Without sign-in: checks the password and sets the link's cookie (204, 403, 429) |
 | `GET /api/files/public/{token}/folders/{id}` | Without sign-in: a folder in the link, with `path` from the shared folder and `children` |
 | `GET /api/files/public/{token}/files/{id}/content` | Without sign-in: downloads a file in the link |
+| `GET /api/admin/plugins` | Administrators: every installed plug-in with `key`, `name`, `version`, `authors`, `description`, `stage`, whether it should be `loaded`, `lockedBy`, `unloadBlockedReason`, the `dependents` that go with it, the switched-off plug-ins it is `blockedBy`, its `settingsSection`, and its state on each pod (`instances`: `Loaded`, `Unloaded`, `Failed` with `error`, `Leaked`) |
+| `POST /api/admin/plugins/{id}/unload` | Administrators: unloads a feature plug-in and its dependents on every pod (202; 409 when not allowed) |
+| `POST /api/admin/plugins/{id}/load` | Administrators: loads a feature plug-in on every pod, or tries again after it failed (202; 409 when it needs a switched-off plug-in) |
+| `POST /api/admin/plugins/{id}/reload` | Administrators: reloads a feature plug-in and its dependents on every pod from the same files (202) |
 | `GET /api/settings` | Administrators: every setting the loaded plug-ins declare by section, with `value` (never for secrets), `source` (`Default`, `File`, `Ui`, `Deployment`), `lockedBy` and `environmentVariable` |
 | `PUT /api/settings/{section}` `{"values": {"Fily:Mail:Port": "2525"}}` | Administrators: saves values of one section, all or none (204, or 400 with the problems); `null` resets one |
 | `GET /api/shell/apps` | The plug-in frontends for the web UI |

@@ -51,12 +51,13 @@ public sealed class EventBusTests : IDisposable
 
         await eventBus.PublishAsync(EchoTopic, """{"n":1}""", CancellationToken.None);
         Assert.Equal("""{"n":1}""", await reply.Task.WaitAsync(_timeout));
-        Assert.Equal(3, filyTestServer.EventBus.SubscriptionCount);
+        // The echo plug-in's two, the test's, and the host's two for plug-in changes.
+        Assert.Equal(3 + 2, filyTestServer.EventBus.SubscriptionCount);
 
         await Task.Yield();
         var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload(EventEchoPluginKey);
 
-        Assert.Equal(1, filyTestServer.EventBus.SubscriptionCount);
+        Assert.Equal(1 + 2, filyTestServer.EventBus.SubscriptionCount);
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
     }
 
