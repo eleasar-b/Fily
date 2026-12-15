@@ -24,6 +24,10 @@ pageStyles.replaceSync(`
   .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--surface-50); min-height: 49px; }
   .card-foot .fy-btn--icon { width: 28px; }
   .card-foot .fy-icon { width: 16px; height: 16px; }
+  /* The power button shows the state: running, stopped, or switched off by the deployment. */
+  .card-foot .power-on { color: var(--primary); border-color: var(--primary); }
+  .card-foot .power-off { color: var(--danger); border-color: var(--danger); }
+  .card-foot .power-locked { color: var(--warning); border-color: var(--warning); }
 `);
 
 function element(name, properties = {}, ...children) {
@@ -38,13 +42,13 @@ function icon(path, style = "") {
   return span.firstChild;
 }
 
-function iconButton(label, path, onclick, primary = false) {
-  return element("button", { className: `fy-btn ${primary ? "fy-btn--primary" : "fy-btn--secondary"} fy-btn--sm fy-btn--icon`, title: label, ariaLabel: label, onclick }, icon(path));
+function iconButton(label, path, onclick, extraClass = "") {
+  return element("button", { className: `fy-btn fy-btn--secondary fy-btn--sm fy-btn--icon ${extraClass}`, title: label, ariaLabel: label, onclick }, icon(path));
 }
 
 // A disabled button gets no mouse events, so its tooltip sits on a wrapper that keyboard users reach too.
-function disabledButton(label, content, reason) {
-  const button = element("button", { className: "fy-btn fy-btn--secondary fy-btn--sm fy-btn--icon", ariaLabel: `${label}: ${reason}`, disabled: true }, content);
+function disabledButton(label, content, reason, extraClass = "") {
+  const button = element("button", { className: `fy-btn fy-btn--secondary fy-btn--sm fy-btn--icon ${extraClass}`, ariaLabel: `${label}: ${reason}`, disabled: true }, content);
   return element("span", { style: "display: inline-flex", tabIndex: 0, title: reason }, button);
 }
 
@@ -158,24 +162,26 @@ class AdminPlugins extends HTMLElement {
       return [disabledButton("Unload", icon(icons.lock), "Infrastructure plug-in: always loaded, cannot be unloaded or reloaded here.")];
     }
     if (plugin.lockedBy) {
-      return [disabledButton("Load", icon(icons.ban), `Disabled by the deployment (${plugin.lockedBy}), so it cannot be loaded here.`)];
+      return [disabledButton("Load", icon(icons.ban), `Disabled by the deployment (${plugin.lockedBy}), so it cannot be loaded here.`, "power-locked")];
     }
     if (state.busy) {
       return [
         disabledButton("Working", element("span", { className: "fy-spin" }), `${state.text}. ${state.detail}`),
-        element("button", { className: "fy-btn fy-btn--secondary fy-btn--sm fy-btn--icon", ariaLabel: "Unload", disabled: true }, icon(icons.power)),
+        element("button", { className: `fy-btn fy-btn--secondary fy-btn--sm fy-btn--icon ${plugin.loaded ? "power-on" : "power-off"}`, ariaLabel: "Unload", disabled: true }, icon(icons.power)),
       ];
     }
     if (!plugin.loaded) {
       return [plugin.blockedBy.length > 0
-        ? disabledButton("Load", icon(icons.power), `Needs ${plugin.blockedBy.map(b => b.name).join(", ")}. Load ${plugin.blockedBy.length === 1 ? "it" : "them"} first.`)
-        : iconButton("Load", icons.power, () => this._change(plugin, "load"), true)];
+        ? disabledButton("Load", icon(icons.power), `Needs ${plugin.blockedBy.map(b => b.name).join(", ")}. Load ${plugin.blockedBy.length === 1 ? "it" : "them"} first.`, "power-off")
+        : iconButton("Load", icons.power, () => this._change(plugin, "load"), "power-off")];
     }
+    // A plug-in that should run but failed is not running: red, like an unloaded one.
+    const power = state.badge === "danger" ? "power-off" : "power-on";
     return [
       iconButton("Reload", icons.reload, () => this._change(plugin, "reload")),
       plugin.unloadBlockedReason
-        ? disabledButton("Unload", icon(icons.power), plugin.unloadBlockedReason)
-        : iconButton("Unload", icons.power, () => this._confirmUnload(plugin)),
+        ? disabledButton("Unload", icon(icons.power), plugin.unloadBlockedReason, power)
+        : iconButton("Unload", icons.power, () => this._confirmUnload(plugin), power),
     ];
   }
 
