@@ -1,4 +1,7 @@
 <Project Sdk="EByte.Splicer.Sdk">
+  <PropertyGroup>
+    <Description>Stores the content of files in an S3-compatible object store.</Description>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="AWSSDK.S3" Version="4.1.4.3" />
   </ItemGroup>

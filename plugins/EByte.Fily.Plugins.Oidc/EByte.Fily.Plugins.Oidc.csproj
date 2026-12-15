@@ -1,4 +1,7 @@
 <Project Sdk="EByte.Splicer.Sdk">
+  <PropertyGroup>
+    <Description>Signs people in with an OpenID Connect identity provider, such as Keycloak, Microsoft Entra ID or Authentik.</Description>
+  </PropertyGroup>
   <ItemGroup>
     <!-- ASP.NET Core comes from the host's shared framework; the OpenID Connect handler ships with the plug-in -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

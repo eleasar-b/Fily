@@ -118,9 +118,10 @@ setInterval(async () => {
   }
 }, 5 * 60 * 1000);
 
-// The shell's own administration page first, so it leads that section of the navigation.
+// The shell's own administration pages first, so they lead that section of the navigation.
 if (user.isAdmin) {
   await import("/shell/admin-users.js");
+  await import("/shell/admin-plugins.js");
 }
 // Load every plug-in frontend; one that fails must not take the others down.
 const apps = await (await fetch("/api/shell/apps")).json();

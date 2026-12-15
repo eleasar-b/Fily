@@ -11,6 +11,8 @@
     <!-- A fixed level: a newer SDK must not add warnings, which are errors here -->
     <AnalysisLevel>10.0-recommended</AnalysisLevel>
     <IsPackable>false</IsPackable>
+    <!-- Shown as the author of the plug-ins on the plug-ins page -->
+    <Authors>EByte</Authors>
     <SplicerVersion>0.7.0</SplicerVersion>
     <AspNetCoreVersion>11.0.1</AspNetCoreVersion>
   </PropertyGroup>

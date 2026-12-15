@@ -1,2 +1,5 @@
 <Project Sdk="EByte.Splicer.Sdk">
+  <PropertyGroup>
+    <Description>Stores the content of files in a folder, such as a volume all instances share.</Description>
+  </PropertyGroup>
 </Project>

@@ -22,7 +22,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
-[assembly: SplicerPlugin("b8e2a6d4-3c1f-4e7a-9b5d-0f6c8a2e4d17", "Fily.PostgreSql", DisplayName = "PostgreSQL metadata store, accounts, leases, event bus, Data Protection keys and settings")]
+[assembly: SplicerPlugin("b8e2a6d4-3c1f-4e7a-9b5d-0f6c8a2e4d17", "Fily.PostgreSql", DisplayName = "PostgreSQL")]
 [assembly: FilyPlugin(Stage = PluginStage.Infrastructure)]
 
 namespace EByte.Fily.Plugins.PostgreSql;

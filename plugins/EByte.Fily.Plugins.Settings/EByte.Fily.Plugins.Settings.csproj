@@ -1,4 +1,7 @@
 <Project Sdk="EByte.Splicer.Sdk">
+  <PropertyGroup>
+    <Description>The settings page, and the values administrators save on it.</Description>
+  </PropertyGroup>
   <ItemGroup>
     <!-- ASP.NET Core (MVC, Data Protection) comes from the host's shared framework -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

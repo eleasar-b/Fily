@@ -33,6 +33,7 @@ public sealed class PluginAdminTests : IDisposable
         var echo = plugins[EchoId];
         Assert.Equal(EchoKey, echo.GetProperty("key").GetString());
         Assert.Equal("Event echo, for tests", echo.GetProperty("name").GetString());
+        Assert.Equal("EByte", echo.GetProperty("authors").GetString());
         Assert.Equal("Feature", echo.GetProperty("stage").GetString());
         Assert.True(echo.GetProperty("loaded").GetBoolean());
         Assert.Equal("Loaded", echo.GetProperty("instances")[0].GetProperty("state").GetString());
