@@ -152,7 +152,8 @@
 /* Search field in the top bar, with its result list */
 .fy-shell__search { position: relative; }
 .fy-shell__search .fy-input::-webkit-search-cancel-button { display: none; }
-.fy-shell__search .fy-input { padding-right: 72px; }
+.fy-shell__search .fy-input { padding-left: 38px; padding-right: 72px; }
+.fy-shell__searchicon { position: absolute; left: var(--space-3); top: calc(var(--control-height) / 2); transform: translateY(-50%); color: var(--ink-muted); pointer-events: none; }
 /* The keyboard shortcut, inside the field while it is empty and not focused */
 .fy-kbd { font-family: var(--font-sans); font-size: 12px; line-height: 16px; color: var(--ink-muted); background: var(--surface-50); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1px 6px; }
 .fy-shell__shortcut { display: flex; gap: 4px; position: absolute; right: var(--space-2); top: calc(var(--control-height) / 2); transform: translateY(-50%); pointer-events: none; }
