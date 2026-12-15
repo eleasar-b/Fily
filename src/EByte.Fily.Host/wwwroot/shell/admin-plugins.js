@@ -202,7 +202,7 @@ class AdminPlugins extends HTMLElement {
 
   _card(plugin) {
     const state = stateOf(plugin);
-    const badge = element("span", { className: `fy-badge fy-badge--${state.badge}` }, state.busy ? element("span", { className: "fy-spin", style: "width: 10px; height: 10px" }) : null, state.text);
+    const badge = element("span", { className: `fy-badge fy-badge--${state.badge}` }, state.text);
     if (state.detail) {
       badge.title = state.detail;
       badge.tabIndex = 0;
