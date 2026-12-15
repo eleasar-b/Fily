@@ -70,7 +70,7 @@ class TrashApp extends LitElement {
                 <td class="fy-name">
                   <span>${item.kind === "Folder" ? html`<span class="fy-folder">${icon(icons.folder)}</span>` : icon(icons.file)}${item.name}</span>
                 </td>
-                <td>${item.kind === "Folder" ? "" : formatSize(item.size)}</td>
+                <td>${item.kind === "Folder" ? `${item.itemCount ?? 0} ${item.itemCount === 1 ? "item" : "items"}` : formatSize(item.size)}</td>
                 <td>${this._location(item)}</td>
                 <td>${dateFormat.format(new Date(item.trashed))}</td>
                 <td>

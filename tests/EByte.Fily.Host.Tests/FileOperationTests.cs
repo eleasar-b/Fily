@@ -88,7 +88,7 @@ public sealed class FileOperationTests
         var names = (await TusTestClient.GetRootChildrenAsync(httpClient)).Select(n => n.Name);
 
         Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
-        Assert.Equal((folder.Id, ""), (Assert.Single(trash).Id, trash[0].Location));
+        Assert.Equal((folder.Id, "", (int?)3), (Assert.Single(trash).Id, trash[0].Location, trash[0].ItemCount));
         Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
         Assert.Equal(["Docs", "Docs (2)"], names.Order());
         Assert.NotEqual(replacement.Id, folder.Id);

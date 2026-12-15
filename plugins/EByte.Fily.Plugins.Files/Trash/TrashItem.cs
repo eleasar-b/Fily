@@ -10,4 +10,5 @@ namespace EByte.Fily.Plugins.Files.Trash;
 /// <param name="Location">The folders it was deleted from, as in <c>Photos/2026</c>; empty for the top of a home folder.</param>
 /// <param name="OwnerId">The account whose space it is in.</param>
 /// <param name="Trashed">When it was deleted.</param>
-public sealed record TrashItem(Guid Id, NodeKind Kind, string Name, long Size, string Location, Guid OwnerId, DateTimeOffset Trashed);
+/// <param name="ItemCount">How many folders and files a folder holds; <see langword="null"/> for files.</param>
+public sealed record TrashItem(Guid Id, NodeKind Kind, string Name, long Size, string Location, Guid OwnerId, DateTimeOffset Trashed, int? ItemCount = null);

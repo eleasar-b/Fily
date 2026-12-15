@@ -49,6 +49,7 @@ public sealed class TrashService
         var trashedNodes = await metadata.GetTrashAsync(userAccount.Id, cancellationToken);
         var nodesById = (await metadata.GetNodesWithAncestorsAsync([.. trashedNodes.Select(n => n.Id)], cancellationToken)).ToDictionary(n => n.Id);
         var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);
+        var childCounts = await metadata.GetChildCountsAsync([.. trashedNodes.Where(n => n.Kind == NodeKind.Folder).Select(n => n.Id)], cancellationToken);
         var trashItems = new List<TrashItem>();
         foreach (var trashedNode in trashedNodes)
         {
@@ -61,7 +62,8 @@ public sealed class TrashService
             if (IsRestorable(path, grants, userAccount))
             {
                 var location = string.Join('/', path.Skip(1).SkipLast(1).Select(n => n.Name));
-                trashItems.Add(new TrashItem(trashedNode.Id, trashedNode.Kind, trashedNode.Name, trashedNode.Size, location, trashedNode.OwnerId, trashedNode.Trashed!.Value));
+                trashItems.Add(new TrashItem(trashedNode.Id, trashedNode.Kind, trashedNode.Name, trashedNode.Size, location, trashedNode.OwnerId, trashedNode.Trashed!.Value,
+                    trashedNode.Kind == NodeKind.Folder ? childCounts.GetValueOrDefault(trashedNode.Id) : null));
             }
         }
 

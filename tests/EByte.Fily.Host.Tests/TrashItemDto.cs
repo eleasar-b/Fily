@@ -6,4 +6,5 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="Name">The node's name.</param>
 /// <param name="Location">The folders it was deleted from.</param>
 /// <param name="OwnerId">The owner's account id.</param>
-internal sealed record TrashItemDto(Guid Id, string Kind, string Name, string Location, Guid OwnerId);
+/// <param name="ItemCount">How many folders and files a folder holds.</param>
+internal sealed record TrashItemDto(Guid Id, string Kind, string Name, string Location, Guid OwnerId, int? ItemCount = null);
