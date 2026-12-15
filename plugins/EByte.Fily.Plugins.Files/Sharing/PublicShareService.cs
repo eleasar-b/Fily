@@ -100,13 +100,15 @@ public sealed class PublicShareService : IDisposable
             grants = [.. grants, .. await metadata.GetGrantsAsync([.. children.Select(n => n.Id)], cancellationToken)];
         }
 
+        var visibleChildren = children.Where(n => AccessResolver.Resolve([.. path, n], grants, creator) >= AccessLevel.Share).ToList();
+        // shortcut: counts children a closer grant hides from the link, only the number leaks; filter per child if that matters.
+        var childCounts = await metadata.GetChildCountsAsync([.. visibleChildren.Where(n => n.Kind == NodeKind.Folder).Select(n => n.Id)], cancellationToken);
         return new PublicFolder(
             [.. path.Skip(start).Select(PublicNode.From)],
-            [.. children
-                .Where(n => AccessResolver.Resolve([.. path, n], grants, creator) >= AccessLevel.Share)
+            [.. visibleChildren
                 .OrderBy(n => n.Kind)
                 .ThenBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(PublicNode.From)]);
+                .Select(n => PublicNode.From(n) with { ItemCount = n.Kind == NodeKind.Folder ? childCounts.GetValueOrDefault(n.Id) : null })]);
     }
 
     /// <summary>Returns a file inside a link and opens its content.</summary>

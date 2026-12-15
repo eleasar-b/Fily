@@ -59,6 +59,14 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(content, await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
     }
 
+    /// <summary>Search with PostgreSQL finds what a person may read and nothing else.</summary>
+    [PostgreSqlFact]
+    public async Task SearchesWithPostgreSql()
+    {
+        using var filyTestServer = new FilyTestServer(PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql), Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        await SearchTests.FindsOnlyWhatThePersonMayReadAsync(filyTestServer);
+    }
+
     /// <summary>
     /// Accounts, grants, the directory and the quota check work with PostgreSQL: a group member
     /// uploads into a shared folder on one pod, and the owner's next upload on the other pod no
@@ -94,6 +102,35 @@ public sealed class PluginTests : IDisposable
         Assert.Equal((folder.Id, "Write"), (shared.Id, shared.Access));
         Assert.Equal([folder.Id, subfolder.Id], path.Select(n => n.Id));
         Assert.Equal(600, adminUser.UsedBytes);
+    }
+
+    /// <summary>The Recent and Share links pages' queries work with PostgreSQL, trash and shared folders included.</summary>
+    [PostgreSqlFact]
+    public async Task ListsRecentFilesAndShareLinks()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
+        using var filyTestServer = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false);
+        var unique = Guid.NewGuid().ToString("N");
+        using var owner = TestUsers.CreateClient(filyTestServer, "owner-" + unique);
+        using var member = TestUsers.CreateClient(filyTestServer, "member-" + unique);
+        var memberId = await AccessTests.GetUserIdAsync(member);
+        var team = await TusTestClient.CreateFolderInRootAsync(owner, "Team");
+        var inner = await TusTestClient.CreateFolderAsync(owner, team.Id, "Inner");
+        var old = await TusTestClient.CreateFolderAsync(owner, team.Id, "Old");
+        await AccessTests.SetAccessAsync(owner, team.Id, "User", memberId.ToString(), "Share");
+
+        var first = await FileOperationTests.UploadAsync(owner, inner.Id, "first.txt", "a"u8.ToArray());
+        await Task.Delay(10);
+        var second = await FileOperationTests.UploadAsync(member, null, "second.txt", "b"u8.ToArray());
+        await FileOperationTests.UploadAsync(owner, old.Id, "gone.txt", "c"u8.ToArray());
+        await FileOperationTests.DeleteAsync(owner, old.Id);
+        await ShareLinkTests.SetLinkAsync(member, inner.Id, new { expires = (DateTimeOffset?)null, passwordRequired = false });
+        var recent = (await member.GetFromJsonAsync<RecentFileDto[]>("/api/files/recent"))!;
+        var links = (await member.GetFromJsonAsync<ShareLinkOverviewDto[]>("/api/files/links"))!;
+
+        Assert.Equal([second.Id, first.Id], recent.Select(r => r.Id));
+        Assert.Equal("Team/Inner", recent[1].Location);
+        Assert.Equal((inner.Id, "Team"), (Assert.Single(links).NodeId, links[0].Location));
     }
 
     /// <summary>Uploads that start at the same moment on two pods never exceed the quota together.</summary>

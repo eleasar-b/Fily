@@ -138,3 +138,13 @@ export function setLink(nodeId, settings) {
 export function removeLink(nodeId) {
   return request(`/${nodeId}/link`, { method: "DELETE" });
 }
+
+/** The share links the person created: [{ nodeId, kind, name, ownerId, folderId, location, path, created, expires, hasPassword }], newest first. */
+export function getMyLinks() {
+  return request("/links");
+}
+
+/** The files the person may read, most recently changed first: [{ id, name, size, modified, ownerId, folderId, location }]. */
+export function getRecent() {
+  return request("/recent");
+}

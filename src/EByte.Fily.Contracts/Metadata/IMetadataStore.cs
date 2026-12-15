@@ -58,6 +58,28 @@ public interface IMetadataStore
     /// <returns>The nodes; empty for an empty or unknown folder.</returns>
     Task<IReadOnlyList<Node>> GetDescendantsAsync(Guid folderId, int limit, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Returns the files at or below the given nodes, most recently changed first. Nodes in the trash and
+    /// everything below them are left out; whether a folder above a given node is in the trash is not checked.
+    /// </summary>
+    /// <param name="nodeIds">The folders and files to look in, such as a home folder and the nodes shared with a person.</param>
+    /// <param name="limit">The most files to return.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>Each file once, newest <see cref="Node.Modified"/> first.</returns>
+    Task<IReadOnlyList<Node>> GetRecentFilesAsync(IReadOnlyCollection<Guid> nodeIds, int limit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Finds nodes by name in a person's own space and below the nodes granted to the person or to any of
+    /// the groups. Nodes in the trash, nodes below a folder in the trash and home folders are left out.
+    /// </summary>
+    /// <param name="userId">The person's account id.</param>
+    /// <param name="groups">The person's groups.</param>
+    /// <param name="text">The text the name must contain, compared case-insensitively; not a pattern.</param>
+    /// <param name="limit">The most nodes to return.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The nodes, folders first, then by name.</returns>
+    Task<IReadOnlyList<Node>> SearchNodesAsync(Guid userId, IReadOnlyCollection<string> groups, string text, int limit, CancellationToken cancellationToken);
+
     /// <summary>Adds a node unless its parent already holds a node with the same name.</summary>
     /// <param name="node">The node to add; its parent must exist.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
@@ -252,6 +274,12 @@ public interface IMetadataStore
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The links, in no particular order; nodes without one are left out.</returns>
     Task<IReadOnlyList<ShareLink>> GetShareLinksAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken);
+
+    /// <summary>Returns the share links a person created.</summary>
+    /// <param name="createdBy">The person's account id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The links, in no particular order.</returns>
+    Task<IReadOnlyList<ShareLink>> GetShareLinksCreatedByAsync(Guid createdBy, CancellationToken cancellationToken);
 
     /// <summary>
     /// Adds a node's share link or, if the node has one, changes its <see cref="ShareLink.Expires"/> and

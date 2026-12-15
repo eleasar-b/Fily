@@ -18,6 +18,13 @@ class FolderDialog extends LitElement {
     _error: { state: true },
   };
 
+  constructor() {
+    super();
+    // Empty until pick() opens the dialog; render() runs once before that.
+    this._path = [];
+    this._folders = [];
+  }
+
   connectedCallback() {
     super.connectedCallback();
     this.shadowRoot.adoptedStyleSheets = [window.fily.styles];

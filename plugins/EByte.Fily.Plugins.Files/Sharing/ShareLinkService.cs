@@ -4,6 +4,7 @@ using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Sharing;
+using EByte.Fily.Plugins.Files.Access;
 using Microsoft.AspNetCore.Identity;
 
 namespace EByte.Fily.Plugins.Files.Sharing;
@@ -40,6 +41,37 @@ public sealed class ShareLinkService
         await _fileService.GetAccessAsync(nodeId, null, userAccount, AccessLevel.Share, cancellationToken);
         var shareLinks = await _filyStores.Metadata.GetShareLinksAsync([nodeId], cancellationToken);
         return shareLinks.Count == 0 ? null : ShareLinkItem.From(shareLinks[0]);
+    }
+
+    /// <summary>
+    /// Returns the share links the person created that still work for them: links on nodes in the trash or
+    /// that the person may no longer share are left out, as visitors cannot open them either.
+    /// </summary>
+    /// <param name="userAccount">The person.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The links, newest first. Expired links are included so they can be renewed or removed.</returns>
+    public async Task<IReadOnlyList<ShareLinkOverviewItem>> GetMineAsync(UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        var metadata = _filyStores.Metadata;
+        var shareLinks = await metadata.GetShareLinksCreatedByAsync(userAccount.Id, cancellationToken);
+        var nodesById = (await metadata.GetNodesWithAncestorsAsync([.. shareLinks.Select(s => s.NodeId)], cancellationToken)).ToDictionary(n => n.Id);
+        var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);
+        var shareLinkOverviewItems = new List<ShareLinkOverviewItem>();
+        foreach (var shareLink in shareLinks.OrderByDescending(s => s.Created))
+        {
+            var path = NodeLocation.GetPath(nodesById, shareLink.NodeId);
+            if (AccessResolver.Resolve(path, grants, userAccount) >= AccessLevel.Share)
+            {
+                var node = path[^1];
+                var nodeLocation = NodeLocation.Of(path, grants, userAccount);
+                var shareLinkItem = ShareLinkItem.From(shareLink);
+                shareLinkOverviewItems.Add(new ShareLinkOverviewItem(
+                    node.Id, node.Kind, node.Name, node.OwnerId, nodeLocation.FolderId, nodeLocation.Location,
+                    shareLinkItem.Path, shareLinkItem.Created, shareLinkItem.Expires, shareLinkItem.HasPassword));
+            }
+        }
+
+        return shareLinkOverviewItems;
     }
 
     /// <summary>Creates a node's share link, or changes the expiry and password of the one it has; its URL stays.</summary>
