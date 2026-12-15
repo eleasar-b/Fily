@@ -82,6 +82,7 @@
 .fy-empty__icon .fy-icon { width: 28px; height: 28px; }
 .fy-empty__title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--ink); }
 .fy-empty p { margin: 0; max-width: 420px; }
+.fy-empty[data-active] { border-radius: var(--radius-lg); outline: 1px dashed var(--primary); outline-offset: -1px; background: var(--primary-subtle); color: var(--ink); }
 
 /* Upload progress (tus) */
 .fy-upload { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }

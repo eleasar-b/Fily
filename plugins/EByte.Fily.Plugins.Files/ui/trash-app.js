@@ -62,6 +62,14 @@ class TrashApp extends LitElement {
           </div>
         </div>
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
+        ${this._items?.length === 0 ? html`
+          <div class="fy-empty">
+            <span class="fy-empty__icon">${icon(icons.trash)}</span>
+            <h2 class="fy-empty__title">The trash is empty</h2>
+            <p>${this._retentionDays
+              ? `Folders and files you delete stay here for ${this._retentionDays} ${this._retentionDays === 1 ? "day" : "days"}.`
+              : "Folders and files you delete stay here for a while."}</p>
+          </div>` : html`
         <table class="fy-files">
           <thead><tr><th>Name</th><th>Size</th><th>From</th><th>Deleted</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Actions</span></th></tr></thead>
           <tbody>
@@ -81,9 +89,8 @@ class TrashApp extends LitElement {
                 </td>
               </tr>`)}
           </tbody>
-        </table>
-        ${this._items?.length === 0 ? html`<p class="fy-muted">The trash is empty.</p>` : null}
-        ${this._retentionDays ? html`
+        </table>`}
+        ${this._retentionDays && items.length > 0 ? html`
           <p class="fy-help fy-row" style="justify-content: center">
             ${icon(icons.info)}<span>Items in the trash are deleted automatically after ${this._retentionDays} ${this._retentionDays === 1 ? "day" : "days"}.</span>
           </p>` : null}

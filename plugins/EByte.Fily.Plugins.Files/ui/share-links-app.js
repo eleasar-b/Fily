@@ -90,6 +90,12 @@ class ShareLinksApp extends LitElement {
           <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">Share links</h1>
         </div>
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
+        ${this._links?.length === 0 ? html`
+          <div class="fy-empty">
+            <span class="fy-empty__icon">${icon(icons.link)}</span>
+            <h2 class="fy-empty__title">No share links yet</h2>
+            <p>Links you create to share folders and files show up here.</p>
+          </div>` : html`
         <div style="overflow-x: auto">
           <table class="fy-files">
             <thead><tr><th>Name</th><th>Location</th><th>Created</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Actions</span></th></tr></thead>
@@ -105,8 +111,7 @@ class ShareLinksApp extends LitElement {
                 </tr>`)}
             </tbody>
           </table>
-        </div>
-        ${this._links?.length === 0 ? html`<p class="fy-muted">You have no share links. Share a folder or file by link from My files.</p>` : null}
+        </div>`}
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
       </div>`;
   }
