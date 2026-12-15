@@ -152,6 +152,7 @@ class AdminPlugins extends HTMLElement {
     await this._load();
   }
 
+  // Only asked when dependents go too; a plain unload can be undone with Load.
   _confirmUnload(plugin) {
     const titleId = `unload-${plugin.id}`;
     const dialog = element("dialog", { className: "fy fy-dialog", style: "padding: 0", onclose: () => dialog.remove() },
@@ -159,12 +160,9 @@ class AdminPlugins extends HTMLElement {
         element("h2", { className: "fy-dialog__title", id: titleId }, "Unload ", element("span", { className: "fy-truncate", textContent: plugin.name }), "?")),
       element("div", { className: "fy-dialog__body" },
         element("div", { className: "fy-stack", style: "gap: 6px" },
-          element("span", { textContent: "It stops on every instance until you load it again." }),
-          ...(plugin.dependents.length > 0
-            ? [element("span", { textContent: "The following dependent plug-ins will also be unloaded:" }),
-              element("ul", { style: "margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px" },
-                ...plugin.dependents.map(d => element("li", { textContent: d.name })))]
-            : []))),
+          element("span", { textContent: "The following dependent plug-ins will also be unloaded:" }),
+          element("ul", { style: "margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px" },
+            ...plugin.dependents.map(d => element("li", { textContent: d.name }))))),
       element("div", { className: "fy-dialog__foot" },
         element("button", { className: "fy-btn fy-btn--secondary", textContent: "Cancel", onclick: () => dialog.close() }),
         element("button", { className: "fy-btn fy-btn--danger", textContent: "Unload", onclick: () => { dialog.close(); this._change(plugin, "unload"); } })));
@@ -197,7 +195,7 @@ class AdminPlugins extends HTMLElement {
       iconButton("Reload", icons.reload, () => this._change(plugin, "reload")),
       plugin.unloadBlockedReason
         ? disabledButton("Unload", icon(icons.power), plugin.unloadBlockedReason, power)
-        : iconButton("Unload", icons.power, () => this._confirmUnload(plugin), power),
+        : iconButton("Unload", icons.power, () => (plugin.dependents.length > 0 ? this._confirmUnload(plugin) : this._change(plugin, "unload")), power),
     ];
   }
 
