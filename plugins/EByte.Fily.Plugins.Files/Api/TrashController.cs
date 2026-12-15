@@ -30,6 +30,14 @@ public sealed class TrashController : ControllerBase
         return _trashService.GetTrashAsync(UserAccount, cancellationToken);
     }
 
+    /// <summary>Returns how long the trash keeps what is in it.</summary>
+    /// <returns>The retention in days.</returns>
+    [HttpGet("retention")]
+    public TrashRetention GetRetention()
+    {
+        return new TrashRetention(_trashService.GetRetentionDays());
+    }
+
     /// <summary>Takes a folder or file out of the trash, back where it was.</summary>
     /// <param name="nodeId">The folder's or file's id.</param>
     /// <param name="cancellationToken">Cancels the request.</param>

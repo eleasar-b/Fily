@@ -112,7 +112,7 @@ public sealed class FileOperationTests
         Assert.Equal("abc"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{copy.Id}/content"));
     }
 
-    /// <summary>The cleanup removes what has been in the trash longer than the retention, and nothing newer.</summary>
+    /// <summary>The cleanup removes what has been in the trash longer than the retention, and nothing newer; the API tells the retention.</summary>
     [Fact]
     public async Task EmptiesTheTrashAfterTheRetention()
     {
@@ -130,6 +130,7 @@ public sealed class FileOperationTests
 
         Assert.Equal(1, nodeCount);
         Assert.Equal(recent.Id, Assert.Single((await httpClient.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!).Id);
+        Assert.Equal(7, (await httpClient.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/files/trash/retention")).GetProperty("days").GetInt32());
     }
 
     /// <summary>

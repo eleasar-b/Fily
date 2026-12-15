@@ -1,6 +1,6 @@
 import { LitElement, html } from "lit";
 import { formatSize } from "./format.js";
-import { emptyTrash, getTrash, removeFromTrash, restoreNode } from "./api.js";
+import { emptyTrash, getTrash, getTrashRetention, removeFromTrash, restoreNode } from "./api.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
 
@@ -12,6 +12,7 @@ class TrashApp extends LitElement {
     route: {},
     _items: { state: true },
     _confirming: { state: true },
+    _retentionDays: { state: true },
     _error: { state: true },
   };
 
@@ -19,6 +20,7 @@ class TrashApp extends LitElement {
     super.connectedCallback();
     this.shadowRoot.adoptedStyleSheets = [window.fily.styles];
     this._load();
+    getTrashRetention().then(r => { this._retentionDays = r.days; }, () => {});
   }
 
   async _load() {
@@ -81,7 +83,8 @@ class TrashApp extends LitElement {
           </tbody>
         </table>
         ${this._items?.length === 0 ? html`<p class="fy-muted">The trash is empty.</p>` : null}
-        <p class="fy-help">Deleted folders and files are removed for good after a while; an administrator sets how long.</p>
+        ${this._retentionDays ? html`
+          <p class="fy-help">Items in the trash are deleted automatically after ${this._retentionDays} ${this._retentionDays === 1 ? "day" : "days"}.</p>` : null}
       </div>`;
   }
 }
