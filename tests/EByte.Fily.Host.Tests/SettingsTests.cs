@@ -99,7 +99,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal("Missed", (await GetProbeAsync(probe)).GetProperty("greeting").GetString());
     }
 
-    /// <summary>Invalid values, bootstrap and locked settings, and unknown keys are refused, and nothing of the request is saved.</summary>
+    /// <summary>Invalid values, bootstrap and locked settings, and unknown keys are refused, and nothing of the request is saved; hidden settings are not checked.</summary>
     [Fact]
     public async Task RefusesWhatCannotBeSaved()
     {
@@ -112,7 +112,11 @@ public sealed class SettingsTests : IDisposable
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Locked"] = "ui" }, "is set by");
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Unknown"] = "x" }, "not a setting");
 
+        await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:UseApiKey"] = "true" }, "API key");
+
         Assert.Empty((await filyTestServer.SettingsStore.LoadAsync(CancellationToken.None)).Settings);
+        // The required API key is hidden while it is not used, so it does not block other values.
+        await SaveAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = "Howdy" });
         using var notFound = await admin.PutAsJsonAsync("/api/settings/Fily:Nothing", new { values = new Dictionary<string, string?> { ["Fily:Nothing:A"] = "x" } });
         Assert.Equal(HttpStatusCode.BadRequest, notFound.StatusCode);
     }

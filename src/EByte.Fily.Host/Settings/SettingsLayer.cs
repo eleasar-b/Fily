@@ -143,6 +143,13 @@ internal sealed class SettingsLayer : ISettingsLayer
         var problems = new List<string>();
         foreach (var property in type.GetProperties())
         {
+            // A setting the page hides keeps whatever it has: a required password of a switched-off sign-in must not block saving.
+            if (property.GetCustomAttribute<VisibleWhenAttribute>() is { } visibleWhenAttribute
+                && !Equals(type.GetProperty(visibleWhenAttribute.PropertyName)?.GetValue(options), visibleWhenAttribute.Value))
+            {
+                continue;
+            }
+
             var validationContext = new ValidationContext(options) { MemberName = property.Name, DisplayName = property.GetCustomAttribute<SettingAttribute>()?.Title ?? property.Name };
             var value = property.GetValue(options);
             foreach (var validationAttribute in property.GetCustomAttributes(typeof(ValidationAttribute), inherit: true).Cast<ValidationAttribute>())

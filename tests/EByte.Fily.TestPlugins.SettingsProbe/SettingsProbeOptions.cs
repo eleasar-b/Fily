@@ -26,6 +26,7 @@ public sealed class SettingsProbeOptions
     /// <summary>Gets or sets a secret.</summary>
     [Setting("API key")]
     [VisibleWhen(nameof(UseApiKey), true)]
+    [Required]
     [Secret]
     public string ApiKey { get; set; } = "";
 
