@@ -6,13 +6,8 @@ using EByte.Fily.Plugins.Files.Access;
 namespace EByte.Fily.Plugins.Files.Search;
 
 /// <summary>Finds folders and files by name among those a person may read: their own and those shared with them.</summary>
-public sealed class SearchService
+internal sealed class SearchService
 {
-    /// <summary>The most results a search returns.</summary>
-    public const int MaxResults = 50;
-
-    private const int MaxTextLength = 255;
-
     private readonly IFilyStores _filyStores;
 
     /// <summary>Creates the service.</summary>
@@ -25,20 +20,14 @@ public sealed class SearchService
     /// <summary>Finds folders and files whose name contains a text.</summary>
     /// <param name="text">The text, compared case-insensitively.</param>
     /// <param name="userAccount">The person.</param>
+    /// <param name="limit">The most items to return.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>At most <see cref="MaxResults"/> items, folders first, then by name.</returns>
-    /// <exception cref="ArgumentException">The text is empty or too long.</exception>
-    public async Task<IReadOnlyList<SearchItem>> SearchAsync(string? text, UserAccount userAccount, CancellationToken cancellationToken)
+    /// <returns>The items, folders first, then by name.</returns>
+    public async Task<IReadOnlyList<SearchItem>> SearchAsync(string text, UserAccount userAccount, int limit, CancellationToken cancellationToken)
     {
-        text = text?.Trim();
-        if (string.IsNullOrEmpty(text) || text.Length > MaxTextLength)
-        {
-            throw new ArgumentException($"Search for 1 to {MaxTextLength} characters.", nameof(text));
-        }
-
         // Three queries however many results: the matches, all folders above them, their grants.
         var metadata = _filyStores.Metadata;
-        var foundNodes = await metadata.SearchNodesAsync(userAccount.Id, userAccount.Groups, text, MaxResults, cancellationToken);
+        var foundNodes = await metadata.SearchNodesAsync(userAccount.Id, userAccount.Groups, text, limit, cancellationToken);
         var nodesById = (await metadata.GetNodesWithAncestorsAsync([.. foundNodes.Select(n => n.Id)], cancellationToken)).ToDictionary(n => n.Id);
         var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);
         var searchItems = new List<SearchItem>();

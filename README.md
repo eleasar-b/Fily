@@ -433,9 +433,12 @@ A plug-in gets a frontend like the Files plug-in does:
 | --- | --- |
 | `fily.styles` | A `CSSStyleSheet` with the design system; add it to a shadow root (`adoptedStyleSheets`) so the app looks like the rest |
 | `fily.registerNavigation({path, label, icon, element, section})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path. `section: "Administration"` puts it under that heading |
-| `fily.registerSearchProvider(provider)` | Adds results to the search field in the top bar: `provider(text, signal)` returns a promise of `[{label, detail, icon, href, download}]`; `href` is a path to open, or a file to download when `download` holds its name |
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
 | `fily.user` | The signed-in person: `{id, subject, name, email, isAdmin}` |
+
+A plug-in adds results to the search (the field in the top bar and `GET /api/search`) by registering an
+`ISearchProvider` (`EByte.Fily.Contracts.Search`) in its services. The host asks every provider and lists
+their results one after the other; each provider decides itself what the person may see.
 
 The other extension points (file actions, New menu, file viewers) come later.
 
@@ -456,7 +459,7 @@ Every call needs a session (see [Sign-in](#sign-in)), except those below `/api/f
 | `GET /api/files/folders/{id}/path` | The folder and the folders above it that the caller may read, for breadcrumbs |
 | `GET /api/files/folders/{id}/children` | A folder's folders and files |
 | `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder (`Write`) |
-| `GET /api/files/search?q=` | Up to 50 folders and files whose name contains `q`, own and shared, with `location` (the readable folders above) and `shared` |
+| `GET /api/search?q=` | What every plug-in's search provider finds for the caller (up to 50 each): `type`, `id`, `title`, `detail`, `icon`, `url`, `downloadName`. Files finds folders and files by name, own and shared |
 | `GET /api/files/shared` | The folders and files others have given the caller access to |
 | `GET /api/files/{id}/content` | Downloads a file |
 | `GET /api/files/{id}/access` | Owner and grants of a folder or file, inherited ones with the folder they come from (`Manage`) |

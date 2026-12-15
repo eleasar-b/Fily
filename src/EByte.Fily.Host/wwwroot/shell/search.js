@@ -1,23 +1,12 @@
-// The search field in the top bar. The shell owns the field and the result list; plug-ins provide the
-// results through window.fily.registerSearchProvider (see shell.js).
+// The search field in the top bar. The results come from GET /api/search, which asks every plug-in's
+// search provider (ISearchProvider).
 
-const providers = [];
 const input = document.getElementById("search");
 const list = document.getElementById("search-results");
 let results = [];
 let active = -1;
 let controller = null;
 let timer = 0;
-
-/**
- * Adds a source of search results.
- * @param {(text: string, signal: AbortSignal) => Promise<Array<{ label: string, detail?: string, icon?: string, href: string, download?: string }>>} provider
- *   Returns what matches the text. href: the path to open, or the file to download when download (a file name) is set.
- *   icon: SVG path data (24x24).
- */
-export function registerSearchProvider(provider) {
-  providers.push(provider);
-}
 
 function show(items, message) {
   results = items;
@@ -29,7 +18,7 @@ function show(items, message) {
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", "false");
     li.innerHTML = `<svg class="fy-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${item.icon ?? ""}"/></svg><span class="fy-search__text"><span class="fy-search__label"></span><span class="fy-search__detail"></span></span>`;
-    li.querySelector(".fy-search__label").textContent = item.label;
+    li.querySelector(".fy-search__label").textContent = item.title;
     li.querySelector(".fy-search__detail").textContent = item.detail ?? "";
     // mousedown, not click: the field must not lose focus and close the list first.
     li.addEventListener("mousedown", e => {
@@ -62,13 +51,13 @@ function open(index) {
   input.value = "";
   show([]);
   input.blur();
-  if (item.download !== undefined) {
+  if (item.downloadName) {
     const a = document.createElement("a");
-    a.href = item.href;
-    a.download = item.download;
+    a.href = item.url;
+    a.download = item.downloadName;
     a.click();
   } else {
-    window.fily.navigate(item.href);
+    window.fily.navigate(item.url);
   }
 }
 
@@ -80,16 +69,17 @@ async function search(text) {
   }
   controller = new AbortController();
   const signal = controller.signal;
-  // A provider that fails must not take the others' results down.
-  const lists = await Promise.all(providers.map(provider => provider(text, signal).catch(error => {
+  try {
+    const response = await fetch(`/api/search?${new URLSearchParams({ q: text })}`, { signal });
+    if (response.status === 401) {
+      location.reload();
+    }
+    const items = response.ok ? await response.json() : [];
+    show(items, items.length === 0 ? `Nothing found for “${text}”` : null);
+  } catch (error) {
     if (!signal.aborted) {
       console.error(`Search: ${error}`);
     }
-    return [];
-  })));
-  if (!signal.aborted) {
-    const items = lists.flat();
-    show(items, items.length === 0 ? `Nothing found for “${text}”` : null);
   }
 }
 

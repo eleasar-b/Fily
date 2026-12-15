@@ -15,4 +15,4 @@ namespace EByte.Fily.Plugins.Files.Search;
 /// </param>
 /// <param name="Shared">Whether it is in someone else's space.</param>
 /// <param name="Access">What the person may do with it.</param>
-public sealed record SearchItem(Guid Id, Guid ParentId, NodeKind Kind, string Name, long Size, DateTimeOffset Modified, string Location, bool Shared, AccessLevel Access);
+internal sealed record SearchItem(Guid Id, Guid ParentId, NodeKind Kind, string Name, long Size, DateTimeOffset Modified, string Location, bool Shared, AccessLevel Access);
