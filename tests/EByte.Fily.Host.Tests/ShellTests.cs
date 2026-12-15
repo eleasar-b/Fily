@@ -43,4 +43,19 @@ public sealed class ShellTests
             Assert.Contains("/shell/shell.js", await httpResponseMessage.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         }
     }
+
+    /// <summary>The shell's files are revalidated on every load, so a new release shows without a hard reload.</summary>
+    [Theory]
+    [InlineData("/shell/shell.js")]
+    [InlineData("/admin/plugins")]
+    public async Task TellsBrowsersToRevalidateTheShell(string path)
+    {
+        await using var filyTestServer = new FilyTestServer();
+        using var httpClient = filyTestServer.CreateClient();
+
+        using var httpResponseMessage = await httpClient.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, httpResponseMessage.StatusCode);
+        Assert.True(httpResponseMessage.Headers.CacheControl?.NoCache);
+    }
 }
