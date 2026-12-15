@@ -54,17 +54,11 @@ class ShareLinksApp extends LitElement {
     this.renderRoot.querySelector("fily-share-dialog").show({ id: link.nodeId, name: link.name, kind: link.kind });
   }
 
-  _status(link) {
-    const badges = [];
-    if (link.expires && new Date(link.expires) <= new Date()) {
-      badges.push(html`<span class="fy-badge fy-badge--danger">Expired</span>`);
-    } else if (link.expires) {
-      badges.push(html`<span class="fy-muted">Until ${dateFormat.format(new Date(link.expires))}</span>`);
-    }
-    if (link.hasPassword) {
-      badges.push(html`<span class="fy-badge fy-badge--neutral">${icon(icons.lock)}Password</span>`);
-    }
-    return badges.length ? html`<span class="fy-row">${badges}</span>` : html`<span class="fy-muted">Anyone with the link</span>`;
+  _badges(link) {
+    const expired = link.expires && new Date(link.expires) <= new Date();
+    return html`
+      ${link.expires ? html` <span class="fy-badge ${expired ? "fy-badge--danger" : "fy-badge--neutral"}">${icon(icons.clock)}${expired ? "Expired" : `Expires ${dateFormat.format(new Date(link.expires))}`}</span>` : null}
+      ${link.hasPassword ? html` <span class="fy-badge fy-badge--neutral">${icon(icons.lock)}Password</span>` : null}`;
   }
 
   _actions(link) {
@@ -97,15 +91,14 @@ class ShareLinksApp extends LitElement {
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
         <div style="overflow-x: auto">
           <table class="fy-files">
-            <thead><tr><th>Name</th><th>Location</th><th>Access</th><th>Created</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Actions</span></th></tr></thead>
+            <thead><tr><th>Name</th><th>Location</th><th>Created</th><th><span class="fy-muted" style="position: absolute; clip: rect(0 0 0 0)">Actions</span></th></tr></thead>
             <tbody>
               ${links.map(link => html`
                 <tr>
                   <td class="fy-name">
-                    <span>${link.kind === "Folder" ? html`<span class="fy-folder">${icon(icons.folder)}</span>` : icon(icons.file)}${link.name}</span>
+                    <span>${link.kind === "Folder" ? html`<span class="fy-folder">${icon(icons.folder)}</span>` : icon(icons.file)}${link.name}${this._badges(link)}</span>
                   </td>
                   <td>${locationLink(link)}</td>
-                  <td>${this._status(link)}</td>
                   <td>${dateFormat.format(new Date(link.created))}</td>
                   <td>${this._actions(link)}</td>
                 </tr>`)}
