@@ -52,7 +52,6 @@ class TrashApp extends LitElement {
           <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">Trash</h1>
           <div class="fy-row">
             ${this._confirming === "all" ? html`
-              <span>Delete everything in the trash for good?</span>
               <button class="fy-btn fy-btn--danger" @click=${() => this._run(emptyTrash)}>Empty trash</button>
               <button class="fy-btn fy-btn--ghost" @click=${() => { this._confirming = null; }}>Cancel</button>` : html`
               <button class="fy-btn fy-btn--secondary" ?disabled=${items.length === 0} @click=${() => { this._confirming = "all"; }}>
