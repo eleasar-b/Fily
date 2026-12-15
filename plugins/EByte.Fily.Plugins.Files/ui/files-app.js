@@ -349,7 +349,7 @@ class FilesApp extends LitElement {
           </form>` : null}
         <fily-upload-list @uploaded=${this._load}></fily-upload-list>
         ${this._folder && this._children.length === 0 ? html`
-          <div class="fy-empty" ?data-active=${this._dropping}>
+          <div class="fy-empty ${canWrite(this._folder) ? "fy-empty--drop" : ""}" ?data-active=${this._dropping}>
             <span class="fy-empty__icon">${icon(canWrite(this._folder) ? icons.upload : icons.folder)}</span>
             <h2 class="fy-empty__title">This folder is empty</h2>
             <p>${canWrite(this._folder) ? "Drop files here or use Upload to add some." : "Nothing has been added to this folder yet."}</p>

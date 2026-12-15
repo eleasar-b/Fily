@@ -82,7 +82,10 @@
 .fy-empty__icon .fy-icon { width: 28px; height: 28px; }
 .fy-empty__title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--ink); }
 .fy-empty p { margin: 0; max-width: 420px; }
-.fy-empty[data-active] { border-radius: var(--radius-lg); outline: 1px dashed var(--primary); outline-offset: -1px; background: var(--primary-subtle); color: var(--ink); }
+/* An empty folder that takes dropped files looks like the drop zone */
+.fy-empty--drop { border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); }
+.fy-empty--drop[data-active] { border-color: var(--primary); background: var(--primary-subtle); color: var(--ink); }
+.fy-empty--drop[data-active] .fy-empty__icon { background: var(--surface-0); color: var(--primary); }
 
 /* Upload progress (tus) */
 .fy-upload { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
