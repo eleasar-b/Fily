@@ -58,6 +58,16 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, int>> GetChildCountsAsync(IReadOnlyCollection<Guid> folderIds, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.Nodes.AsNoTracking()
+            .Where(n => n.ParentId != null && folderIds.Contains(n.ParentId.Value) && n.Trashed == null)
+            .GroupBy(n => n.ParentId!.Value)
+            .ToDictionaryAsync(g => g.Key, g => g.Count(), cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Node>> GetDescendantsAsync(Guid folderId, int limit, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);

@@ -82,6 +82,9 @@ function render() {
     ...navigationEntries.filter(e => !admin.includes(e)).map(link),
     ...(admin.length > 0 ? [label, ...admin.map(link)] : []));
 
+  // The gear in the top bar leads to the settings page, when a plug-in provides one for this person.
+  document.getElementById("settings-link").hidden = !navigationEntries.some(e => e.path === "/admin/settings");
+
   let element = main.firstElementChild;
   if (element?.localName !== current.element) {
     element = document.createElement(current.element);

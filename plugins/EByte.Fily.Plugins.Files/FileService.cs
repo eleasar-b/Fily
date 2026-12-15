@@ -83,8 +83,16 @@ public sealed class FileService
         Guid[] nodeIds = [.. nodes.Select(n => n.Id)];
         var grants = nodeAccess.Grants.Concat(await metadata.GetGrantsAsync(nodeIds, cancellationToken)).ToList();
         var linkedNodeIds = (await metadata.GetShareLinksAsync(nodeIds, cancellationToken)).Select(s => s.NodeId).ToHashSet();
+        var grantedNodeIds = grants.Select(g => g.NodeId).ToHashSet();
+        // shortcut: counts children the person may not see (a closer grant below a share), only the number leaks; filter per child if that matters.
+        var childCounts = await metadata.GetChildCountsAsync([.. nodes.Where(n => n.Kind == NodeKind.Folder).Select(n => n.Id)], cancellationToken);
         return [.. nodes
-            .Select(n => NodeItem.From(n, AccessResolver.Resolve([.. nodeAccess.Path, n], grants, userAccount)) with { HasLink = linkedNodeIds.Contains(n.Id) })
+            .Select(n => NodeItem.From(n, AccessResolver.Resolve([.. nodeAccess.Path, n], grants, userAccount)) with
+            {
+                HasLink = linkedNodeIds.Contains(n.Id),
+                HasGrants = grantedNodeIds.Contains(n.Id),
+                ItemCount = n.Kind == NodeKind.Folder ? childCounts.GetValueOrDefault(n.Id) : null,
+            })
             .Where(n => n.Access >= AccessLevel.Read)
             .OrderBy(n => n.Kind)
             .ThenBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)];

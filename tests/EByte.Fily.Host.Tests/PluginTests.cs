@@ -128,7 +128,7 @@ public sealed class PluginTests : IDisposable
 
     /// <summary>
     /// Share links work across pods with PostgreSQL: a link created on one pod and unlocked on the other
-    /// opens on the first, and changing its settings keeps its URL.
+    /// opens on the first, and changing its settings keeps its URL. The listing marks the link and counts the folder's items.
     /// </summary>
     [PostgreSqlFact]
     public async Task OpensShareLinksAcrossPods()
@@ -142,6 +142,7 @@ public sealed class PluginTests : IDisposable
         firstVisitor.DefaultRequestHeaders.Add(Fakes.TestAuthenticationHandler.AnonymousHeader, "1");
         secondVisitor.DefaultRequestHeaders.Add(Fakes.TestAuthenticationHandler.AnonymousHeader, "1");
         var folder = await TusTestClient.CreateFolderInRootAsync(owner, "Shared");
+        using var subfolder = await owner.PostAsJsonAsync($"/api/files/folders/{folder.Id}/children", new { name = "Inside" });
 
         using var created = await owner.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { passwordRequired = true, password = "pw" });
         var link = (await created.Content.ReadFromJsonAsync<ShareLinkDto>())!;
@@ -156,7 +157,7 @@ public sealed class PluginTests : IDisposable
         Assert.NotNull(changedLink.Expires);
         Assert.Equal(System.Net.HttpStatusCode.NoContent, unlock.StatusCode);
         Assert.False(share!.Locked);
-        Assert.True(listed.HasLink);
+        Assert.Equal((true, 1), (listed.HasLink, listed.ItemCount));
     }
 
     /// <summary>A profile update from an old copy of an account keeps what an administrator set meanwhile.</summary>

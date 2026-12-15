@@ -92,6 +92,17 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         }
     }
 
+    public Task<IReadOnlyDictionary<Guid, int>> GetChildCountsAsync(IReadOnlyCollection<Guid> folderIds, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyDictionary<Guid, int>>(_nodes.Values
+                .Where(n => n.ParentId is { } parentId && folderIds.Contains(parentId) && n.Trashed is null)
+                .GroupBy(n => n.ParentId!.Value)
+                .ToDictionary(g => g.Key, g => g.Count()));
+        }
+    }
+
     public Task<bool> TryAddNodeAsync(Node node, CancellationToken cancellationToken)
     {
         lock (_lock)

@@ -136,6 +136,32 @@ public sealed class AccessTests
         Assert.Equal(HttpStatusCode.NotFound, httpResponseMessage.StatusCode);
     }
 
+    /// <summary>A listing marks nodes shared with people and counts what folders hold, leaving out the trash.</summary>
+    [Fact]
+    public async Task ListsSharingAndItemCounts()
+    {
+        using var filyTestServer = new FilyTestServer();
+        using var ada = filyTestServer.CreateClient();
+        using var bob = TestUsers.CreateClient(filyTestServer, "bob");
+        var bobId = await GetUserIdAsync(bob);
+        var projects = await TusTestClient.CreateFolderInRootAsync(ada, "Projects");
+        var empty = await TusTestClient.CreateFolderInRootAsync(ada, "Empty");
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            using var created = await ada.PostAsJsonAsync($"/api/files/folders/{projects.Id}/children", new { name });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        }
+        var trashedNode = (await ada.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{projects.Id}/children"))!.Single(n => n.Name == "c");
+        using var deleted = await ada.DeleteAsync($"/api/files/{trashedNode.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+        await SetAccessAsync(ada, projects.Id, "User", bobId.ToString(), "Read");
+
+        var children = (await TusTestClient.GetRootChildrenAsync(ada)).ToDictionary(n => n.Name);
+        Assert.Equal((true, 2), (children["Projects"].HasGrants, children["Projects"].ItemCount));
+        Assert.Equal((false, 0), (children["Empty"].HasGrants, children["Empty"].ItemCount));
+    }
+
     /// <summary>Returns the account id of a client's user.</summary>
     internal static async Task<Guid> GetUserIdAsync(HttpClient httpClient)
     {
