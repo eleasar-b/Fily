@@ -90,7 +90,7 @@ class ShareLinksApp extends LitElement {
           <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">Share links</h1>
         </div>
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
-        ${this._links?.length === 0 ? html`
+        ${!this._links ? null : this._links.length === 0 ? html`
           <div class="fy-empty">
             <span class="fy-empty__icon">${icon(icons.link)}</span>
             <h2 class="fy-empty__title">No share links yet</h2>

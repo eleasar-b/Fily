@@ -62,7 +62,7 @@ class TrashApp extends LitElement {
           </div>
         </div>
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
-        ${this._items?.length === 0 ? html`
+        ${!this._items ? null : this._items.length === 0 ? html`
           <div class="fy-empty">
             <span class="fy-empty__icon">${icon(icons.trash)}</span>
             <h2 class="fy-empty__title">The trash is empty</h2>

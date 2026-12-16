@@ -28,7 +28,7 @@ class RecentApp extends LitElement {
           <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 600">Recent</h1>
         </div>
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
-        ${this._files?.length === 0 ? html`
+        ${!this._files ? null : this._files.length === 0 ? html`
           <div class="fy-empty">
             <span class="fy-empty__icon">${icon(icons.clock)}</span>
             <h2 class="fy-empty__title">No recent files</h2>
