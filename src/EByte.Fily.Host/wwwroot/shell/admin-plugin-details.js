@@ -1,6 +1,6 @@
 // The details dialog of one plug-in and the confirmation that lists what an unload takes along.
 
-import { icons, element, icon, collapsible, ruleTag, copyButton, code, stateOf, stateBadge, disabledButton } from "./admin-plugins-parts.js";
+import { icons, element, icon, collapsible, copyButton, code, stateOf, stateBadge, disabledButton } from "./admin-plugins-parts.js";
 
 const dotColors = { Loaded: "var(--success)", Failed: "var(--danger)", Leaked: "var(--warning)" };
 
@@ -49,22 +49,12 @@ function instances(plugin) {
       i.error ? element("div", { style: "color: var(--danger); font-size: 12px; line-height: 16px; margin-top: 2px", textContent: i.error }) : null)));
 }
 
-function needTag(need) {
-  return ruleTag(need.kind === "Required" ? need.cardinality : need.kind);
-}
-
-// Each role links to the Roles view, filtered to it; the plug-ins that fill a need sit on the right.
+// Each role with its key; the plug-ins that fill a need sit on the right.
 function roles(page, dialog, plugin) {
-  const showRole = role => {
-    dialog.close();
-    page.showRole(role.key);
-  };
-  const row = (role, tag, right) => element("div", {},
-    element("div", { className: "fy-row", style: "gap: 8px" },
-      element("button", { className: "link", textContent: role.name, onclick: () => showRole(role) }),
-      code(role.key),
-      right ? element("span", { style: "margin-left: auto" }, right) : null),
-    element("div", { className: "rules" }, tag));
+  const row = (role, right) => element("div", { className: "fy-row", style: "gap: 8px" },
+    element("span", { style: "font-weight: 500", textContent: role.name }),
+    code(role.key),
+    right ? element("span", { style: "margin-left: auto" }, right) : null);
   const providedBy = need => {
     if (need.providedBy.length > 0) {
       return element("span", { className: "chips" }, ...need.providedBy.map(p => element("button", { className: "fy-role fy-role--provides", textContent: p.name, title: `Show details of ${p.name}`, onclick: () => { dialog.close(); page.openDetails(p.key); } })));
@@ -77,11 +67,11 @@ function roles(page, dialog, plugin) {
     element("div", { className: "list-head" }, element("span", { textContent: "Provides" })),
     ...(plugin.provides.length === 0
       ? [element("div", { style: "color: var(--ink-muted)", textContent: "No role." })]
-      : plugin.provides.map(r => row(r, ruleTag(r.cardinality), null))),
-    element("div", { className: "list-head" }, element("span", { textContent: "Needs" }), element("span", { textContent: "Provided by" })),
+      : plugin.provides.map(r => row(r, null))),
+    element("div", { className: "list-head" }, element("span", { textContent: "Needs" }), element("span", { textContent: "Currently provided by" })),
     ...(plugin.needs.length === 0
       ? [element("div", { style: "color: var(--ink-muted)", textContent: "No role." })]
-      : plugin.needs.map(n => row(n, needTag(n), providedBy(n)))));
+      : plugin.needs.map(n => row(n, providedBy(n)))));
 }
 
 // page: the plug-ins page, which knows how to change a plug-in and which actions are allowed.

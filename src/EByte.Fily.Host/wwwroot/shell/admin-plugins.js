@@ -102,14 +102,6 @@ class AdminPlugins extends HTMLElement {
     }
   }
 
-  // Opens the Roles view filtered to one role, as the details dialog links to it.
-  showRole(key) {
-    this._view = "roles";
-    this._showRoles = "all";
-    this._query = key;
-    this._render();
-  }
-
   openDetails(key) {
     const plugin = this._plugins?.find(p => p.key === key);
     if (plugin) {
