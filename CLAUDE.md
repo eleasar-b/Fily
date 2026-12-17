@@ -32,6 +32,20 @@ No pod keeps state another pod needs: no local files beyond temp space, shared s
 plug-in contracts (metadata store, blob store, cache, leases, event bus). See the architecture
 document for the full rules.
 
+## Database neutrality
+
+PostgreSQL is the only database today, but the data model must stay portable so that another store
+plug-in (e.g. MySQL) and an offline migration tool between stores stay possible:
+
+- **Timestamps are UTC**: `DateTimeOffset` (or `DateTime` of kind UTC), never local time.
+- **No database-specific types in contracts or shared models**: no `jsonb`, arrays, `tsvector` or
+  PostgreSQL enums in `EByte.Fily.Contracts` or anything another plug-in sees.
+- **Data is touched only through store contracts or a plug-in's own tables.** A plug-in never runs
+  SQL against tables another plug-in owns. Raw SQL inside a store plug-in on its own tables is fine.
+- **Plug-ins that own tables use EF Core with a provider-neutral model**, so a future generic
+  exporter can open the same `DbContext` with two providers and copy the entities. A plug-in that
+  needs its own SQL or database-specific types must expect to provide an export/import hook later.
+
 ## Build and test
 
 ```sh
