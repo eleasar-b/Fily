@@ -53,7 +53,7 @@ function instances(plugin) {
 function roles(page, dialog, plugin) {
   const row = (role, right) => element("div", { className: "fy-row", style: "gap: 8px" },
     element("span", { style: "font-weight: 500", textContent: role.name }),
-    code(role.key),
+    withCopy("key", role.key),
     right ? element("span", { style: "margin-left: auto" }, right) : null);
   const providedBy = need => {
     if (need.providedBy.length > 0) {
