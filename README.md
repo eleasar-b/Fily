@@ -67,7 +67,8 @@ A role is a contract interface marked `[FilyRole(key, name, cardinality)]`: `Fil
 least one, `Fily.Search` any number. Plug-ins declare nothing: Splicer reads from their files, without
 loading them, which role interfaces a plug-in implements (provides) and which its public constructors
 take (needs: `T` required, `T?` or `IEnumerable<T>` optional). Plug-ins get role services only by
-constructor injection, never with `GetService`, so the scan sees every need.
+constructor injection, never with `GetService`, so the scan sees every need; the analyzer
+`EByte.Fily.Analyzers` (error `FILY0001`, on in every plug-in project) enforces this.
 
 When several plug-ins can fill a role that takes exactly one, the setting `Fily:Roles:<key>` picks one
 (the key's dots become colons, for example `Fily:Roles:Fily:BlobStore`, environment variable
