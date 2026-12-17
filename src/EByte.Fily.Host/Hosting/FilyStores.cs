@@ -114,7 +114,8 @@ internal sealed class FilyStores
             ?? Bind<IPluginDataProvider>(roleSelection.Selected(RoleCatalog.FilyRoleOf<IPluginDataProvider>().Key), problems);
         _blobStore = _infrastructureOverrides.BlobStore ?? Bind<IBlobStore>(roleSelection.Selected(RoleCatalog.FilyRoleOf<IBlobStore>().Key), problems);
         _eventBus = _infrastructureOverrides.EventBus ?? Bind<IEventBus>(roleSelection.Selected(RoleCatalog.FilyRoleOf<IEventBus>().Key), problems);
-        if (problems.Count > 0)
+        // The choices also cover roles that plug-ins define; a wrong or missing choice there stops the start too.
+        if (problems.Count > 0 || roleSelection.Problems.Count > 0)
         {
             throw new InvalidOperationException("Fily cannot start: " + string.Join(" ", roleSelection.Problems.Concat(problems).Distinct()));
         }

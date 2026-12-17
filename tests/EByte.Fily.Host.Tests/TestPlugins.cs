@@ -30,6 +30,12 @@ internal static class TestPlugins
     /// <summary>The test plug-in that declares settings; see <c>EByte.Fily.TestPlugins.SettingsProbe</c>.</summary>
     public const string SettingsProbe = "EByte.Fily.TestPlugins.SettingsProbe";
 
+    /// <summary>The test plug-in that defines and provides the role <c>Test.Relay</c>; see <c>EByte.Fily.TestPlugins.Relay</c>.</summary>
+    public const string Relay = "EByte.Fily.TestPlugins.Relay";
+
+    /// <summary>The test plug-in that needs the role <c>Test.Relay</c>; see <c>EByte.Fily.TestPlugins.RelayUser</c>.</summary>
+    public const string RelayUser = "EByte.Fily.TestPlugins.RelayUser";
+
     /// <summary>A second sign-in plug-in; see <c>EByte.Fily.TestPlugins.SignInProbe</c>.</summary>
     public const string SignInProbe = "EByte.Fily.TestPlugins.SignInProbe";
 

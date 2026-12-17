@@ -73,6 +73,56 @@ public sealed class RoleAdminTests : IDisposable
         Assert.Equal("Any", roles["Fily.Search"].GetProperty("cardinality").GetString());
     }
 
+    /// <summary>A plug-in defines a role on its own contract: the roles view lists it, and the plug-in that needs it goes along on unload.</summary>
+    [Fact]
+    public async Task ShowsARoleAPluginDefines()
+    {
+        await using var filyTestServer = Pod(extraPlugins: [TestPlugins.Relay, TestPlugins.RelayUser]);
+        filyTestServer.CreateClient().Dispose();
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+
+        var roles = (await admin.GetFromJsonAsync<JsonElement[]>("/api/admin/plugins/roles"))!.ToDictionary(r => r.GetProperty("key").GetString()!);
+        var relay = roles["Test.Relay"];
+        Assert.Equal("Fily.TestRelay", relay.GetProperty("definedBy").GetProperty("key").GetString());
+        Assert.Equal("ExactlyOne", relay.GetProperty("cardinality").GetString());
+        Assert.Equal("Passes text on, for tests.", relay.GetProperty("description").GetString());
+        Assert.True(Assert.Single(relay.GetProperty("providedBy").EnumerateArray()).GetProperty("active").GetBoolean());
+        var needer = Assert.Single(relay.GetProperty("neededBy").EnumerateArray());
+        Assert.Equal(("Fily.TestRelayUser", "Required"), (needer.GetProperty("key").GetString(), needer.GetProperty("kind").GetString()));
+        Assert.False(relay.GetProperty("missing").GetBoolean());
+
+        var plugins = await GetPluginsAsync(admin);
+        Assert.True(IsLoaded(filyTestServer, "Fily.TestRelayUser"));
+        var dependent = Assert.Single(plugins["Fily.TestRelay"].GetProperty("dependents").EnumerateArray());
+        Assert.Equal(("Fily.TestRelayUser", "Relay"), (dependent.GetProperty("key").GetString(), dependent.GetProperty("role").GetString()));
+    }
+
+    /// <summary>Without a running provider, only the plug-in that needs the role stays off; Fily starts.</summary>
+    [Fact]
+    public async Task KeepsOnlyThePluginOffWhoseRoleHasNoProvider()
+    {
+        await using var filyTestServer = Pod(new Dictionary<string, string> { ["Fily:Plugins:Disabled"] = "Fily.TestRelay" }, TestPlugins.Relay, TestPlugins.RelayUser);
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+
+        var plugins = await GetPluginsAsync(admin);
+
+        Assert.False(IsLoaded(filyTestServer, "Fily.TestRelayUser"));
+        Assert.True(IsLoaded(filyTestServer, "Files"));
+        Assert.Equal(["Fily.TestRelay"], plugins["Fily.TestRelayUser"].GetProperty("blockedBy").EnumerateArray().Select(b => b.GetProperty("key").GetString()));
+    }
+
+    /// <summary>A role setting that names no plug-in that provides the role stops the start, also for a role a plug-in defines.</summary>
+    [Fact]
+    public async Task StopsTheStartWhenARoleSettingNamesNoProvider()
+    {
+        await using var filyTestServer = Pod(new Dictionary<string, string> { ["Fily:Roles:Test:Relay"] = "Fily.Nothing" }, TestPlugins.Relay, TestPlugins.RelayUser);
+
+        var invalidOperationException = Assert.Throws<InvalidOperationException>(() => filyTestServer.CreateClient());
+
+        Assert.StartsWith("Fily cannot start:", invalidOperationException.Message);
+        Assert.Contains("Fily__Roles__Test__Relay", invalidOperationException.Message, StringComparison.Ordinal);
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -90,17 +140,20 @@ public sealed class RoleAdminTests : IDisposable
         return plugins!.ToDictionary(p => p.GetProperty("key").GetString()!);
     }
 
-    private FilyTestServer Pod()
+    private FilyTestServer Pod(Dictionary<string, string>? extraSettings = null, params string[] extraPlugins)
     {
-        var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, "plugins"), TestPlugins.Settings, TestPlugins.Files, TestPlugins.FileSystemBlobs, TestPlugins.S3Blobs);
+        var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, "plugins"), [TestPlugins.Settings, TestPlugins.Files, TestPlugins.FileSystemBlobs, TestPlugins.S3Blobs, .. extraPlugins]);
         var settings = new Dictionary<string, string>
         {
             ["Fily:FileSystemBlobs:RootPath"] = Path.Combine(_workDirectory, "blobs"),
             ["Fily:S3Blobs:Bucket"] = "fily",
             ["Fily:S3Blobs:ServiceUrl"] = "http://localhost:1",
         };
-        var filyTestServer = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: true, fakeBlobs: false);
-        filyTestServer.CreateClient().Dispose();
-        return filyTestServer;
+        foreach (var (key, value) in extraSettings ?? [])
+        {
+            settings[key] = value;
+        }
+
+        return new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: true, fakeBlobs: false);
     }
 }

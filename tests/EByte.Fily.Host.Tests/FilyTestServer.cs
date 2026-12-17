@@ -112,6 +112,12 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
         builder.UseSetting("Fily:PluginDirectory", _pluginDirectory);
         builder.UseSetting("Fily:DataProtection:KeyEncryptionKey", KeyEncryptionKey);
         builder.UseSetting("Fily:DataProtection:KeyEncryptionKeyFile", "");
+        if (_fakeBlobs)
+        {
+            // The fake replaces the blob store plug-in, so the default choice in appsettings.json names none that is installed.
+            builder.UseSetting("Fily:Roles:Fily:BlobStore", "");
+        }
+
         foreach (var (key, value) in _settings.Concat(ExtraSettings))
         {
             builder.UseSetting(key, value);
