@@ -26,7 +26,7 @@ function withCopy(label, text) {
 function contracts(list) {
   return list.length === 0
     ? element("span", { style: "color: var(--ink-muted)", textContent: "None" })
-    : element("span", { className: "chips" }, ...list.map(c => code(`${c.name} · ${c.version}`)));
+    : element("span", { className: "fy-stack", style: "gap: 4px; align-items: flex-start" }, ...list.map(c => code(`${c.name} · ${c.version}`)));
 }
 
 function instanceState(instance) {
@@ -116,10 +116,10 @@ export function showDetails(page, plugin) {
       collapsible("Roles", closed, roles(page, { close: () => dialog.close() }, plugin), { muted: false, gap: 8 }),
       collapsible("Technical details", closed, facts([
         ["Id", withCopy("id", plugin.id)],
-        ["Stage", plugin.stage],
+        ["Stage", code(plugin.stage)],
         ["Location", code(technical.location)],
         technical.mainAssembly ? ["Main assembly", code(technical.mainAssembly)] : null,
-        technical.targetFramework ? ["Target framework", technical.targetFramework] : null,
+        technical.targetFramework ? ["Target framework", code(technical.targetFramework)] : null,
         ["Contracts provided", contracts(technical.contractsProvided)],
         ["Contracts used", contracts(technical.contractsUsed)],
       ]), { muted: false, gap: 8 }),
