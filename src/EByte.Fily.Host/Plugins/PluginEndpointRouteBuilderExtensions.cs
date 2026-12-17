@@ -68,7 +68,7 @@ internal static class PluginEndpointRouteBuilderExtensions
                         reports
                             .Select(r => (r.Instance, State: r.States.FirstOrDefault(s => s.PluginId == p.Id)))
                             .Where(r => r.State is not null)
-                            .Select(r => new AdminPluginInstance(r.Instance, r.State!.State, r.State.Error, r.State.Generation))
+                            .Select(r => new AdminPluginInstance(r.Instance, r.State!.State, r.State.Error, r.State.Generation, r.State.LoadedSince))
                             .ToList(),
                         roleSelection.InactiveReason(p.Key),
                         AdminRoleView.Provides(roleCatalog, p),

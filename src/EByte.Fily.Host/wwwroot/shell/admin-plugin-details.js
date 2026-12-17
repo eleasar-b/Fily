@@ -29,6 +29,15 @@ function contracts(list) {
     : element("span", { className: "chips" }, ...list.map(c => code(`${c.name} · ${c.version}`)));
 }
 
+function instanceState(instance) {
+  if (instance.state === "Leaked") {
+    return "Memory not freed";
+  }
+  return instance.state === "Loaded" && instance.loadedSince
+    ? `Loaded since ${new Date(instance.loadedSince).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    : instance.state;
+}
+
 function instances(plugin) {
   return element("div", { className: "list" }, ...plugin.instances.map(i =>
     element("div", {},
@@ -36,7 +45,7 @@ function instances(plugin) {
         element("span", { className: "fy-row", style: "gap: 8px; flex-wrap: nowrap; min-width: 0" },
           element("span", { style: `width: 8px; height: 8px; border-radius: 50%; flex: none; background: ${dotColors[i.state] ?? "var(--ink-subtle, var(--ink-muted))"}` }),
           element("span", { className: "fy-truncate", textContent: i.instance })),
-        element("span", { style: "color: var(--ink-muted)", textContent: i.state === "Leaked" ? "Memory not freed" : i.state })),
+        element("span", { style: "color: var(--ink-muted); white-space: nowrap", textContent: instanceState(i) })),
       i.error ? element("div", { style: "color: var(--danger); font-size: 12px; line-height: 16px; margin-top: 2px", textContent: i.error }) : null)));
 }
 
@@ -44,17 +53,25 @@ function needTag(need) {
   return ruleTag(need.kind === "Required" ? need.cardinality : need.kind);
 }
 
-function roles(plugin) {
-  const row = (role, tag, right) => element("div", { className: "fy-row", style: "justify-content: space-between; gap: 12px; flex-wrap: nowrap; align-items: flex-start" },
-    element("div", {}, element("div", { textContent: role.name }), element("div", { className: "rules" }, tag)),
-    right);
+// Each role links to the Roles view, filtered to it; the plug-ins that fill a need sit on the right.
+function roles(page, dialog, plugin) {
+  const showRole = role => {
+    dialog.close();
+    page.showRole(role.key);
+  };
+  const row = (role, tag, right) => element("div", {},
+    element("div", { className: "fy-row", style: "gap: 8px" },
+      element("button", { className: "link", textContent: role.name, onclick: () => showRole(role) }),
+      code(role.key),
+      right ? element("span", { style: "margin-left: auto" }, right) : null),
+    element("div", { className: "rules" }, tag));
   const providedBy = need => {
     if (need.providedBy.length > 0) {
-      return element("span", { className: "chips", style: "justify-content: flex-end" }, ...need.providedBy.map(p => element("span", { className: "fy-role fy-role--provides", textContent: p.name })));
+      return element("span", { className: "chips" }, ...need.providedBy.map(p => element("button", { className: "fy-role fy-role--provides", textContent: p.name, title: `Show details of ${p.name}`, onclick: () => { dialog.close(); page.openDetails(p.key); } })));
     }
     return need.kind === "Required"
       ? element("span", { className: "fy-role fy-role--missing" }, icon(icons.warning, "width: 12px; height: 12px"), "Missing")
-      : element("span", { className: "fy-role fy-role--inactive", textContent: "None" });
+      : element("span", { className: "fy-role fy-role--optional", textContent: "None" });
   };
   return element("div", { className: "list" },
     element("div", { className: "list-head" }, element("span", { textContent: "Provides" })),
@@ -74,11 +91,12 @@ export function showDetails(page, plugin) {
   const closed = page._detailsClosed;
   const technical = plugin.technical;
   let dialog;
-  const act = (label, action) => {
+  const act = (label, path, action) => {
     const reason = page.actionBlocked(plugin, state, action);
+    const content = [icon(path, "width: 16px; height: 16px"), label];
     return reason
-      ? disabledButton(label, label, reason, "", true)
-      : element("button", { className: "fy-btn fy-btn--secondary", textContent: label, onclick: () => { dialog.close(); page.act(plugin, action); } });
+      ? disabledButton(label, element("span", { className: "fy-row", style: "gap: 6px; flex-wrap: nowrap" }, ...content), reason, "", true)
+      : element("button", { className: "fy-btn fy-btn--secondary", onclick: () => { dialog.close(); page.act(plugin, action); } }, ...content);
   };
   dialog = dialogShell(page.shadowRoot, titleId,
     [
@@ -95,7 +113,7 @@ export function showDetails(page, plugin) {
         ["Signature", element("span", { style: "color: var(--ink-muted)", textContent: "Not signed" })],
       ]),
       plugin.instances.length > 0 ? collapsible("Instances", closed, instances(plugin), { muted: false, count: plugin.instances.length, gap: 8 }) : null,
-      collapsible("Roles", closed, roles(plugin), { muted: false, gap: 8 }),
+      collapsible("Roles", closed, roles(page, { close: () => dialog.close() }, plugin), { muted: false, gap: 8 }),
       collapsible("Technical details", closed, facts([
         ["Id", withCopy("id", plugin.id)],
         ["Stage", plugin.stage],
@@ -107,12 +125,13 @@ export function showDetails(page, plugin) {
       ]), { muted: false, gap: 8 }),
     ].filter(Boolean),
     [
-      plugin.settingsSection && plugin.loaded ? element("a", { className: "fy-btn fy-btn--secondary", style: "margin-right: auto", href: `/admin/settings?section=${encodeURIComponent(plugin.settingsSection)}`, onclick: () => dialog.close() }, icon(icons.settings), "Settings") : null,
-      plugin.loaded ? act("Reload", "reload") : null,
-      act(plugin.loaded ? "Unload" : "Load", plugin.loaded ? "unload" : "load"),
-      element("button", { className: "fy-btn fy-btn--primary", textContent: "Close", onclick: () => dialog.close() }),
-    ].filter(Boolean),
-    600);
+      element("span", { className: "fy-row", style: "gap: 8px; margin-right: auto" },
+        plugin.settingsSection && plugin.loaded ? element("a", { className: "fy-btn fy-btn--secondary", style: "text-decoration: none", href: `/admin/settings?section=${encodeURIComponent(plugin.settingsSection)}`, onclick: () => dialog.close() }, icon(icons.settings, "width: 16px; height: 16px"), "Settings") : null,
+        plugin.loaded ? act("Reload", icons.reload, "reload") : null,
+        act(plugin.loaded ? "Unload" : "Load", icons.power, plugin.loaded ? "unload" : "load")),
+      element("button", { className: "fy-btn fy-btn--secondary", textContent: "Close", onclick: () => dialog.close() }),
+    ],
+    680);
 }
 
 // The plug-in on top, everything that goes with it below, each edge labelled with the role it needs.

@@ -61,6 +61,9 @@ pageStyles.replaceSync(`
   .filter > .fy-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--ink-muted); pointer-events: none; }
   .filter > .fy-input { padding-left: 34px; padding-right: 72px; }
   .filter > span { display: flex; gap: 4px; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+  /* A hidden bold copy keeps a segment as wide as when it is pressed, so the group does not jump. */
+  .seg-label { display: inline-grid; }
+  .seg-label::after { content: attr(data-text); font-weight: 600; visibility: hidden; height: 0; overflow: hidden; }
   kbd { font-family: var(--font-sans); font-size: 12px; line-height: 16px; color: var(--ink-muted); background: var(--surface-50); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1px 6px; }
 `);
 
@@ -84,6 +87,12 @@ export function iconButton(label, path, onclick, extraClass = "") {
 export function disabledButton(label, content, reason, extraClass = "", wide = false) {
   const button = element("button", { className: `fy-btn fy-btn--secondary ${wide ? "" : "fy-btn--sm fy-btn--icon"} ${extraClass}`, ariaLabel: `${label}: ${reason}`, disabled: true }, content);
   return element("span", { style: "display: inline-flex", tabIndex: 0, title: reason }, button);
+}
+
+export function segmentLabel(text) {
+  const label = element("span", { className: "seg-label", textContent: text });
+  label.dataset.text = text;
+  return label;
 }
 
 export function chevron() {

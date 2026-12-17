@@ -8,35 +8,55 @@ function settingOf(role) {
   return `Fily__Roles__${role.key.replaceAll(".", "__")}`;
 }
 
-function pluginChip(page, plugin, className, title) {
-  return element("button", { className: `fy-role ${className}`, title: title ?? `Show details of ${plugin.name}`, textContent: plugin.name, onclick: () => page.openDetails(plugin.key) });
+// A chip with a note shows an info icon, so the tooltip is found.
+function pluginChip(page, plugin, className, note) {
+  const chip = element("button", { className: `fy-role ${className}`, title: note ?? `Show details of ${plugin.name}`, textContent: plugin.name, onclick: () => page.openDetails(plugin.key) });
+  if (note) {
+    chip.append(icon(icons.info, "width: 12px; height: 12px"));
+  }
+  return chip;
+}
+
+function providerNote(role, provider) {
+  if (!provider.active) {
+    return provider.note ?? "Not loaded.";
+  }
+  const active = role.providedBy.filter(p => p.active).length;
+  if (role.cardinality === "ExactlyOne" && role.providedBy.length > 1) {
+    return `Active: chosen by the deployment with ${settingOf(role)}.`;
+  }
+  return role.cardinality === "AtLeastOne" && active === 1 ? `The only ${role.name.toLowerCase()} plug-in, so it cannot be unloaded.` : null;
 }
 
 function providedBy(page, role) {
-  const chips = role.providedBy.map(p => {
-    if (!p.active) {
-      return pluginChip(page, p, "fy-role--inactive", p.note ?? "Not loaded.");
-    }
-    const chosen = role.cardinality === "ExactlyOne" && role.providedBy.length > 1 ? `Active: chosen by the deployment with ${settingOf(role)}.` : null;
-    return pluginChip(page, p, "fy-role--provides", chosen);
-  });
+  const providers = [...role.providedBy].sort((a, b) => Number(b.active) - Number(a.active));
+  const chips = providers.map(p => pluginChip(page, p, p.active ? "fy-role--provides" : "fy-role--inactive", providerNote(role, p)));
   if (role.missing) {
     chips.push(element("span", { className: "fy-role fy-role--missing", title: "No loaded plug-in provides this role, but something needs it." }, icon(icons.warning, "width: 12px; height: 12px"), "Missing"));
   } else if (chips.length === 0) {
-    chips.push(element("span", { className: "fy-role fy-role--inactive", textContent: "None" }));
+    chips.push(element("span", { className: "fy-role fy-role--optional", textContent: "None" }));
   }
   return element("div", { className: "chips" }, ...chips);
 }
 
+// Roles that Fily itself uses, not a plug-in.
+const filyNeeds = {
+  "Fily.SignIn": "Fily needs at least one sign-in plug-in to start.",
+  "Fily.Search": "The top search asks every search plug-in.",
+};
+
 function neededBy(page, role) {
   const chips = [];
-  if (role.key === "Fily.SignIn") {
-    chips.push(element("span", { className: "fy-role", title: "Fily needs at least one sign-in plug-in to start.", textContent: "Fily" }));
+  if (filyNeeds[role.key]) {
+    chips.push(element("span", { className: "fy-role", title: filyNeeds[role.key], textContent: "Fily" }));
   }
   const needers = [...role.neededBy].sort((a, b) => (a.kind === "Required" ? 0 : 1) - (b.kind === "Required" ? 0 : 1));
   for (const needer of needers.slice(0, shownNeeders)) {
     const optional = needer.kind !== "Required";
-    const chip = pluginChip(page, needer, optional ? "fy-role--optional" : "", optional ? `${needer.name} uses it if it is there.` : null);
+    const chip = pluginChip(page, needer, optional ? "fy-role--optional" : "", null);
+    if (optional) {
+      chip.title = `${needer.name} uses it if it is there.`;
+    }
     if (optional) {
       chip.append(" · optional");
     }
@@ -47,20 +67,16 @@ function neededBy(page, role) {
     chips.push(element("span", { className: "fy-role", title: rest.map(n => n.name).join(", "), textContent: `+${rest.length} more` }));
   }
   if (chips.length === 0) {
-    chips.push(element("span", { style: "color: var(--ink-muted)", textContent: "None" }));
+    chips.push(element("span", { className: "fy-role fy-role--optional", textContent: "None" }));
   }
   return element("div", { className: "chips" }, ...chips);
 }
 
 function row(page, role) {
-  const name = element("div", { className: "fy-row", style: "gap: 6px" }, element("span", { style: "font-weight: 500", textContent: role.name }), code(role.key));
-  if (role.description) {
-    name.append(element("span", { title: role.description, tabIndex: 0, ariaLabel: role.description, style: "display: inline-flex; color: var(--ink-muted)" }, icon(icons.info, "width: 14px; height: 14px")));
-  }
+  const hint = [role.description, role.definedBy ? `Defined by ${role.definedBy.name}.` : null].filter(Boolean).join(" ");
+  const name = element("div", { className: "fy-row", style: "gap: 4px 8px" }, element("span", { style: "font-weight: 600", textContent: role.name, title: hint }), code(role.key));
   return element("tr", {},
-    element("td", {}, name,
-      element("div", { className: "rules" }, ruleTag(role.cardinality)),
-      role.definedBy ? element("div", { className: "fy-help", style: "margin: 2px 0 0; font-size: 12px", textContent: `Defined by ${role.definedBy.name}` }) : null),
+    element("td", {}, name, element("div", { className: "rules", style: "margin-top: 6px" }, ruleTag(role.cardinality))),
     element("td", {}, providedBy(page, role)),
     element("td", {}, neededBy(page, role)));
 }
@@ -69,9 +85,9 @@ function table(page, roles) {
   return element("div", { className: "fy-panel", style: "overflow-x: auto; padding: 0" },
     element("table", { className: "roles-table" },
       element("thead", {}, element("tr", {},
-        element("th", { style: "width: 38%", textContent: "Role" }),
-        element("th", { style: "width: 31%", textContent: "Provided by" }),
-        element("th", { style: "width: 31%", textContent: "Needed by" }))),
+        element("th", { style: "width: 36%", textContent: "Role" }),
+        element("th", { style: "width: 32%", textContent: "Provided by" }),
+        element("th", { style: "width: 32%", textContent: "Needed by" }))),
       element("tbody", {}, ...roles.map(r => row(page, r)))));
 }
 
