@@ -1,6 +1,6 @@
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.Files.Access;
 using EByte.Fily.Plugins.Files.Sharing;
@@ -13,17 +13,20 @@ namespace EByte.Fily.Plugins.Files;
 /// </summary>
 public sealed class FileService
 {
-    private readonly IFilyStores _filyStores;
+    private readonly IMetadataStore _metadataStore;
+    private readonly IBlobStore _blobStore;
     private readonly ShareLinkStore _shareLinkStore;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>Creates the service.</summary>
-    /// <param name="filyStores">The stores.</param>
+    /// <param name="metadataStore">The metadata store.</param>
+    /// <param name="blobStore">The blob store.</param>
     /// <param name="shareLinkStore">The share links, to mark linked nodes.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
-    public FileService(IFilyStores filyStores, ShareLinkStore shareLinkStore, TimeProvider timeProvider)
+    public FileService(IMetadataStore metadataStore, IBlobStore blobStore, ShareLinkStore shareLinkStore, TimeProvider timeProvider)
     {
-        _filyStores = filyStores;
+        _metadataStore = metadataStore;
+        _blobStore = blobStore;
         _shareLinkStore = shareLinkStore;
         _timeProvider = timeProvider;
     }
@@ -34,7 +37,7 @@ public sealed class FileService
     /// <returns>The home folder.</returns>
     public async Task<NodeItem> GetHomeAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
-        return NodeItem.From(await _filyStores.Metadata.GetOrCreateHomeAsync(userAccount.Id, cancellationToken), AccessLevel.Manage);
+        return NodeItem.From(await _metadataStore.GetOrCreateHomeAsync(userAccount.Id, cancellationToken), AccessLevel.Manage);
     }
 
     /// <summary>Returns a folder.</summary>
@@ -82,7 +85,7 @@ public sealed class FileService
     public async Task<IReadOnlyList<NodeItem>> GetChildrenAsync(Guid folderId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         var nodeAccess = await GetAccessAsync(folderId, NodeKind.Folder, userAccount, AccessLevel.Read, cancellationToken);
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var nodes = await metadata.GetChildrenAsync(folderId, cancellationToken);
         Guid[] nodeIds = [.. nodes.Select(n => n.Id)];
         var grants = nodeAccess.Grants.Concat(await metadata.GetGrantsAsync(nodeIds, cancellationToken)).ToList();
@@ -109,7 +112,7 @@ public sealed class FileService
     public async Task<IReadOnlyList<NodeItem>> GetSharedWithMeAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
         // Three queries however many nodes are shared: the nodes, all folders above them, their grants.
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var grantedNodes = await metadata.GetGrantedNodesAsync(userAccount.Id, userAccount.Groups, cancellationToken);
         Guid[] nodeIds = [.. grantedNodes.Where(n => n.OwnerId != userAccount.Id).Select(n => n.Id).Distinct()];
         var nodesById = (await metadata.GetNodesWithAncestorsAsync(nodeIds, cancellationToken)).ToDictionary(n => n.Id);
@@ -154,7 +157,7 @@ public sealed class FileService
         var parentAccess = await GetAccessAsync(parentId, NodeKind.Folder, userAccount, AccessLevel.Write, cancellationToken);
         var now = _timeProvider.GetUtcNow();
         var folder = new Node(Guid.NewGuid(), parentId, parentAccess.Node.OwnerId, NodeKind.Folder, name, 0, null, now, now);
-        if (!await _filyStores.Metadata.TryAddNodeAsync(folder, cancellationToken))
+        if (!await _metadataStore.TryAddNodeAsync(folder, cancellationToken))
         {
             throw new NameConflictException($"The folder already holds a node named '{name}'.");
         }
@@ -172,7 +175,7 @@ public sealed class FileService
     public async Task<(Node File, Stream Content)> OpenFileAsync(Guid fileId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         var file = (await GetAccessAsync(fileId, NodeKind.File, userAccount, AccessLevel.Read, cancellationToken)).Node;
-        var content = await _filyStores.Blobs.OpenReadAsync(file.BlobId!, cancellationToken);
+        var content = await _blobStore.OpenReadAsync(file.BlobId!, cancellationToken);
         return (file, content);
     }
 
@@ -193,7 +196,7 @@ public sealed class FileService
         {
             var name = attempt == 1 ? fileName : NodeName.WithNumber(fileName, attempt);
             var file = new Node(Guid.NewGuid(), parentId, uploadSession.OwnerId, NodeKind.File, name, uploadSession.Length, blobId, now, now);
-            if (await _filyStores.Metadata.TryCompleteUploadAsync(uploadSession.Id, file, cancellationToken))
+            if (await _metadataStore.TryCompleteUploadAsync(uploadSession.Id, file, cancellationToken))
             {
                 return file;
             }
@@ -213,7 +216,7 @@ public sealed class FileService
     /// <returns><see langword="false"/> if the file was removed for good while the upload ran.</returns>
     public Task<bool> TryReplaceContentAsync(UploadSession uploadSession, Guid fileId, string blobId, CancellationToken cancellationToken)
     {
-        return _filyStores.Metadata.TryCompleteReplacementAsync(uploadSession.Id, fileId, blobId, uploadSession.Length, _timeProvider.GetUtcNow(), cancellationToken);
+        return _metadataStore.TryCompleteReplacementAsync(uploadSession.Id, fileId, blobId, uploadSession.Length, _timeProvider.GetUtcNow(), cancellationToken);
     }
 
     /// <summary>Returns a node with the person's access to it, which must be at least <paramref name="requiredAccessLevel"/>.</summary>
@@ -244,7 +247,7 @@ public sealed class FileService
 
     private async Task<NodeAccess?> TryGetAccessAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var path = await metadata.GetPathAsync(nodeId, cancellationToken);
         if (path.Count == 0)
         {

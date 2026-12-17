@@ -1,3 +1,5 @@
+using EByte.Fily.Contracts.Roles;
+
 namespace EByte.Fily.Contracts.Data.Provider;
 
 /// <summary>
@@ -11,6 +13,7 @@ namespace EByte.Fily.Contracts.Data.Provider;
 /// index that the database computes from the JSON, so indexes added later also cover old items. Create
 /// tables, columns and indexes on first use; several pods may do so at the same time.
 /// </remarks>
+[FilyRole("Fily.PluginData", "Plug-in data", RoleCardinality.ExactlyOne)]
 public interface IPluginDataProvider
 {
     /// <summary>Reads one item.</summary>

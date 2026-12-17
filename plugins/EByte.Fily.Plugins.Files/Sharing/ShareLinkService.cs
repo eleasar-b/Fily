@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
@@ -15,20 +14,20 @@ public sealed class ShareLinkService
     private const int MaxPasswordLength = 256;
 
     private readonly FileService _fileService;
-    private readonly IFilyStores _filyStores;
+    private readonly IMetadataStore _metadataStore;
     private readonly ShareLinkStore _shareLinkStore;
     private readonly TimeProvider _timeProvider;
     private readonly PasswordHasher<ShareLink> _passwordHasher = new();
 
     /// <summary>Creates the service.</summary>
     /// <param name="fileService">Finds nodes and checks access.</param>
-    /// <param name="filyStores">The stores.</param>
+    /// <param name="metadataStore">The metadata store.</param>
     /// <param name="shareLinkStore">The share links.</param>
     /// <param name="timeProvider">The clock for creation and expiry times.</param>
-    public ShareLinkService(FileService fileService, IFilyStores filyStores, ShareLinkStore shareLinkStore, TimeProvider timeProvider)
+    public ShareLinkService(FileService fileService, IMetadataStore metadataStore, ShareLinkStore shareLinkStore, TimeProvider timeProvider)
     {
         _fileService = fileService;
-        _filyStores = filyStores;
+        _metadataStore = metadataStore;
         _shareLinkStore = shareLinkStore;
         _timeProvider = timeProvider;
     }
@@ -54,7 +53,7 @@ public sealed class ShareLinkService
     /// <returns>The links, newest first. Expired links are included so they can be renewed or removed.</returns>
     public async Task<IReadOnlyList<ShareLinkOverviewItem>> GetMineAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var shareLinks = await _shareLinkStore.GetCreatedByAsync(userAccount.Id, cancellationToken);
         var nodesById = (await metadata.GetNodesWithAncestorsAsync([.. shareLinks.Select(s => s.NodeId)], cancellationToken)).ToDictionary(n => n.Id);
         var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);

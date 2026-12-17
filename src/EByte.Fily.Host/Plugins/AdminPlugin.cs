@@ -18,6 +18,10 @@ namespace EByte.Fily.Host.Plugins;
 /// <param name="BlockedBy">The switched-off plug-ins this one needs, so it cannot load until they do.</param>
 /// <param name="SettingsSection">The plug-in's first section on the settings page, if it has one.</param>
 /// <param name="Instances">The plug-in's state on every instance that has reported lately.</param>
+/// <param name="InactiveReason">Why the plug-in stays switched off because other plug-ins fill its roles, naming the setting.</param>
+/// <param name="Provides">The roles the plug-in provides.</param>
+/// <param name="Needs">The roles the plug-in needs or uses.</param>
+/// <param name="Technical">The technical details, read from the plug-in's folder.</param>
 internal sealed record AdminPlugin(
     Guid Id,
     string Key,
@@ -30,7 +34,11 @@ internal sealed record AdminPlugin(
     long Generation,
     string? LockedBy,
     string? UnloadBlockedReason,
-    IReadOnlyList<PluginReference> Dependents,
+    IReadOnlyList<PluginDependent> Dependents,
     IReadOnlyList<PluginReference> BlockedBy,
     string? SettingsSection,
-    IReadOnlyList<AdminPluginInstance> Instances);
+    IReadOnlyList<AdminPluginInstance> Instances,
+    string? InactiveReason,
+    IReadOnlyList<AdminRoleReference> Provides,
+    IReadOnlyList<AdminRoleNeed> Needs,
+    AdminPluginTechnical Technical);

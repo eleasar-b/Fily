@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Plugins;
 using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Roles;
 using EByte.Splicer;
 
 namespace EByte.Fily.Host.Plugins;
@@ -62,8 +63,65 @@ internal sealed class PluginManager : BackgroundService
     /// <returns>The plug-ins.</returns>
     public IReadOnlyList<PluginDescriptor> Inspect()
     {
+        return InspectWithContracts().Where(d => !d.IsContractPackage).ToList();
+    }
+
+    /// <summary>Reads the roles of the installed plug-ins and which plug-in fills each role that exactly one fills.</summary>
+    /// <returns>The roles and the choices.</returns>
+    public (RoleCatalog Catalog, RoleSelection Selection) ReadRoles()
+    {
+        var all = InspectWithContracts();
+        var roleCatalog = RoleCatalog.Build(all);
+        return (roleCatalog, RoleSelection.Build(roleCatalog, all.Where(d => !d.IsContractPackage).ToList(), IsSwitchedOffByDeployment, _configuration));
+    }
+
+    /// <summary>
+    /// Returns whether a plug-in must not run: the deployment switches it off, or other plug-ins fill
+    /// every role it would fill that only one plug-in may fill.
+    /// </summary>
+    /// <param name="pluginKey">The plug-in's key.</param>
+    /// <param name="roleSelection">Which plug-in fills each role.</param>
+    /// <returns><see langword="true"/> if it stays switched off.</returns>
+    public bool IsSwitchedOff(string pluginKey, RoleSelection roleSelection)
+    {
+        return IsSwitchedOffByDeployment(pluginKey) || roleSelection.InactiveReason(pluginKey) is not null;
+    }
+
+    /// <summary>
+    /// Returns, by plug-in id, the roles a feature plug-in needs that no plug-in fills, so it cannot run.
+    /// Plug-ins that are switched off or blocked do not count as filling a role.
+    /// </summary>
+    /// <param name="features">The installed feature plug-ins.</param>
+    /// <param name="roleCatalog">The roles.</param>
+    /// <param name="running">Whether a plug-in runs or is about to: switched-off and blocked ones do not.</param>
+    /// <returns>The missing roles of each plug-in that misses some.</returns>
+    public Dictionary<Guid, List<RoleDefinition>> MissingRoles(IReadOnlyList<PluginDescriptor> features, RoleCatalog roleCatalog, Func<PluginDescriptor, bool> running)
+    {
+        var plugins = Inspect().Where(running).ToList();
+        var missing = new Dictionary<Guid, List<RoleDefinition>>();
+        foreach (var feature in features.Where(running))
+        {
+            var roles = roleCatalog.NeedsOf(feature)
+                .Where(n => n.Kind == ServiceDependencyKind.Required)
+                .Select(n => roleCatalog.Find(n.RoleKey))
+                .OfType<RoleDefinition>()
+                .Where(r => r.DefinedBy is not null && !plugins.Any(p => roleCatalog.Provides(p, r.Key)))
+                .ToList();
+            if (roles.Count > 0)
+            {
+                missing[feature.Id] = roles;
+            }
+        }
+
+        return missing;
+    }
+
+    /// <summary>Reads every installed plug-in and contract package, loaded or not; unreadable folders are left out.</summary>
+    /// <returns>The plug-ins and contract packages.</returns>
+    public IReadOnlyList<PluginDescriptor> InspectWithContracts()
+    {
         return Directory.Exists(PluginDirectory)
-            ? PluginHost.InspectAll(PluginDirectory).Select(i => i.Descriptor).OfType<PluginDescriptor>().Where(d => !d.IsContractPackage).ToList()
+            ? PluginHost.InspectAll(PluginDirectory).Select(i => i.Descriptor).OfType<PluginDescriptor>().ToList()
             : [];
     }
 
@@ -82,11 +140,12 @@ internal sealed class PluginManager : BackgroundService
     /// </summary>
     /// <param name="features">The installed feature plug-ins.</param>
     /// <param name="desiredStates">What administrators have set, by plug-in id.</param>
+    /// <param name="roleSelection">Which plug-in fills each role; plug-ins left out stay switched off.</param>
     /// <returns>By plug-in id, the switched-off plug-ins it waits for; empty for one that is switched off itself.</returns>
-    public Dictionary<Guid, HashSet<Guid>> Blocked(IReadOnlyList<PluginDescriptor> features, IReadOnlyDictionary<Guid, PluginDesiredState> desiredStates)
+    public Dictionary<Guid, HashSet<Guid>> Blocked(IReadOnlyList<PluginDescriptor> features, IReadOnlyDictionary<Guid, PluginDesiredState> desiredStates, RoleSelection roleSelection)
     {
         var switchedOff = features
-            .Where(f => IsSwitchedOffByDeployment(f.Key) || (desiredStates.TryGetValue(f.Id, out var desiredState) && !desiredState.Loaded))
+            .Where(f => IsSwitchedOff(f.Key, roleSelection) || (desiredStates.TryGetValue(f.Id, out var desiredState) && !desiredState.Loaded))
             .Select(f => f.Id);
         return PluginGraph.Blocked(features, switchedOff);
     }
@@ -133,7 +192,9 @@ internal sealed class PluginManager : BackgroundService
     {
         var desiredStates = (await _filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
         var features = Inspect().Where(d => !PluginHostExtensions.IsInfrastructure(d)).ToList();
-        var blocked = Blocked(features, desiredStates);
+        var (roleCatalog, roleSelection) = ReadRoles();
+        var blocked = Blocked(features, desiredStates, roleSelection);
+        var missingRoles = MissingRoles(features, roleCatalog, p => !blocked.ContainsKey(p.Id) && !IsSwitchedOff(p.Key, roleSelection));
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -162,9 +223,14 @@ internal sealed class PluginManager : BackgroundService
                 }
             }
 
-            var candidates = features.Where(f => !blocked.ContainsKey(f.Id) && !_pluginHost.IsLoaded(f.Key)
+            foreach (var (pluginId, roles) in missingRoles)
+            {
+                _failures[pluginId] = (MissingRolesError(roles), GenerationOf(desiredStates, pluginId));
+            }
+
+            var candidates = features.Where(f => !blocked.ContainsKey(f.Id) && !missingRoles.ContainsKey(f.Id) && !_pluginHost.IsLoaded(f.Key)
                 && !(_failures.TryGetValue(f.Id, out var failure) && failure.Generation >= GenerationOf(desiredStates, f.Id))).ToList();
-            var pluginException = candidates.Count > 0 ? Load(features, blocked, desiredStates) : null;
+            var pluginException = candidates.Count > 0 ? Load(features, blocked, missingRoles.Keys.ToHashSet(), roleSelection, desiredStates) : null;
 
             foreach (var feature in features)
             {
@@ -309,14 +375,24 @@ internal sealed class PluginManager : BackgroundService
         }
     }
 
-    private PluginException? Load(IReadOnlyList<PluginDescriptor> features, Dictionary<Guid, HashSet<Guid>> blocked, IReadOnlyDictionary<Guid, PluginDesiredState> desiredStates)
+    private static string MissingRolesError(List<RoleDefinition> roles)
+    {
+        return $"Needs the role {string.Join(", ", roles.Select(r => r.Name))}, which no installed plug-in provides. Install a plug-in that provides it, then reload.";
+    }
+
+    private PluginException? Load(
+        IReadOnlyList<PluginDescriptor> features,
+        Dictionary<Guid, HashSet<Guid>> blocked,
+        HashSet<Guid> missingRoles,
+        RoleSelection roleSelection,
+        IReadOnlyDictionary<Guid, PluginDesiredState> desiredStates)
     {
         var featureIds = features.Select(f => f.Id).ToHashSet();
         PluginException? pluginException = null;
         try
         {
             // Infrastructure plug-ins are loaded already (or switched off) and contract packages come along when needed.
-            _pluginHost.LoadAll(PluginDirectory, d => featureIds.Contains(d.Id) ? !blocked.ContainsKey(d.Id) : !IsSwitchedOffByDeployment(d.Key));
+            _pluginHost.LoadAll(PluginDirectory, d => featureIds.Contains(d.Id) ? !blocked.ContainsKey(d.Id) && !missingRoles.Contains(d.Id) : !IsSwitchedOff(d.Key, roleSelection));
         }
         catch (PluginException ex)
         {
@@ -324,7 +400,7 @@ internal sealed class PluginManager : BackgroundService
             pluginException = ex;
         }
 
-        foreach (var feature in features.Where(f => !blocked.ContainsKey(f.Id)))
+        foreach (var feature in features.Where(f => !blocked.ContainsKey(f.Id) && !missingRoles.Contains(f.Id)))
         {
             if (_pluginHost.IsLoaded(feature.Key))
             {

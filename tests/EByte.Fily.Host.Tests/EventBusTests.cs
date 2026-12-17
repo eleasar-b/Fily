@@ -1,4 +1,3 @@
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,7 +25,7 @@ public sealed class EventBusTests : IDisposable
     public async Task RejectsInvalidEvents()
     {
         await using var filyTestServer = new FilyTestServer();
-        var eventBus = filyTestServer.Services.GetRequiredService<IFilyStores>().Events;
+        var eventBus = filyTestServer.Services.GetRequiredService<IEventBus>();
 
         await AssertRejectedAsync(eventBus, "test.too-large", Json(new string('x', EventBusRules.MaxPayloadBytes)), "at most 4096");
         await AssertRejectedAsync(eventBus, "test.not-json", "not json", "not valid JSON");
@@ -41,7 +40,7 @@ public sealed class EventBusTests : IDisposable
     {
         var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, "plugins"), TestPlugins.Files, TestPlugins.EventEcho);
         await using var filyTestServer = new FilyTestServer(pluginDirectory, new Dictionary<string, string>(), fakeMetadataAndLeases: true, fakeBlobs: true);
-        var eventBus = filyTestServer.Services.GetRequiredService<IFilyStores>().Events;
+        var eventBus = filyTestServer.Services.GetRequiredService<IEventBus>();
         var reply = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var subscription = eventBus.Subscribe(EchoReplyTopic, (eventMessage, _) =>
         {
@@ -67,8 +66,8 @@ public sealed class EventBusTests : IDisposable
     {
         await using var firstPod = PostgreSqlPod(TestPlugins.PostgreSql);
         await using var secondPod = PostgreSqlPod(TestPlugins.PostgreSql);
-        var firstBus = firstPod.Services.GetRequiredService<IFilyStores>().Events;
-        var secondBus = secondPod.Services.GetRequiredService<IFilyStores>().Events;
+        var firstBus = firstPod.Services.GetRequiredService<IEventBus>();
+        var secondBus = secondPod.Services.GetRequiredService<IEventBus>();
         var topic = UniqueTopic();
         using var firstInbox = new Inbox(firstBus, topic);
         using var secondInbox = new Inbox(secondBus, topic);
@@ -90,7 +89,7 @@ public sealed class EventBusTests : IDisposable
     public async Task SignalsWhenItHasReconnected()
     {
         await using var pod = PostgreSqlPod(TestPlugins.PostgreSql);
-        var eventBus = pod.Services.GetRequiredService<IFilyStores>().Events;
+        var eventBus = pod.Services.GetRequiredService<IEventBus>();
         var connectedCount = 0;
         var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var connectedBeforeLoss = int.MaxValue;
@@ -123,7 +122,7 @@ public sealed class EventBusTests : IDisposable
     public async Task KeepsDeliveringWhenAHandlerThrows()
     {
         await using var pod = PostgreSqlPod(TestPlugins.PostgreSql);
-        var eventBus = pod.Services.GetRequiredService<IFilyStores>().Events;
+        var eventBus = pod.Services.GetRequiredService<IEventBus>();
         var topic = UniqueTopic();
         var throwCount = 0;
         using var throwingSubscription = eventBus.Subscribe(topic, (_, _) =>
@@ -146,7 +145,7 @@ public sealed class EventBusTests : IDisposable
     public async Task CarriesTheLargestPayloadAndRefusesLargerOnes()
     {
         await using var pod = PostgreSqlPod(TestPlugins.PostgreSql);
-        var eventBus = pod.Services.GetRequiredService<IFilyStores>().Events;
+        var eventBus = pod.Services.GetRequiredService<IEventBus>();
         var topic = UniqueTopic();
         using var inbox = new Inbox(eventBus, topic);
         await WaitUntilListeningAsync(eventBus, eventBus);
@@ -168,7 +167,7 @@ public sealed class EventBusTests : IDisposable
 
         // Loaded after the database plug-in, whose bus it subscribes to when it starts.
         pluginHost.Load(Path.Combine(TestPlugins.CopyTo(Path.Combine(_workDirectory, "features"), TestPlugins.EventEcho), TestPlugins.EventEcho));
-        var eventBus = pod.Services.GetRequiredService<IFilyStores>().Events;
+        var eventBus = pod.Services.GetRequiredService<IEventBus>();
         using var inbox = new Inbox(eventBus, EchoReplyTopic);
         await WaitUntilListeningAsync(eventBus, eventBus);
         await eventBus.PublishAsync(EchoTopic, """{"n":2}""", CancellationToken.None);

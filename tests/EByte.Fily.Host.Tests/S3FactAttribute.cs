@@ -46,7 +46,7 @@ internal sealed class S3FactAttribute : FactAttribute
         var userInfo = url.UserInfo.Split(':', 2);
         return new Dictionary<string, string>
         {
-            ["Fily:BlobStore"] = "Fily.S3Blobs",
+            ["Fily:Roles:Fily:BlobStore"] = "Fily.S3Blobs",
             ["Fily:S3Blobs:ServiceUrl"] = url.GetLeftPart(UriPartial.Authority).Replace(url.UserInfo + "@", string.Empty, StringComparison.Ordinal),
             ["Fily:S3Blobs:AccessKey"] = Uri.UnescapeDataString(userInfo[0]),
             ["Fily:S3Blobs:SecretKey"] = Uri.UnescapeDataString(userInfo[^1]),

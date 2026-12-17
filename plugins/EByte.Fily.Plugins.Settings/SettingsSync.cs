@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using EByte.Fily.Contracts;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Plugins.Settings.Storage;
 using Microsoft.AspNetCore.DataProtection;
@@ -16,7 +17,7 @@ public sealed class SettingsSync : IInfrastructureInitializer, IDisposable
     /// <summary>The topic a pod publishes on after it saved settings; the payload holds the new version.</summary>
     public const string ChangedTopic = "settings.changed";
 
-    private readonly IFilyStores _filyStores;
+    private readonly IEventBus _eventBus;
     private readonly SettingsStore _settingsStore;
     private readonly ISettingsLayer _settingsLayer;
     private readonly IDataProtector _dataProtector;
@@ -26,14 +27,14 @@ public sealed class SettingsSync : IInfrastructureInitializer, IDisposable
     private long _version = -1;
 
     /// <summary>Creates the sync.</summary>
-    /// <param name="filyStores">The event bus.</param>
+    /// <param name="eventBus">The event bus.</param>
     /// <param name="settingsStore">The saved values.</param>
     /// <param name="settingsLayer">The host's settings page layer.</param>
     /// <param name="dataProtectionProvider">Encrypts and decrypts secrets.</param>
     /// <param name="logger">The logger.</param>
-    public SettingsSync(IFilyStores filyStores, SettingsStore settingsStore, ISettingsLayer settingsLayer, IDataProtectionProvider dataProtectionProvider, ILogger<SettingsSync> logger)
+    public SettingsSync(IEventBus eventBus, SettingsStore settingsStore, ISettingsLayer settingsLayer, IDataProtectionProvider dataProtectionProvider, ILogger<SettingsSync> logger)
     {
-        _filyStores = filyStores;
+        _eventBus = eventBus;
         _settingsStore = settingsStore;
         _settingsLayer = settingsLayer;
         _dataProtector = dataProtectionProvider.CreateProtector("Fily.Settings.Secrets");
@@ -47,11 +48,11 @@ public sealed class SettingsSync : IInfrastructureInitializer, IDisposable
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
         // Subscribe before loading, so no change slips through in between.
-        _subscriptions.Add(_filyStores.Events.Subscribe(ChangedTopic, (eventMessage, eventCancellationToken) =>
+        _subscriptions.Add(_eventBus.Subscribe(ChangedTopic, (eventMessage, eventCancellationToken) =>
         {
             return ReloadAsync(eventCancellationToken);
         }));
-        _subscriptions.Add(_filyStores.Events.SubscribeConnected(ReloadAsync));
+        _subscriptions.Add(_eventBus.SubscribeConnected(ReloadAsync));
         await ReloadAsync(cancellationToken);
     }
 

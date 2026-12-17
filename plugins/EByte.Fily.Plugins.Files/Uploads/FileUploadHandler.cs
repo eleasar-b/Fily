@@ -1,6 +1,6 @@
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.Files.Access;
 
@@ -25,15 +25,18 @@ internal sealed class FileUploadHandler : IUploadHandler
     public const string ReplaceKey = "replace";
 
     private readonly FileService _fileService;
-    private readonly IFilyStores _filyStores;
+    private readonly IMetadataStore _metadataStore;
+    private readonly IBlobStore _blobStore;
 
     /// <summary>Creates the handler.</summary>
     /// <param name="fileService">Reads and changes the file tree.</param>
-    /// <param name="filyStores">The stores.</param>
-    public FileUploadHandler(FileService fileService, IFilyStores filyStores)
+    /// <param name="metadataStore">The metadata store.</param>
+    /// <param name="blobStore">The blob store.</param>
+    public FileUploadHandler(FileService fileService, IMetadataStore metadataStore, IBlobStore blobStore)
     {
         _fileService = fileService;
-        _filyStores = filyStores;
+        _metadataStore = metadataStore;
+        _blobStore = blobStore;
     }
 
     /// <inheritdoc />
@@ -93,8 +96,8 @@ internal sealed class FileUploadHandler : IUploadHandler
 
         var parentId = metadata.TryGetValue(ParentIdKey, out var parentIdText)
             ? Guid.Parse(parentIdText)
-            : (await _filyStores.Metadata.GetOrCreateHomeAsync(uploadSession.OwnerId, cancellationToken)).Id;
-        if (await _filyStores.Metadata.GetNodeAsync(parentId, cancellationToken) is null)
+            : (await _metadataStore.GetOrCreateHomeAsync(uploadSession.OwnerId, cancellationToken)).Id;
+        if (await _metadataStore.GetNodeAsync(parentId, cancellationToken) is null)
         {
             // The folder was removed for good while the upload ran: drop the upload. Session first, so a
             // retried completion finds nothing to do. shortcut: a removal between this check and the insert
@@ -108,7 +111,7 @@ internal sealed class FileUploadHandler : IUploadHandler
 
     private async Task DiscardAsync(UploadSession uploadSession, string blobId, CancellationToken cancellationToken)
     {
-        await _filyStores.Metadata.RemoveUploadSessionAsync(uploadSession.Id, cancellationToken);
-        await _filyStores.Blobs.DeleteAsync(blobId, cancellationToken);
+        await _metadataStore.RemoveUploadSessionAsync(uploadSession.Id, cancellationToken);
+        await _blobStore.DeleteAsync(blobId, cancellationToken);
     }
 }

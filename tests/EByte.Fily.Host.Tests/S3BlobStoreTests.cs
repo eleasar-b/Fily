@@ -1,5 +1,4 @@
 using Amazon.S3.Model;
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -143,12 +142,12 @@ public sealed class S3BlobStoreTests : IDisposable
 
     private static IBlobStore BlobStore(FilyTestServer filyTestServer)
     {
-        return filyTestServer.Services.GetRequiredService<IFilyStores>().Blobs;
+        return filyTestServer.Services.GetRequiredService<IBlobStore>();
     }
 
     private string PluginDirectory()
     {
-        // Both blob stores, as in the image: Fily:BlobStore picks the S3 one.
+        // Both blob stores, as in the image: Fily:Roles:Fily:BlobStore picks the S3 one.
         return TestPlugins.CopyTo(Path.Combine(_workDirectory, "plugins"), TestPlugins.Files, TestPlugins.FileSystemBlobs, TestPlugins.S3Blobs);
     }
 }

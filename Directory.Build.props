@@ -13,7 +13,7 @@
     <IsPackable>false</IsPackable>
     <!-- Shown as the author of the plug-ins on the plug-ins page -->
     <Authors>EByte</Authors>
-    <SplicerVersion>0.8.0</SplicerVersion>
+    <SplicerVersion>0.9.0</SplicerVersion>
     <AspNetCoreVersion>11.0.1</AspNetCoreVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">

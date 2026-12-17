@@ -1,0 +1,9 @@
+<Project Sdk="EByte.Splicer.Sdk">
+  <!-- A contract only for tests: it defines a role of its own, as a third-party plug-in may -->
+  <PropertyGroup>
+    <SplicerProjectKind>Contract</SplicerProjectKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/EByte.Fily.Contracts/EByte.Fily.Contracts.csproj" SplicerShared="true" />
+  </ItemGroup>
+</Project>

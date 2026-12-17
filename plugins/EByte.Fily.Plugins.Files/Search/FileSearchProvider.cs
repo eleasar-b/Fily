@@ -1,4 +1,3 @@
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Search;
@@ -17,20 +16,20 @@ internal sealed class FileSearchProvider : ISearchProvider
     private const string FolderIcon = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
     private const string FileIcon = "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5";
 
-    private readonly IFilyStores _filyStores;
+    private readonly IMetadataStore _metadataStore;
 
     /// <summary>Creates the provider.</summary>
-    /// <param name="filyStores">The stores.</param>
-    public FileSearchProvider(IFilyStores filyStores)
+    /// <param name="metadataStore">The metadata store.</param>
+    public FileSearchProvider(IMetadataStore metadataStore)
     {
-        _filyStores = filyStores;
+        _metadataStore = metadataStore;
     }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<SearchResult>> SearchAsync(string text, UserAccount userAccount, int limit, CancellationToken cancellationToken)
     {
         // Three queries however many results: the matches, all folders above them, their grants.
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var foundNodes = await metadata.SearchNodesAsync(userAccount.Id, userAccount.Groups, text, limit, cancellationToken);
         var nodesById = (await metadata.GetNodesWithAncestorsAsync([.. foundNodes.Select(n => n.Id)], cancellationToken)).ToDictionary(n => n.Id);
         var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);

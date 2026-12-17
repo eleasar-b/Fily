@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Roles;
 
 namespace EByte.Fily.Contracts.Search;
 
@@ -7,6 +8,7 @@ namespace EByte.Fily.Contracts.Search;
 /// other clients use. Any plug-in may register one or more; the host asks all of them and lists their
 /// results one after the other, in plug-in load order.
 /// </summary>
+[FilyRole("Fily.Search", "Search", RoleCardinality.Any, Description = "Adds results to the search in the top bar.")]
 public interface ISearchProvider
 {
     /// <summary>Returns what matches a text, among what the person may see. Results the person may not see must never be returned.</summary>

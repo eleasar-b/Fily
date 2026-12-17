@@ -1,9 +1,12 @@
+using EByte.Fily.Contracts.Roles;
+
 namespace EByte.Fily.Contracts.Plugins;
 
 /// <summary>
 /// Keeps, for all pods, which feature plug-ins an administrator wants loaded and what each pod
 /// reports about them. The database plug-in implements it; only the host uses it, for the plug-ins page.
 /// </summary>
+[FilyRole("Fily.MetadataStore", "Metadata store", RoleCardinality.ExactlyOne)]
 public interface IPluginStateStore
 {
     /// <summary>Loads what administrators have set; plug-ins without an entry have never been changed and are loaded.</summary>

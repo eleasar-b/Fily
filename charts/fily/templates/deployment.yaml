@@ -66,7 +66,7 @@ spec:
             {{- end }}
             {{- if eq (include "fily.blobStore" .) "s3" }}
             {{- with .Values.blobs.s3 }}
-            - name: Fily__BlobStore
+            - name: Fily__Roles__Fily__BlobStore
               value: Fily.S3Blobs
             - name: Fily__S3Blobs__Bucket
               value: {{ required "Set blobs.s3.bucket to the bucket that holds the files" .bucket | quote }}
@@ -103,7 +103,7 @@ spec:
             {{- end }}
             {{- end }}
             {{- else }}
-            - name: Fily__BlobStore
+            - name: Fily__Roles__Fily__BlobStore
               value: Fily.FileSystemBlobs
             - name: Fily__FileSystemBlobs__RootPath
               value: /data/blobs

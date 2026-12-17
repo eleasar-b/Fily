@@ -41,7 +41,11 @@ internal static class PluginGraph
         return blocked;
     }
 
-    private static bool Needs(PluginDescriptor pluginDescriptor, PluginDescriptor dependency)
+    /// <summary>Returns whether a plug-in needs another one: it references one of the other's contract assemblies.</summary>
+    /// <param name="pluginDescriptor">The plug-in.</param>
+    /// <param name="dependency">The other plug-in.</param>
+    /// <returns><see langword="true"/> if Splicer loads it only together with the other.</returns>
+    public static bool Needs(PluginDescriptor pluginDescriptor, PluginDescriptor dependency)
     {
         return pluginDescriptor.References.Any(r => dependency.Exports.Any(e => string.Equals(e.Name, r.Name, StringComparison.OrdinalIgnoreCase)));
     }

@@ -2,6 +2,7 @@ using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Plugins;
 using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Roles;
 using EByte.Fily.Host.Settings;
 using EByte.Splicer;
 
@@ -29,11 +30,15 @@ internal static class PluginEndpointRouteBuilderExtensions
 
         admin.MapGet("", async (PluginManager pluginManager, PluginHost pluginHost, FilyStores filyStores, SettingsLayer settingsLayer, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         {
-            var plugins = pluginManager.Inspect();
+            var allPlugins = pluginManager.InspectWithContracts();
+            var plugins = allPlugins.Where(p => !p.IsContractPackage).ToList();
+            var (roleCatalog, roleSelection) = pluginManager.ReadRoles();
+            var hostServices = endpoints.ServiceProvider;
+            var loadedPlugins = plugins.Where(p => pluginHost.IsLoaded(p.Key)).ToList();
             var desiredStates = (await filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
             var reports = await filyStores.PluginStates.GetReportsAsync(timeProvider.GetUtcNow() - PluginManager.ReportLifetime, cancellationToken);
             var features = plugins.Where(p => !PluginHostExtensions.IsInfrastructure(p)).ToList();
-            var blocked = pluginManager.Blocked(features, desiredStates);
+            var blocked = pluginManager.Blocked(features, desiredStates, roleSelection);
             var lockedBy = settingsLayer.Describe(PluginManager.DisabledKey).LockedBy ?? PluginManager.DisabledKey.Replace(":", "__", StringComparison.Ordinal);
             var sections = settingsLayer.Sections;
             var names = plugins.ToDictionary(p => p.Id, p => new PluginReference(p.Key, p.DisplayName));
@@ -43,7 +48,7 @@ internal static class PluginEndpointRouteBuilderExtensions
                 {
                     var isInfrastructure = PluginHostExtensions.IsInfrastructure(p);
                     var isLoadedHere = pluginHost.IsLoaded(p.Key);
-                    var dependents = isLoadedHere ? DependentsOf(pluginHost, p.Key) : [];
+                    var dependents = isLoadedHere ? DependentsOf(pluginHost, p.Key, roleCatalog) : [];
                     var switchedOff = pluginManager.IsSwitchedOffByDeployment(p.Key);
                     return new AdminPlugin(
                         p.Id,
@@ -53,10 +58,10 @@ internal static class PluginEndpointRouteBuilderExtensions
                         p.Authors,
                         p.Description,
                         isInfrastructure ? PluginStage.Infrastructure : PluginStage.Feature,
-                        !switchedOff && (isInfrastructure || !(desiredStates.TryGetValue(p.Id, out var desiredState) && !desiredState.Loaded)),
+                        !switchedOff && roleSelection.InactiveReason(p.Key) is null && (isInfrastructure || !(desiredStates.TryGetValue(p.Id, out var desiredState) && !desiredState.Loaded)),
                         desiredStates.TryGetValue(p.Id, out var state) ? state.Generation : 0,
                         switchedOff ? lockedBy : null,
-                        !isInfrastructure && isLoadedHere && filyStores.WouldRemoveLastSignIn([p.Key, .. dependents.Select(d => d.Key), .. unloading]) ? LastSignInReason : null,
+                        !isInfrastructure && isLoadedHere ? RoleGuard.UnloadBlockedReason(roleCatalog, loadedPlugins, [p.Key, .. dependents.Select(d => d.Key), .. unloading], hostServices) : null,
                         dependents,
                         blocked.TryGetValue(p.Id, out var reasons) ? reasons.Select(r => names[r]).ToList() : [],
                         sections.FirstOrDefault(s => string.Equals(s.PluginKey, p.Key, StringComparison.OrdinalIgnoreCase))?.Section,
@@ -64,21 +69,32 @@ internal static class PluginEndpointRouteBuilderExtensions
                             .Select(r => (r.Instance, State: r.States.FirstOrDefault(s => s.PluginId == p.Id)))
                             .Where(r => r.State is not null)
                             .Select(r => new AdminPluginInstance(r.Instance, r.State!.State, r.State.Error, r.State.Generation))
-                            .ToList());
+                            .ToList(),
+                        roleSelection.InactiveReason(p.Key),
+                        AdminRoleView.Provides(roleCatalog, p),
+                        AdminRoleView.Needs(roleCatalog, p, plugins, pluginHost.IsLoaded, hostServices),
+                        AdminRoleView.Technical(p, allPlugins));
                 })
                 .OrderBy(p => p.Stage)
                 .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
         });
 
+        admin.MapGet("/roles", (PluginManager pluginManager, PluginHost pluginHost) =>
+        {
+            var (roleCatalog, roleSelection) = pluginManager.ReadRoles();
+            return AdminRoleView.Roles(roleCatalog, roleSelection, pluginManager.Inspect(), pluginHost.IsLoaded, endpoints.ServiceProvider);
+        });
+
         admin.MapPost("/{id:guid}/unload", async (Guid id, HttpContext httpContext, PluginManager pluginManager, PluginHost pluginHost, FilyStores filyStores, CancellationToken cancellationToken) =>
         {
             var unloading = await UnloadingAsync(pluginManager, filyStores, cancellationToken);
+            var (roleCatalog, _) = pluginManager.ReadRoles();
+            var loadedPlugins = pluginManager.Inspect().Where(p => pluginHost.IsLoaded(p.Key)).ToList();
             return await ChangeAsync(id, loaded: false, reload: false, httpContext, pluginManager, filyStores, pluginDescriptor =>
             {
                 return pluginHost.IsLoaded(pluginDescriptor.Key)
-                    && filyStores.WouldRemoveLastSignIn([pluginDescriptor.Key, .. pluginHost.GetDependents(pluginDescriptor.Key), .. unloading])
-                    ? LastSignInReason
+                    ? RoleGuard.UnloadBlockedReason(roleCatalog, loadedPlugins, [pluginDescriptor.Key, .. pluginHost.GetDependents(pluginDescriptor.Key), .. unloading], endpoints.ServiceProvider)
                     : null;
             }, cancellationToken);
         });
@@ -93,8 +109,6 @@ internal static class PluginEndpointRouteBuilderExtensions
             return ChangeAsync(id, loaded: true, reload: true, httpContext, pluginManager, filyStores, null, cancellationToken);
         });
     }
-
-    private const string LastSignInReason = "The only sign-in plug-in. Fily needs at least one, so it cannot be unloaded.";
 
     private static async Task<IResult> ChangeAsync(
         Guid id,
@@ -123,6 +137,12 @@ internal static class PluginEndpointRouteBuilderExtensions
             return Conflict($"The deployment switches this plug-in off with {PluginManager.DisabledKey.Replace(":", "__", StringComparison.Ordinal)}.");
         }
 
+        var (_, roleSelection) = pluginManager.ReadRoles();
+        if (roleSelection.InactiveReason(pluginDescriptor.Key) is { } inactiveReason)
+        {
+            return Conflict(inactiveReason);
+        }
+
         if (loaded)
         {
             var desiredStates = (await filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
@@ -133,7 +153,7 @@ internal static class PluginEndpointRouteBuilderExtensions
 
             // Asked without the plug-in itself, which is about to be switched on.
             var features = plugins.Where(p => !PluginHostExtensions.IsInfrastructure(p)).ToList();
-            var blockedBy = pluginManager.Blocked(features, desiredStates.Where(d => d.Key != id).ToDictionary()).GetValueOrDefault(id);
+            var blockedBy = pluginManager.Blocked(features, desiredStates.Where(d => d.Key != id).ToDictionary(), roleSelection).GetValueOrDefault(id);
             if (blockedBy is { Count: > 0 })
             {
                 return Conflict($"The plug-in needs {string.Join(", ", features.Where(f => blockedBy.Contains(f.Id)).Select(f => f.DisplayName))}; load that first.");
@@ -172,14 +192,24 @@ internal static class PluginEndpointRouteBuilderExtensions
         return Results.Problem(detail, statusCode: StatusCodes.Status409Conflict);
     }
 
-    private static List<PluginReference> DependentsOf(PluginHost pluginHost, string pluginKey)
+    // Each dependent hangs below a plug-in it needs, so the page can draw what goes with the unload as a tree.
+    private static List<PluginDependent> DependentsOf(PluginHost pluginHost, string pluginKey, RoleCatalog roleCatalog)
     {
         var loadedPlugins = pluginHost.Plugins.ToDictionary(p => p.Key, StringComparer.OrdinalIgnoreCase);
-        return pluginHost.GetDependents(pluginKey)
+        var dependents = pluginHost.GetDependents(pluginKey)
             .Select(k => loadedPlugins.GetValueOrDefault(k))
             .OfType<PluginDescriptor>()
             .Where(p => !p.IsContractPackage)
-            .Select(p => new PluginReference(p.Key, p.DisplayName))
+            .Reverse()
+            .ToList();
+        List<PluginDescriptor> parents = [loadedPlugins[pluginKey], .. dependents];
+        return dependents
+            .Select(d =>
+            {
+                var parent = parents.FirstOrDefault(p => p.Key != d.Key && PluginGraph.Needs(d, p)) ?? parents[0];
+                var role = roleCatalog.NeedsOf(d).Select(n => roleCatalog.Find(n.RoleKey)).FirstOrDefault(r => r is not null && roleCatalog.Provides(parent, r.Key));
+                return new PluginDependent(d.Key, d.DisplayName, parent.Key, role?.Name);
+            })
             .ToList();
     }
 }

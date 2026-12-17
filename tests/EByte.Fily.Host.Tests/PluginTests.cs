@@ -1,4 +1,7 @@
+using System.Buffers.Binary;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Host.DataProtection;
@@ -256,10 +259,16 @@ public sealed class PluginTests : IDisposable
         await using (var npgsqlConnection = new NpgsqlConnection(PostgreSqlFactAttribute.ConnectionString))
         {
             await npgsqlConnection.OpenAsync();
-            // Ends the first pod's lock connection, the only session of this test that holds advisory locks
+            // Ends only the connection that holds this lease: other tests running at the same time hold
+            // advisory locks too (migrations, plug-in data schema), and ending theirs made them fail.
+            // The key is computed as PostgreSqlLeaseProvider does; a bigint lock is split into classid and objid.
+            var key = BinaryPrimitives.ReadInt64LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes(name)));
             await using var npgsqlCommand = new NpgsqlCommand(
-                "select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid()", npgsqlConnection);
-            await npgsqlCommand.ExecuteNonQueryAsync();
+                "select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and objsubid = 1 and classid::bigint = $1 and objid::bigint = $2",
+                npgsqlConnection);
+            npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = (long)(uint)(key >> 32) });
+            npgsqlCommand.Parameters.Add(new NpgsqlParameter { Value = (long)(uint)key });
+            Assert.Equal(true, await npgsqlCommand.ExecuteScalarAsync());
         }
 
         await lost.Task.WaitAsync(TimeSpan.FromSeconds(30));

@@ -1,7 +1,7 @@
 using System.IO.Compression;
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Plugins.Files.Access;
 using EByte.Fily.Plugins.Files.Sharing;
 using Microsoft.AspNetCore.Http;
@@ -23,17 +23,20 @@ public sealed class ZipDownloadService
 
     private const string HomeFolderName = "Files";
 
-    private readonly IFilyStores _filyStores;
+    private readonly IMetadataStore _metadataStore;
+    private readonly IBlobStore _blobStore;
     private readonly FileService _fileService;
     private readonly PublicShareService _publicShareService;
 
     /// <summary>Creates the service.</summary>
-    /// <param name="filyStores">The stores.</param>
+    /// <param name="metadataStore">The metadata store.</param>
+    /// <param name="blobStore">The blob store.</param>
     /// <param name="fileService">Checks a person's access.</param>
     /// <param name="publicShareService">Checks access through share links.</param>
-    public ZipDownloadService(IFilyStores filyStores, FileService fileService, PublicShareService publicShareService)
+    public ZipDownloadService(IMetadataStore metadataStore, IBlobStore blobStore, FileService fileService, PublicShareService publicShareService)
     {
-        _filyStores = filyStores;
+        _metadataStore = metadataStore;
+        _blobStore = blobStore;
         _fileService = fileService;
         _publicShareService = publicShareService;
     }
@@ -112,7 +115,7 @@ public sealed class ZipDownloadService
             await using var entryStream = await zipArchiveEntry.OpenAsync(cancellationToken);
             if (zipItem.BlobId is not null)
             {
-                await using var content = await _filyStores.Blobs.OpenReadAsync(zipItem.BlobId, cancellationToken);
+                await using var content = await _blobStore.OpenReadAsync(zipItem.BlobId, cancellationToken);
                 await content.CopyToAsync(entryStream, cancellationToken);
             }
         }
@@ -139,7 +142,7 @@ public sealed class ZipDownloadService
         // A home folder has no name of its own.
         var rootPrefix = (root.Name.Length == 0 ? HomeFolderName : root.Name) + "/";
         Add(zipItems, new ZipItem(rootPrefix, null, root.Modified));
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         // One more than fits, to tell a full archive from one that is too large.
         var descendants = await metadata.GetDescendantsAsync(root.Id, MaxItems - zipItems.Count + 1, cancellationToken);
         // A space has one owner throughout, and the owner may see everything in it.

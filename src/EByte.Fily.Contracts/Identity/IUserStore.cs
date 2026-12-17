@@ -1,9 +1,12 @@
+using EByte.Fily.Contracts.Roles;
+
 namespace EByte.Fily.Contracts.Identity;
 
 /// <summary>
 /// Stores the people who have signed in. Exactly one plug-in provides it; every pod of a deployment
 /// uses the same store.
 /// </summary>
+[FilyRole("Fily.MetadataStore", "Metadata store", RoleCardinality.ExactlyOne)]
 public interface IUserStore
 {
     /// <summary>
