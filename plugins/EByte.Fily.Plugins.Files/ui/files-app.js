@@ -348,7 +348,7 @@ class FilesApp extends LitElement {
             <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
           </form>` : null}
         <fily-upload-list @uploaded=${this._load}></fily-upload-list>
-        ${this._folder && this._children.length === 0 ? html`
+        ${this._loadedRoute === undefined ? null : this._folder && this._children.length === 0 ? html`
           <div class="fy-empty ${canWrite(this._folder) ? "fy-empty--drop" : ""}" ?data-active=${this._dropping}>
             <span class="fy-empty__icon">${icon(canWrite(this._folder) ? icons.upload : icons.folder)}</span>
             <h2 class="fy-empty__title">This folder is empty</h2>
