@@ -164,6 +164,68 @@ public sealed class ShareLinkTests
     }
 
     /// <summary>
+    /// A link survives its node's stay in the trash and works again after a restore; once the node is
+    /// purged, the link is deleted from the store and leaves the person's links.
+    /// </summary>
+    [Fact]
+    public async Task KeepsLinksInTheTrashAndDropsThemOncePurged()
+    {
+        using var filyTestServer = new FilyTestServer();
+        using var ada = filyTestServer.CreateClient();
+        using var visitor = CreateVisitor(filyTestServer);
+        var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Shared");
+        var link = await SetLinkAsync(ada, folder.Id, new { passwordRequired = false });
+
+        using (var trash = await ada.DeleteAsync($"/api/files/{folder.Id}"))
+        {
+            trash.EnsureSuccessStatusCode();
+        }
+
+        using (var restore = await ada.PostAsync($"/api/files/trash/{folder.Id}/restore", null))
+        {
+            restore.EnsureSuccessStatusCode();
+        }
+
+        using var afterRestore = await visitor.GetAsync(link.Api);
+        Assert.Equal(HttpStatusCode.OK, afterRestore.StatusCode);
+
+        using (var trash = await ada.DeleteAsync($"/api/files/{folder.Id}"))
+        {
+            trash.EnsureSuccessStatusCode();
+        }
+
+        using (var purge = await ada.DeleteAsync($"/api/files/trash/{folder.Id}"))
+        {
+            purge.EnsureSuccessStatusCode();
+        }
+
+        Assert.Equal(1, await CountLinksAsync(filyTestServer));
+        Assert.Empty((await ada.GetFromJsonAsync<ShareLinkOverviewDto[]>("/api/files/links"))!);
+        Assert.Equal(0, await CountLinksAsync(filyTestServer));
+        using var afterPurge = await visitor.GetAsync(link.Api);
+        Assert.Equal(HttpStatusCode.NotFound, afterPurge.StatusCode);
+    }
+
+    /// <summary>Changes to the same link at once all succeed; the last one wins. Each loses at most three times, below the retry limit.</summary>
+    [Fact]
+    public async Task ChangesALinkFromSeveralRequestsAtOnce()
+    {
+        using var filyTestServer = new FilyTestServer();
+        using var ada = filyTestServer.CreateClient();
+        var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Busy");
+
+        var requests = Enumerable.Range(1, 4).Select(i => ada.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { expires = DateTimeOffset.UtcNow.AddDays(i), passwordRequired = false }));
+        var responses = await Task.WhenAll(requests);
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.Equal(1, await CountLinksAsync(filyTestServer));
+        foreach (var response in responses)
+        {
+            response.Dispose();
+        }
+    }
+
+    /// <summary>
     /// Creating links needs share access, and a link works only while its creator may still share the
     /// node: taking that access away stops it.
     /// </summary>
@@ -238,6 +300,12 @@ public sealed class ShareLinkTests
         Assert.Contains("fily-share-page", await page.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, script.StatusCode);
         Assert.NotEqual(HttpStatusCode.OK, shell.StatusCode);
+    }
+
+    private static async Task<int> CountLinksAsync(FilyTestServer filyTestServer)
+    {
+        DataCollectionSchema links = new("Files", "links", [new DataIndexSchema("nodeId", DataFieldType.Uuid, true), new DataIndexSchema("createdBy", DataFieldType.Uuid, false)]);
+        return (int)await filyTestServer.PluginDataProvider.CountAsync(links, [], CancellationToken.None);
     }
 
     private static HttpClient CreateVisitor(FilyTestServer filyTestServer)
