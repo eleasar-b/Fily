@@ -78,6 +78,17 @@ public sealed class PluginDataTests : IDisposable
         Assert.Equal(0, await second.Collection(TestNoteData.Notes).Query().CountAsync(CancellationToken.None));
     }
 
+    /// <summary>A cursor a client changed is refused as bad input, not as a failure of the store.</summary>
+    [PostgreSqlFact]
+    public async Task RefusesChangedCursors()
+    {
+        await using var filyTestServer = PostgreSqlPod();
+        var notes = OpenStore(filyTestServer).Collection(TestNoteData.Notes);
+        var changed = Convert.ToBase64String("""{"OrderBy":"size","Descending":false,"Key":"a","Value":"abc"}"""u8);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => notes.Query().OrderBy(TestNoteData.Size).After(changed).ToPageAsync(CancellationToken.None));
+    }
+
     /// <summary>An index declared later, or with another type, covers the items stored before.</summary>
     [PostgreSqlFact]
     public async Task IndexesOldItemsWhenAnIndexIsAdded()
@@ -192,6 +203,12 @@ public sealed class PluginDataTests : IDisposable
         Assert.Equal(["c", "d", "a", "b", "e"], await AllKeysAsync(notes.Query().OrderByDescending(TestNoteData.Due).Take(2)));
         Assert.Equal(["b", "c", "d", "a", "e"], await AllKeysAsync(notes.Query().OrderBy(TestNoteData.Size).Take(2)));
         Assert.Equal(["a", "b", "c", "d", "e"], await AllKeysAsync(notes.Query().Take(1)));
+
+        // 100 ns ticks below a microsecond: the database must not round them away from the filter value.
+        var precise = _monday.AddTicks(1_234_567);
+        await notes.PutAsync(new TestNote("f", _bob, "fig", 0, false, precise), null, CancellationToken.None);
+        Assert.Equal(["f"], await KeysAsync(notes.Query().Where(TestNoteData.Due, precise)));
+        Assert.Equal(["f"], await KeysAsync(notes.Query().WhereGreaterThanOrEqual(TestNoteData.Due, precise).WhereLessThanOrEqual(TestNoteData.Due, precise)));
 
         var otherCollection = new DataCollection<TestNote>("other", note => note.Id);
         var otherIndex = otherCollection.AddIndex<Guid>("ownerId");

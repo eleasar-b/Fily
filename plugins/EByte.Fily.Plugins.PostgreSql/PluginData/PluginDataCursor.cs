@@ -22,14 +22,20 @@ internal sealed record PluginDataCursor(string? OrderBy, bool Descending, string
     /// <summary>Reads a cursor back and checks it belongs to the query.</summary>
     /// <param name="text">The text <see cref="Encode"/> made.</param>
     /// <param name="dataQueryRequest">The query.</param>
+    /// <param name="dataFieldType">The type of the sort index; <see cref="DataFieldType.Text"/> for the key.</param>
     /// <returns>The cursor.</returns>
     /// <exception cref="ArgumentException">The text is no cursor of this query.</exception>
-    public static PluginDataCursor Decode(string text, DataQueryRequest dataQueryRequest)
+    public static PluginDataCursor Decode(string text, DataQueryRequest dataQueryRequest, DataFieldType dataFieldType)
     {
         PluginDataCursor? pluginDataCursor;
         try
         {
             pluginDataCursor = JsonSerializer.Deserialize<PluginDataCursor>(Convert.FromBase64String(text));
+            // Clients can change the text, so a value that does not parse is their error, not ours.
+            if (pluginDataCursor?.Value is { } value)
+            {
+                ParseValue(dataFieldType, value);
+            }
         }
         catch (Exception ex) when (ex is FormatException or JsonException)
         {

@@ -71,7 +71,8 @@ internal sealed class PostgreSqlPluginDataProvider : IPluginDataProvider
         var orderColumn = orderIndex is null ? null : PluginDataTable.GetColumn(orderIndex);
         if (dataQueryRequest.After is not null)
         {
-            pluginDataSqlBuilder.AddCursor(PluginDataCursor.Decode(dataQueryRequest.After, dataQueryRequest), orderColumn, orderIndex?.Type ?? DataFieldType.Text);
+            var dataFieldType = orderIndex?.Type ?? DataFieldType.Text;
+            pluginDataSqlBuilder.AddCursor(PluginDataCursor.Decode(dataQueryRequest.After, dataQueryRequest, dataFieldType), orderColumn, dataFieldType);
         }
 
         var orderBy = orderColumn is null ? "key" : $"{orderColumn} {(dataQueryRequest.Descending ? "desc" : "asc")} nulls last, key";

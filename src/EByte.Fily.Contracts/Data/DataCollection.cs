@@ -66,6 +66,7 @@ public sealed class DataCollection<T>
     /// <typeparam name="TField">
     /// The property's type: <see cref="string"/>, <see cref="Guid"/>, <see cref="int"/>,
     /// <see cref="long"/>, <see cref="bool"/> or <see cref="DateTimeOffset"/>, each also nullable.
+    /// A store may compare points in time to whole microseconds only.
     /// </typeparam>
     /// <param name="jsonPropertyName">The property's name in the JSON, in camel case, such as <c>nodeId</c> for <c>NodeId</c>.</param>
     /// <param name="unique">Whether two items may not have the same value; items without a value never conflict.</param>
