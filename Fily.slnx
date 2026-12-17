@@ -7,6 +7,7 @@
     <Project Path="plugins/EByte.Fily.Plugins.PostgreSql/EByte.Fily.Plugins.PostgreSql.csproj" />
     <Project Path="plugins/EByte.Fily.Plugins.S3Blobs/EByte.Fily.Plugins.S3Blobs.csproj" />
     <Project Path="plugins/EByte.Fily.Plugins.Settings/EByte.Fily.Plugins.Settings.csproj" />
+    <Project Path="plugins/EByte.Fily.Plugins.Thumbnails/EByte.Fily.Plugins.Thumbnails.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/EByte.Fily.Contracts/EByte.Fily.Contracts.csproj" />
@@ -15,6 +16,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/EByte.Fily.Host.Tests/EByte.Fily.Host.Tests.csproj" />
     <Project Path="tests/EByte.Fily.TestPlugins.EventEcho/EByte.Fily.TestPlugins.EventEcho.csproj" />
+    <Project Path="tests/EByte.Fily.TestPlugins.FakeThumbnails/EByte.Fily.TestPlugins.FakeThumbnails.csproj" />
     <Project Path="tests/EByte.Fily.TestPlugins.SettingsProbe/EByte.Fily.TestPlugins.SettingsProbe.csproj" />
     <Project Path="tests/EByte.Fily.TestPlugins.SignInProbe/EByte.Fily.TestPlugins.SignInProbe.csproj" />
   </Folder>

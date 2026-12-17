@@ -11,4 +11,5 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="HasLink">Whether the node has a share link; only folder listings fill it in.</param>
 /// <param name="HasGrants">Whether the node is shared with people or groups by a grant on it; only folder listings fill it in.</param>
 /// <param name="ItemCount">How many nodes a folder holds; only folder listings fill it in, and only for folders.</param>
-internal sealed record NodeDto(Guid Id, Guid? ParentId, Guid OwnerId, string Kind, string Name, long Size, string Access, bool HasLink = false, bool HasGrants = false, int? ItemCount = null);
+/// <param name="HasThumbnail">Whether a thumbnail generator can make one of the file; listings fill it in.</param>
+internal sealed record NodeDto(Guid Id, Guid? ParentId, Guid OwnerId, string Kind, string Name, long Size, string Access, bool HasLink = false, bool HasGrants = false, int? ItemCount = null, bool HasThumbnail = false);

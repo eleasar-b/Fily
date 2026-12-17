@@ -38,6 +38,10 @@ export function publicApi(token) {
       return `${base}/files/${fileId}/content`;
     },
 
+    thumbnailUrl(fileId) {
+      return `${base}/files/${fileId}/thumbnail`;
+    },
+
     /** One ZIP archive of folders and files in the link. */
     zipUrl(nodeIds) {
       return `${base}/zip?${nodeIds.map(id => `ids=${id}`).join("&")}`;

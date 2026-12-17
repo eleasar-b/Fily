@@ -3,6 +3,7 @@ using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.Files.Access;
+using EByte.Fily.Plugins.Files.Previews;
 
 namespace EByte.Fily.Plugins.Files;
 
@@ -14,14 +15,17 @@ public sealed class FileService
 {
     private readonly IFilyStores _filyStores;
     private readonly TimeProvider _timeProvider;
+    private readonly ThumbnailService _thumbnailService;
 
     /// <summary>Creates the service.</summary>
     /// <param name="filyStores">The stores.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
-    public FileService(IFilyStores filyStores, TimeProvider timeProvider)
+    /// <param name="thumbnailService">Tells which files have thumbnails.</param>
+    public FileService(IFilyStores filyStores, TimeProvider timeProvider, ThumbnailService thumbnailService)
     {
         _filyStores = filyStores;
         _timeProvider = timeProvider;
+        _thumbnailService = thumbnailService;
     }
 
     /// <summary>Returns a person's home folder, the root of their space.</summary>
@@ -86,12 +90,14 @@ public sealed class FileService
         var grantedNodeIds = grants.Select(g => g.NodeId).ToHashSet();
         // shortcut: counts children the person may not see (a closer grant below a share), only the number leaks; filter per child if that matters.
         var childCounts = await metadata.GetChildCountsAsync([.. nodes.Where(n => n.Kind == NodeKind.Folder).Select(n => n.Id)], cancellationToken);
+        var hasThumbnail = _thumbnailService.CreateCheck();
         return [.. nodes
             .Select(n => NodeItem.From(n, AccessResolver.Resolve([.. nodeAccess.Path, n], grants, userAccount)) with
             {
                 HasLink = linkedNodeIds.Contains(n.Id),
                 HasGrants = grantedNodeIds.Contains(n.Id),
                 ItemCount = n.Kind == NodeKind.Folder ? childCounts.GetValueOrDefault(n.Id) : null,
+                HasThumbnail = hasThumbnail(n),
             })
             .Where(n => n.Access >= AccessLevel.Read)
             .OrderBy(n => n.Kind)
@@ -111,6 +117,7 @@ public sealed class FileService
         var nodesById = (await metadata.GetNodesWithAncestorsAsync(nodeIds, cancellationToken)).ToDictionary(n => n.Id);
         var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);
         var nodeItems = new List<NodeItem>();
+        var hasThumbnail = _thumbnailService.CreateCheck();
         foreach (var nodeId in nodeIds)
         {
             var path = new List<Node>();
@@ -122,7 +129,7 @@ public sealed class FileService
             var accessLevel = AccessResolver.Resolve(path, grants, userAccount);
             if (accessLevel >= AccessLevel.Read)
             {
-                nodeItems.Add(NodeItem.From(path[^1], accessLevel));
+                nodeItems.Add(NodeItem.From(path[^1], accessLevel) with { HasThumbnail = hasThumbnail(path[^1]) });
             }
         }
 
@@ -159,6 +166,17 @@ public sealed class FileService
         return NodeItem.From(folder, parentAccess.AccessLevel);
     }
 
+    /// <summary>Returns a file the person may read.</summary>
+    /// <param name="fileId">The file's id.</param>
+    /// <param name="userAccount">The person; they need read access.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The file.</returns>
+    /// <exception cref="NodeNotFoundException">There is no file with that id that the person may read.</exception>
+    public async Task<Node> GetFileAsync(Guid fileId, UserAccount userAccount, CancellationToken cancellationToken)
+    {
+        return (await GetAccessAsync(fileId, NodeKind.File, userAccount, AccessLevel.Read, cancellationToken)).Node;
+    }
+
     /// <summary>Returns a file and opens its content.</summary>
     /// <param name="fileId">The file's id.</param>
     /// <param name="userAccount">The person; they need read access.</param>
@@ -167,7 +185,7 @@ public sealed class FileService
     /// <exception cref="NodeNotFoundException">There is no file with that id that the person may read.</exception>
     public async Task<(Node File, Stream Content)> OpenFileAsync(Guid fileId, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var file = (await GetAccessAsync(fileId, NodeKind.File, userAccount, AccessLevel.Read, cancellationToken)).Node;
+        var file = await GetFileAsync(fileId, userAccount, cancellationToken);
         var content = await _filyStores.Blobs.OpenReadAsync(file.BlobId!, cancellationToken);
         return (file, content);
     }

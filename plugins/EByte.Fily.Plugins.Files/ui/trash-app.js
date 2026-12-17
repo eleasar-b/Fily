@@ -1,6 +1,7 @@
 import { LitElement, html } from "lit";
 import { formatSize } from "./format.js";
 import { emptyTrash, getTrash, getTrashRetention, removeFromTrash, restoreNode } from "./api.js";
+import { fileTypeIcon } from "./file-types.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
 
@@ -76,7 +77,7 @@ class TrashApp extends LitElement {
             ${items.map(item => html`
               <tr>
                 <td class="fy-name">
-                  <span>${item.kind === "Folder" ? html`<span class="fy-folder">${icon(icons.folder)}</span>` : icon(icons.file)}<span class="fy-truncate" title=${item.name}>${item.name}</span></span>
+                  <span>${item.kind === "Folder" ? html`<span class="fy-folder">${icon(icons.folder)}</span>` : icon(fileTypeIcon(item.name))}<span class="fy-truncate" title=${item.name}>${item.name}</span></span>
                 </td>
                 <td>${item.kind === "Folder" ? `${item.itemCount ?? 0} ${item.itemCount === 1 ? "item" : "items"}` : formatSize(item.size)}</td>
                 <td>${this._location(item)}</td>

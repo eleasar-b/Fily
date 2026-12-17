@@ -1,5 +1,6 @@
 import { LitElement, html } from "lit";
 import { getMyLinks, removeLink } from "./api.js";
+import { fileTypeIcon } from "./file-types.js";
 import { formatDate } from "./format.js";
 import { icons } from "./icons.js";
 import { locationLink } from "./location-link.js";
@@ -103,7 +104,7 @@ class ShareLinksApp extends LitElement {
               ${links.map(link => html`
                 <tr>
                   <td class="fy-name">
-                    <span>${link.kind === "Folder" ? html`<span class="fy-folder">${icon(icons.folder)}</span>` : icon(icons.file)}<span class="fy-truncate" title=${link.name}>${link.name}</span>${this._badges(link)}</span>
+                    <span>${link.kind === "Folder" ? html`<span class="fy-folder">${icon(icons.folder)}</span>` : icon(fileTypeIcon(link.name))}<span class="fy-truncate" title=${link.name}>${link.name}</span>${this._badges(link)}</span>
                   </td>
                   <td>${locationLink(link)}</td>
                   <td>${formatDate(link.created)}</td>

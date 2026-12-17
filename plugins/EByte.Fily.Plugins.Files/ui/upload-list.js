@@ -2,6 +2,7 @@ import { LitElement, html } from "lit";
 import { Upload } from "tus-js-client";
 import { formatSize, formatTimeLeft } from "./format.js";
 import { icons } from "./icons.js";
+import { fileTypeIcon } from "./file-types.js";
 import { icon } from "./svg-icon.js";
 
 // Parts small enough for proxies and the server's request size limit; a cut part is resumed.
@@ -156,7 +157,7 @@ class UploadList extends LitElement {
             const percent = item.file.size === 0 ? 100 : Math.floor((item.sent / item.file.size) * 100);
             return html`
               <div class="fy-upload fy-upload--${item.state}">
-                ${icon(icons.file)}
+                ${icon(fileTypeIcon(item.file.name))}
                 <span class="fy-upload__name" title=${item.file.name}>${item.file.name}</span>
                 <span class="fy-upload__bar" role="progressbar" aria-label=${item.file.name}
                   aria-valuemin="0" aria-valuemax="100" aria-valuenow=${percent}><i style="width: ${percent}%"></i></span>

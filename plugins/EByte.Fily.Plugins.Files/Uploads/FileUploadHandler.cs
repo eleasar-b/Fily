@@ -3,6 +3,7 @@ using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.Files.Access;
+using EByte.Fily.Plugins.Files.Previews;
 
 namespace EByte.Fily.Plugins.Files.Uploads;
 
@@ -26,14 +27,17 @@ internal sealed class FileUploadHandler : IUploadHandler
 
     private readonly FileService _fileService;
     private readonly IFilyStores _filyStores;
+    private readonly ThumbnailService _thumbnailService;
 
     /// <summary>Creates the handler.</summary>
     /// <param name="fileService">Reads and changes the file tree.</param>
     /// <param name="filyStores">The stores.</param>
-    public FileUploadHandler(FileService fileService, IFilyStores filyStores)
+    /// <param name="thumbnailService">Makes the thumbnails of new images.</param>
+    public FileUploadHandler(FileService fileService, IFilyStores filyStores, ThumbnailService thumbnailService)
     {
         _fileService = fileService;
         _filyStores = filyStores;
+        _thumbnailService = thumbnailService;
     }
 
     /// <inheritdoc />
@@ -83,9 +87,14 @@ internal sealed class FileUploadHandler : IUploadHandler
         // The target was checked when the upload started; the session knows the owner.
         if (metadata.TryGetValue(ReplaceKey, out var fileIdText))
         {
-            if (!await _fileService.TryReplaceContentAsync(uploadSession, Guid.Parse(fileIdText), blobId, cancellationToken))
+            var fileId = Guid.Parse(fileIdText);
+            if (!await _fileService.TryReplaceContentAsync(uploadSession, fileId, blobId, cancellationToken))
             {
                 await DiscardAsync(uploadSession, blobId, cancellationToken);
+            }
+            else if (await _filyStores.Metadata.GetNodeAsync(fileId, cancellationToken) is { } replacedFile)
+            {
+                _thumbnailService.Start(replacedFile);
             }
 
             return;
@@ -103,7 +112,7 @@ internal sealed class FileUploadHandler : IUploadHandler
             return;
         }
 
-        await _fileService.AddUploadedFileAsync(uploadSession, parentId, metadata[FileNameKey], blobId, cancellationToken);
+        _thumbnailService.Start(await _fileService.AddUploadedFileAsync(uploadSession, parentId, metadata[FileNameKey], blobId, cancellationToken));
     }
 
     private async Task DiscardAsync(UploadSession uploadSession, string blobId, CancellationToken cancellationToken)
