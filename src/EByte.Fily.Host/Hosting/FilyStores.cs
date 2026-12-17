@@ -1,5 +1,7 @@
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Data;
+using EByte.Fily.Contracts.Data.Provider;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
@@ -7,6 +9,7 @@ using EByte.Fily.Contracts.Plugins;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
+using EByte.Fily.Host.Data;
 using EByte.Fily.Host.Messaging;
 using EByte.Splicer;
 using Microsoft.AspNetCore.DataProtection.Repositories;
@@ -15,7 +18,7 @@ namespace EByte.Fily.Host.Hosting;
 
 /// <summary>
 /// Gives access to the stores that plug-ins provide. The infrastructure stores (metadata, users,
-/// blobs, leases, event bus, Data Protection keys, settings) are checked and bound once, after the
+/// blobs, leases, event bus, Data Protection keys, settings, plug-in data) are checked and bound once, after the
 /// infrastructure plug-ins have loaded; those plug-ins are never unloaded, so keeping them is safe.
 /// Services of feature plug-ins, which can be unloaded, are looked up on every call. A service
 /// registered in the host's own container wins, which tests use to put in fakes.
@@ -45,6 +48,7 @@ internal sealed class FilyStores : IFilyStores
     private IEventBus? _eventBus;
     private ISettingsStore? _settingsStore;
     private IPluginStateStore? _pluginStateStore;
+    private IPluginDataProvider? _pluginDataProvider;
 
     /// <summary>Creates the stores; they are usable once <see cref="BindInfrastructure"/> has run.</summary>
     /// <param name="serviceProvider">The host's services.</param>
@@ -76,6 +80,9 @@ internal sealed class FilyStores : IFilyStores
     /// <summary>Gets the store of the values saved on the settings page.</summary>
     public ISettingsStore Settings => _settingsStore ?? throw NotBound();
 
+    /// <summary>Gets the database plug-in's store of every plug-in's own data.</summary>
+    public IPluginDataProvider PluginData => _pluginDataProvider ?? throw NotBound();
+
     /// <summary>Gets the store of the plug-ins page's states.</summary>
     public IPluginStateStore PluginStates => _pluginStateStore ?? throw NotBound();
 
@@ -87,6 +94,14 @@ internal sealed class FilyStores : IFilyStores
 
     /// <summary>Gets the plug-in that signs people in.</summary>
     public ISignInProvider SignInProvider => Require<ISignInProvider>();
+
+    /// <summary>Creates a plug-in's own data store.</summary>
+    /// <param name="pluginKey">The plug-in's key; it names the plug-in's tables.</param>
+    /// <returns>The store; it keeps nothing of the plug-in.</returns>
+    public IPluginDataStore GetPluginData(string pluginKey)
+    {
+        return new PluginDataStore(pluginKey, () => PluginData);
+    }
 
     /// <summary>Returns the plug-in that signs people in, if one is loaded.</summary>
     /// <returns>The sign-in provider, or <see langword="null"/>.</returns>
@@ -128,6 +143,7 @@ internal sealed class FilyStores : IFilyStores
         _dataProtectionKeys = BindSingle<IXmlRepository>("Data Protection key store", problems);
         _settingsStore = BindSingle<ISettingsStore>("settings store", problems);
         _pluginStateStore = BindSingle<IPluginStateStore>("plug-in state store", problems);
+        _pluginDataProvider = BindSingle<IPluginDataProvider>("plug-in data store", problems);
         _blobStore = string.IsNullOrWhiteSpace(_configuration[BlobStorePluginKey])
             ? BindSingle<IBlobStore>("blob store", problems)
             : BindSelected<IBlobStore>(BlobStorePluginKey, _configuration[BlobStorePluginKey]!, "blob store", problems);
