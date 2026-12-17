@@ -8,10 +8,10 @@ function settingOf(role) {
   return `Fily__Roles__${role.key.replaceAll(".", "__")}`;
 }
 
-// A chip with a note shows an info icon, so the tooltip is found.
+// Only an inactive provider shows an info icon, so the reason it is not loaded is found.
 function pluginChip(page, plugin, className, note) {
   const chip = element("button", { className: `fy-role ${className}`, title: note ?? `Show details of ${plugin.name}`, textContent: plugin.name, onclick: () => page.openDetails(plugin.key) });
-  if (note) {
+  if (note && !plugin.active) {
     chip.append(icon(icons.info, "width: 12px; height: 12px"));
   }
   return chip;
