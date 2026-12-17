@@ -100,8 +100,9 @@ export function showDetails(page, plugin) {
   };
   dialog = dialogShell(page.shadowRoot, titleId,
     [
-      element("h2", { className: "fy-dialog__title", id: titleId, style: "flex: 1" }, element("span", { className: "fy-truncate", textContent: plugin.name })),
-      stateBadge(state),
+      element("div", { className: "fy-row", style: "gap: 10px; flex: 1; min-width: 0; flex-wrap: nowrap" },
+        element("h2", { className: "fy-dialog__title fy-truncate", id: titleId, textContent: plugin.name }),
+        stateBadge(state)),
       element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon", ariaLabel: "Close", title: "Close", onclick: () => dialog.close() }, icon(icons.close)),
     ],
     [
