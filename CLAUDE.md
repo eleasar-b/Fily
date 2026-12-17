@@ -40,11 +40,12 @@ plug-in (e.g. MySQL) and an offline migration tool between stores stay possible:
 - **Timestamps are UTC**: `DateTimeOffset` (or `DateTime` of kind UTC), never local time.
 - **No database-specific types in contracts or shared models**: no `jsonb`, arrays, `tsvector` or
   PostgreSQL enums in `EByte.Fily.Contracts` or anything another plug-in sees.
-- **Data is touched only through store contracts or a plug-in's own tables.** A plug-in never runs
-  SQL against tables another plug-in owns. Raw SQL inside a store plug-in on its own tables is fine.
-- **Plug-ins that own tables use EF Core with a provider-neutral model**, so a future generic
-  exporter can open the same `DbContext` with two providers and copy the entities. A plug-in that
-  needs its own SQL or database-specific types must expect to provide an export/import hook later.
+- **Data is touched only through store contracts.** Only the database plug-in (today
+  `EByte.Fily.Plugins.PostgreSql`) contains database-specific code: its own SQL, migrations and
+  provider types, behind the store contracts. It uses EF Core with a provider-neutral model, so a
+  future generic exporter can open the same `DbContext` with two providers and copy the entities.
+- **No other plug-in runs its own SQL or uses database-specific types**, and none touches another
+  plug-in's tables.
 
 ## Build and test
 
