@@ -1,6 +1,8 @@
 /* Fily design system: component classes (fy-*). Fonts come from the system; no external requests. */
 
 /* Fily component styles. Every value comes from a token; plug-ins use these classes, never their own colours or fonts. */
+/* Thin scrollbars in theme colours; both properties inherit, so they reach every scroll area, plug-in shadow roots included */
+:root { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 .fy { font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--ink); background: var(--surface-0); -webkit-font-smoothing: antialiased; }
 .fy *, .fy *::before, .fy *::after { box-sizing: border-box; }
 .fy :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
