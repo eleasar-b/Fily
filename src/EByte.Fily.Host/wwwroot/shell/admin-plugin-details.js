@@ -113,7 +113,7 @@ export function showDetails(page, plugin) {
         plugin.authors ? ["Author", plugin.authors] : null,
         ["Signature", element("span", { style: "color: var(--ink-muted)", textContent: "Not signed" })],
       ]),
-      plugin.instances.length > 0 ? collapsible("Instances", closed, instances(plugin), { muted: false, count: plugin.instances.length, gap: 8 }) : null,
+      plugin.instances.length > 0 ? collapsible("Instances", closed, instances(plugin), { muted: false, gap: 8 }) : null,
       collapsible("Roles", closed, roles(page, { close: () => dialog.close() }, plugin), { muted: false, gap: 8 }),
       collapsible("Technical details", closed, facts([
         ["Id", withCopy("id", plugin.id)],
