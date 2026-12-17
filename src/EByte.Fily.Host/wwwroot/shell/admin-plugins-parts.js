@@ -144,7 +144,7 @@ export function ruleTag(rule) {
 
 export function copyButton(label, text) {
   const button = element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon", style: "width: 24px; height: 24px; min-height: 24px; padding: 0", ariaLabel: label, title: "Copy" }, icon(icons.copy, "width: 14px; height: 14px"));
-  button.onclick = () => navigator.clipboard?.writeText(text).then(() => { button.title = "Copied"; });
+  button.onclick = () => window.fily.copy(text, button).catch(() => {});
   return button;
 }
 

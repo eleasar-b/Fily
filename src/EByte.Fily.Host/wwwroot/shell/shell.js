@@ -11,6 +11,11 @@ let activeApps = new Set();
 let loadingApp = null;
 const importedApps = new Set();
 const nav = document.getElementById("nav");
+// Tells screen readers about short confirmations such as "Copied".
+const announcer = Object.assign(document.createElement("div"), { role: "status", style: "position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)" });
+document.body.append(announcer);
+const checkPath = "M5 12.5l4.5 4.5L19 7.5";
+const copiedButtons = new WeakMap();
 const main = document.getElementById("main");
 
 // Follow the system's light or dark setting; tokens.css has both.
@@ -52,6 +57,39 @@ window.fily = Object.freeze({
    */
   registerNavigation(entry) {
     navigationEntries.push({ ...entry, app: loadingApp });
+  },
+
+  /**
+   * Copies text to the clipboard and shows it on the button that did it: the button turns green
+   * and its icon becomes a check for a moment, and screen readers hear "Copied".
+   * @param {string} text The text to copy.
+   * @param {HTMLElement} [button] The copy button; its first SVG path becomes the check.
+   * @returns {Promise<void>} Rejects when the browser does not allow the copy.
+   */
+  async copy(text, button) {
+    await navigator.clipboard.writeText(text);
+    announcer.textContent = "";
+    announcer.textContent = "Copied";
+    if (!button) {
+      return;
+    }
+    const path = button.querySelector("svg path");
+    const previous = copiedButtons.get(button);
+    if (previous) {
+      clearTimeout(previous.timer);
+    }
+    const original = previous?.original ?? path?.getAttribute("d");
+    // Drop and set the attribute again so the animation runs on every click.
+    button.removeAttribute("data-copied");
+    void button.offsetWidth;
+    button.setAttribute("data-copied", "");
+    path?.setAttribute("d", checkPath);
+    const timer = setTimeout(() => {
+      button.removeAttribute("data-copied");
+      path?.setAttribute("d", original);
+      copiedButtons.delete(button);
+    }, 1500);
+    copiedButtons.set(button, { timer, original });
   },
 
   /** Moves to another path of the web UI without reloading the page. */

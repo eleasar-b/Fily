@@ -28,7 +28,6 @@ class ShareDialog extends LitElement {
     _loaded: { state: true },
     _passwordRequired: { state: true },
     _expires: { state: true },
-    _copied: { state: true },
     _error: { state: true },
     _passwordError: { state: true },
   };
@@ -39,7 +38,7 @@ class ShareDialog extends LitElement {
   }
 
   async show(node) {
-    [this._node, this._link, this._loaded, this._copied, this._error, this._passwordError] = [node, null, false, false, null, null];
+    [this._node, this._link, this._loaded, this._error, this._passwordError] = [node, null, false, null, null];
     this._applySettings(null);
     await this.updateComplete;
     this.renderRoot.querySelector("dialog").showModal();
@@ -116,12 +115,11 @@ class ShareDialog extends LitElement {
     }
   }
 
-  async _copy() {
+  async _copy(e) {
     const input = this.renderRoot.querySelector("input[name=url]");
     input.select();
     try {
-      await navigator.clipboard.writeText(this._url);
-      this._copied = true;
+      await window.fily.copy(this._url, e.currentTarget);
     } catch {
       // Without clipboard access the selected text is ready for Ctrl+C.
     }
@@ -178,7 +176,7 @@ class ShareDialog extends LitElement {
             <span class="fy-label">Link</span>
             <div class="fy-row" style="flex-wrap: nowrap">
               <input class="fy-input fy-input--mono" name="url" readonly .value=${this._url} aria-label="Share link" placeholder=${this._loaded ? "" : "Creating link…"}>
-              <button type="button" class="fy-btn fy-btn--secondary" ?disabled=${!this._link} @click=${this._copy}>${icon(icons.copy)}${this._copied ? "Copied" : "Copy"}</button>
+              <button type="button" class="fy-btn fy-btn--secondary" ?disabled=${!this._link} @click=${this._copy}>${icon(icons.copy)}Copy</button>
             </div>
             <span class="fy-help">Anyone with the link can view and download ${what}.</span>
           </div>
