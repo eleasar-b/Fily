@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using EByte.Fily.Contracts.Data.Provider;
 using EByte.Fily.Host.Tests.Fakes;
 using Xunit;
 
@@ -138,8 +140,14 @@ public sealed class ShareLinkTests
         var expiring = await SetLinkAsync(ada, first.Id, new { expires = DateTimeOffset.UtcNow.AddDays(1), passwordRequired = false });
         var removed = await SetLinkAsync(ada, second.Id, new { expires = (DateTimeOffset?)null, passwordRequired = false });
 
-        var stored = Assert.Single(await filyTestServer.MetadataStore.GetShareLinksAsync([first.Id], CancellationToken.None));
-        await filyTestServer.MetadataStore.SetShareLinkAsync(stored with { Expires = DateTimeOffset.UtcNow.AddSeconds(-1) }, CancellationToken.None);
+        // The files plug-in keeps its links as JSON in its own data store.
+        DataCollectionSchema links = new("Files", "links", [new DataIndexSchema("nodeId", DataFieldType.Uuid, true), new DataIndexSchema("createdBy", DataFieldType.Uuid, false)]);
+        var page = await filyTestServer.PluginDataProvider.QueryAsync(
+            links, new DataQueryRequest([new DataFilter("nodeId", DataFilterOperator.Equal, [first.Id])], null, false, 1, null), CancellationToken.None);
+        var stored = Assert.Single(page.Items);
+        var body = JsonNode.Parse(stored.Json)!;
+        body["expires"] = DateTimeOffset.UtcNow.AddSeconds(-1);
+        await filyTestServer.PluginDataProvider.WriteAsync([new DataWrite(links, stored.Key, body.ToJsonString(), stored.Version)], CancellationToken.None);
         using var expired = await visitor.GetAsync(expiring.Api);
         using var remove = await ada.DeleteAsync($"/api/files/{second.Id}/link");
         using var afterRemove = await visitor.GetAsync(removed.Api);

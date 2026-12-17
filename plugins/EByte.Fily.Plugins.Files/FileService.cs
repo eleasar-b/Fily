@@ -3,6 +3,7 @@ using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.Files.Access;
+using EByte.Fily.Plugins.Files.Sharing;
 
 namespace EByte.Fily.Plugins.Files;
 
@@ -13,14 +14,17 @@ namespace EByte.Fily.Plugins.Files;
 public sealed class FileService
 {
     private readonly IFilyStores _filyStores;
+    private readonly ShareLinkStore _shareLinkStore;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>Creates the service.</summary>
     /// <param name="filyStores">The stores.</param>
+    /// <param name="shareLinkStore">The share links, to mark linked nodes.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
-    public FileService(IFilyStores filyStores, TimeProvider timeProvider)
+    public FileService(IFilyStores filyStores, ShareLinkStore shareLinkStore, TimeProvider timeProvider)
     {
         _filyStores = filyStores;
+        _shareLinkStore = shareLinkStore;
         _timeProvider = timeProvider;
     }
 
@@ -82,7 +86,7 @@ public sealed class FileService
         var nodes = await metadata.GetChildrenAsync(folderId, cancellationToken);
         Guid[] nodeIds = [.. nodes.Select(n => n.Id)];
         var grants = nodeAccess.Grants.Concat(await metadata.GetGrantsAsync(nodeIds, cancellationToken)).ToList();
-        var linkedNodeIds = (await metadata.GetShareLinksAsync(nodeIds, cancellationToken)).Select(s => s.NodeId).ToHashSet();
+        var linkedNodeIds = (await _shareLinkStore.GetByNodesAsync(nodeIds, cancellationToken)).Select(s => s.NodeId).ToHashSet();
         var grantedNodeIds = grants.Select(g => g.NodeId).ToHashSet();
         // shortcut: counts children the person may not see (a closer grant below a share), only the number leaks; filter per child if that matters.
         var childCounts = await metadata.GetChildCountsAsync([.. nodes.Where(n => n.Kind == NodeKind.Folder).Select(n => n.Id)], cancellationToken);

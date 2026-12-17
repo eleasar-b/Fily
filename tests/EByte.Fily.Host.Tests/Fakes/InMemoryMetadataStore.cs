@@ -1,5 +1,4 @@
 using EByte.Fily.Contracts.Metadata;
-using EByte.Fily.Contracts.Sharing;
 using EByte.Fily.Contracts.Uploads;
 
 namespace EByte.Fily.Host.Tests.Fakes;
@@ -11,7 +10,6 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
     private readonly Dictionary<Guid, Node> _nodes = [];
     private readonly Dictionary<Guid, UploadSession> _uploadSessions = [];
     private readonly List<Grant> _grants = [];
-    private readonly Dictionary<Guid, ShareLink> _shareLinks = [];
     private readonly Dictionary<string, DateTimeOffset> _orphanedBlobs = [];
 
     /// <summary>Gets or sets whether the next <see cref="TryCompleteUploadAsync"/> fails, as if the database were gone.</summary>
@@ -291,51 +289,6 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         }
     }
 
-    public Task<ShareLink?> GetShareLinkAsync(string token, CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            return Task.FromResult(_shareLinks.Values.FirstOrDefault(s => s.Token == token));
-        }
-    }
-
-    public Task<IReadOnlyList<ShareLink>> GetShareLinksAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            return Task.FromResult<IReadOnlyList<ShareLink>>([.. _shareLinks.Values.Where(s => nodeIds.Contains(s.NodeId))]);
-        }
-    }
-
-    public Task<IReadOnlyList<ShareLink>> GetShareLinksCreatedByAsync(Guid createdBy, CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            return Task.FromResult<IReadOnlyList<ShareLink>>([.. _shareLinks.Values.Where(s => s.CreatedBy == createdBy)]);
-        }
-    }
-
-    public Task<ShareLink> SetShareLinkAsync(ShareLink shareLink, CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            var stored = _shareLinks.TryGetValue(shareLink.NodeId, out var existing)
-                ? existing with { Expires = shareLink.Expires, PasswordHash = shareLink.PasswordHash }
-                : shareLink;
-            _shareLinks[shareLink.NodeId] = stored;
-            return Task.FromResult(stored);
-        }
-    }
-
-    public Task RemoveShareLinkAsync(Guid nodeId, CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            _shareLinks.Remove(nodeId);
-            return Task.CompletedTask;
-        }
-    }
-
     public Task<CopyResult> TryCopySubtreeAsync(
         Guid nodeId, Guid parentId, Guid copyId, string name, DateTimeOffset created, long? quotaBytes, int maxNodes, CancellationToken cancellationToken)
     {
@@ -449,7 +402,6 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
             {
                 _nodes.Remove(removedNode.Id);
                 _grants.RemoveAll(g => g.NodeId == removedNode.Id);
-                _shareLinks.Remove(removedNode.Id);
             }
 
             foreach (var blobId in removed.Select(n => n.BlobId).OfType<string>().Where(b => !_nodes.Values.Any(n => n.BlobId == b)))

@@ -5,7 +5,6 @@ using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Plugins;
-using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Plugins.PostgreSql;
 using EByte.Fily.Plugins.PostgreSql.Data;
 using EByte.Fily.Plugins.PostgreSql.DataProtection;
@@ -14,7 +13,6 @@ using EByte.Fily.Plugins.PostgreSql.Messaging;
 using EByte.Fily.Plugins.PostgreSql.Metadata;
 using EByte.Fily.Plugins.PostgreSql.PluginData;
 using EByte.Fily.Plugins.PostgreSql.Plugins;
-using EByte.Fily.Plugins.PostgreSql.Settings;
 using EByte.Fily.Plugins.PostgreSql.Users;
 using EByte.Splicer;
 using Microsoft.AspNetCore.DataProtection.Repositories;
@@ -31,7 +29,7 @@ namespace EByte.Fily.Plugins.PostgreSql;
 
 /// <summary>
 /// Keeps the accounts, the file tree and its grants, the unfinished uploads and the Data Protection keys in PostgreSQL, and hands
-/// out leases as advisory locks and events through LISTEN and NOTIFY. Also keeps the values saved on the settings page, the states of the plug-ins page and every plug-in's own data.
+/// out leases as advisory locks and events through LISTEN and NOTIFY. Also keeps the states of the plug-ins page and every plug-in's own data.
 /// </summary>
 public sealed class PostgreSqlPlugin : IPlugin
 {
@@ -53,7 +51,6 @@ public sealed class PostgreSqlPlugin : IPlugin
         services.AddSingleton<IMetadataStore, PostgreSqlMetadataStore>();
         services.AddSingleton<IUserStore, PostgreSqlUserStore>();
         services.AddSingleton<IXmlRepository, PostgreSqlXmlRepository>();
-        services.AddSingleton<ISettingsStore, PostgreSqlSettingsStore>();
         services.AddSingleton<IPluginStateStore, PostgreSqlPluginStateStore>();
         services.AddSingleton<IPluginDataProvider, PostgreSqlPluginDataProvider>();
         services.AddSingleton<ILeaseProvider>(serviceProvider =>

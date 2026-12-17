@@ -18,7 +18,7 @@ namespace EByte.Fily.Host.Hosting;
 
 /// <summary>
 /// Gives access to the stores that plug-ins provide. The infrastructure stores (metadata, users,
-/// blobs, leases, event bus, Data Protection keys, settings, plug-in data) are checked and bound once, after the
+/// blobs, leases, event bus, Data Protection keys, plug-in data) are checked and bound once, after the
 /// infrastructure plug-ins have loaded; those plug-ins are never unloaded, so keeping them is safe.
 /// Services of feature plug-ins, which can be unloaded, are looked up on every call. A service
 /// registered in the host's own container wins, which tests use to put in fakes.
@@ -46,7 +46,6 @@ internal sealed class FilyStores : IFilyStores
     private ILeaseProvider? _leaseProvider;
     private IXmlRepository? _dataProtectionKeys;
     private IEventBus? _eventBus;
-    private ISettingsStore? _settingsStore;
     private IPluginStateStore? _pluginStateStore;
     private IPluginDataProvider? _pluginDataProvider;
 
@@ -76,9 +75,6 @@ internal sealed class FilyStores : IFilyStores
 
     /// <summary>Gets the event bus that reaches every pod; it ends a plug-in's subscriptions when the plug-in is unloaded.</summary>
     public IEventBus Events { get; }
-
-    /// <summary>Gets the store of the values saved on the settings page.</summary>
-    public ISettingsStore Settings => _settingsStore ?? throw NotBound();
 
     /// <summary>Gets the database plug-in's store of every plug-in's own data.</summary>
     public IPluginDataProvider PluginData => _pluginDataProvider ?? throw NotBound();
@@ -141,7 +137,6 @@ internal sealed class FilyStores : IFilyStores
         _userStore = BindSingle<IUserStore>("user store", problems);
         _leaseProvider = BindSingle<ILeaseProvider>("lease provider", problems);
         _dataProtectionKeys = BindSingle<IXmlRepository>("Data Protection key store", problems);
-        _settingsStore = BindSingle<ISettingsStore>("settings store", problems);
         _pluginStateStore = BindSingle<IPluginStateStore>("plug-in state store", problems);
         _pluginDataProvider = BindSingle<IPluginDataProvider>("plug-in data store", problems);
         _blobStore = string.IsNullOrWhiteSpace(_configuration[BlobStorePluginKey])

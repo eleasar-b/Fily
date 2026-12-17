@@ -330,7 +330,7 @@ public sealed class PluginAdminTests : IDisposable
         var filyTestServer = new FilyTestServer(pluginDirectory, new Dictionary<string, string>(), fakeMetadataAndLeases: true, fakeBlobs: true)
         {
             ExtraSettings = settings,
-            SettingsStore = sharedWith?.SettingsStore ?? new(),
+            PluginDataProvider = sharedWith?.PluginDataProvider ?? new(),
             EventBus = sharedWith?.EventBus ?? new(),
             XmlRepository = sharedWith?.XmlRepository ?? new(),
             PluginStateStore = sharedWith?.PluginStateStore ?? new(),

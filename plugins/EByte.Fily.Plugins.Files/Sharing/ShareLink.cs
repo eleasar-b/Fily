@@ -1,4 +1,4 @@
-namespace EByte.Fily.Contracts.Sharing;
+namespace EByte.Fily.Plugins.Files.Sharing;
 
 /// <summary>
 /// A public link to a folder or file: anyone who has it may view and download the node and, for a

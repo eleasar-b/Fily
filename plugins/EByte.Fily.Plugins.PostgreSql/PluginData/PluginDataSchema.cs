@@ -52,20 +52,10 @@ internal sealed class PluginDataSchema
         await using var npgsqlTransaction = await npgsqlConnection.BeginTransactionAsync();
         // Pods that start together would otherwise race on the same DDL.
         await ExecuteAsync(npgsqlConnection, $"select pg_advisory_xact_lock({SchemaLockKey})");
-        // Casting text to timestamptz depends on the session's time zone only for text without an
-        // offset; JSON from System.Text.Json always has one, so the function is immutable in practice.
-        // .NET has 100 ns ticks: cut them to microseconds like Npgsql does for parameters, because the
-        // cast would round and an equal filter would then miss the item.
-        await ExecuteAsync(npgsqlConnection, $$$"""
-            create or replace function {{{TimestampFunction}}}(text) returns timestamptz
-            language sql immutable parallel safe as $$ select regexp_replace($1, '(\.\d{6})\d+', '\1')::timestamptz $$
-            """);
-        await ExecuteAsync(npgsqlConnection, $"""
-            create table if not exists {pluginDataTable.Name} (
-                key text collate "C" primary key,
-                version bigint not null,
-                body jsonb not null)
-            """);
+        foreach (var sql in GetTableStatements(pluginDataTable))
+        {
+            await ExecuteAsync(npgsqlConnection, sql);
+        }
 
         var columnTypes = new Dictionary<string, string>();
         await using (var npgsqlCommand = new NpgsqlCommand(
@@ -133,6 +123,50 @@ internal sealed class PluginDataSchema
         }
 
         await npgsqlTransaction.CommitAsync();
+    }
+
+    /// <summary>
+    /// Returns the statements that create a collection's table with its index columns and indexes, and
+    /// do nothing for parts that exist; a migration that moves data into a collection runs them first.
+    /// </summary>
+    /// <param name="pluginDataTable">The collection's table.</param>
+    /// <returns>The statements, in order.</returns>
+    public static IEnumerable<string> GetCreateStatements(PluginDataTable pluginDataTable)
+    {
+        return GetTableStatements(pluginDataTable)
+            .Concat(pluginDataTable.Schema.Indexes.SelectMany(i => GetIndexStatements(pluginDataTable, i)));
+    }
+
+    private static IEnumerable<string> GetTableStatements(PluginDataTable pluginDataTable)
+    {
+        // Casting text to timestamptz depends on the session's time zone only for text without an
+        // offset; JSON from System.Text.Json always has one, so the function is immutable in practice.
+        // .NET has 100 ns ticks: cut them to microseconds like Npgsql does for parameters, because the
+        // cast would round and an equal filter would then miss the item.
+        yield return $$$"""
+            create or replace function {{{TimestampFunction}}}(text) returns timestamptz
+            language sql immutable parallel safe as $$ select regexp_replace($1, '(\.\d{6})\d+', '\1')::timestamptz $$
+            """;
+        yield return $"""
+            create table if not exists {pluginDataTable.Name} (
+                key text collate "C" primary key,
+                version bigint not null,
+                body jsonb not null)
+            """;
+    }
+
+    private static IEnumerable<string> GetIndexStatements(PluginDataTable pluginDataTable, DataIndexSchema dataIndexSchema)
+    {
+        var column = PluginDataTable.GetColumn(dataIndexSchema);
+        var collation = dataIndexSchema.Type == DataFieldType.Text ? " collate \"C\"" : string.Empty;
+        yield return $"""
+            alter table {pluginDataTable.Name} add column if not exists {column} {PluginDataTable.GetColumnType(dataIndexSchema.Type)}{collation}
+            generated always as ({PluginDataTable.GetColumnExpression(dataIndexSchema)}) stored
+            """;
+        yield return $"""
+            create {(dataIndexSchema.IsUnique ? "unique " : string.Empty)}index if not exists {pluginDataTable.GetIndexName(dataIndexSchema, dataIndexSchema.IsUnique)}
+            on {pluginDataTable.Name} ({column})
+            """;
     }
 
     private static async Task ExecuteAsync(NpgsqlConnection npgsqlConnection, string sql)

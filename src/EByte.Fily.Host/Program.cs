@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using EByte.Fily.Contracts;
+using EByte.Fily.Contracts.Data;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Search;
 using EByte.Fily.Contracts.Settings;
@@ -26,6 +27,11 @@ services.AddSplicer(splicerOptions => splicerOptions
         .ExposeHostService<TimeProvider>()
         .ExposeHostService<IDataProtectionProvider>()
         .ExposeHostService<ISettingsLayer>()
+        // Each plug-in gets a data store of its own, bound to its key.
+        .AddPluginService<IPluginDataStore>((hostServiceProvider, pluginInfo) =>
+        {
+            return hostServiceProvider.GetRequiredService<FilyStores>().GetPluginData(pluginInfo.Key);
+        })
         .SharedAssemblies.Add("EByte.Fily.Contracts"))
     .AddPluginControllers();
 // For the API documentation plug-in: describes the host's own endpoints too, not only controllers.

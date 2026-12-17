@@ -3,7 +3,6 @@ using System.Threading.RateLimiting;
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
-using EByte.Fily.Contracts.Sharing;
 using EByte.Fily.Plugins.Files.Access;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -21,6 +20,7 @@ public sealed class PublicShareService : IDisposable
     private static readonly TimeSpan _unlockLifetime = TimeSpan.FromHours(12);
 
     private readonly IFilyStores _filyStores;
+    private readonly ShareLinkStore _shareLinkStore;
     private readonly TimeProvider _timeProvider;
     private readonly ITimeLimitedDataProtector _timeLimitedDataProtector;
     private readonly PasswordHasher<ShareLink> _passwordHasher = new();
@@ -31,11 +31,13 @@ public sealed class PublicShareService : IDisposable
 
     /// <summary>Creates the service.</summary>
     /// <param name="filyStores">The stores.</param>
+    /// <param name="shareLinkStore">The share links.</param>
     /// <param name="timeProvider">The clock for expiry times.</param>
     /// <param name="dataProtectionProvider">Protects unlock tickets with the keys all pods share.</param>
-    public PublicShareService(IFilyStores filyStores, TimeProvider timeProvider, IDataProtectionProvider dataProtectionProvider)
+    public PublicShareService(IFilyStores filyStores, ShareLinkStore shareLinkStore, TimeProvider timeProvider, IDataProtectionProvider dataProtectionProvider)
     {
         _filyStores = filyStores;
+        _shareLinkStore = shareLinkStore;
         _timeProvider = timeProvider;
         _timeLimitedDataProtector = dataProtectionProvider.CreateProtector("EByte.Fily.Plugins.Files.ShareLinkUnlock").ToTimeLimitedDataProtector();
     }
@@ -135,15 +137,22 @@ public sealed class PublicShareService : IDisposable
     private async Task<(ShareLink ShareLink, IReadOnlyList<Node> Path, UserAccount Creator)> ResolveAsync(string token, CancellationToken cancellationToken)
     {
         var metadata = _filyStores.Metadata;
-        var shareLink = await metadata.GetShareLinkAsync(token, cancellationToken);
+        var shareLink = await _shareLinkStore.GetAsync(token, cancellationToken);
         if (shareLink is null || shareLink.Expires <= _timeProvider.GetUtcNow())
         {
             throw new NodeNotFoundException(NotFoundMessage);
         }
 
         var path = await metadata.GetPathAsync(shareLink.NodeId, cancellationToken);
+        if (path.Count == 0)
+        {
+            // The node is gone for good, so its link can never work again.
+            await _shareLinkStore.RemoveByTokenAsync(shareLink.Token, cancellationToken);
+            throw new NodeNotFoundException(NotFoundMessage);
+        }
+
         var creator = await _filyStores.Users.GetUserAsync(shareLink.CreatedBy, cancellationToken);
-        if (path.Count == 0 || creator is null || creator.IsDisabled)
+        if (creator is null || creator.IsDisabled)
         {
             throw new NodeNotFoundException(NotFoundMessage);
         }

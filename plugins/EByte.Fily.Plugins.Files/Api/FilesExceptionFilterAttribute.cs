@@ -1,3 +1,4 @@
+using EByte.Fily.Contracts.Data;
 using EByte.Fily.Plugins.Files.Access;
 using EByte.Fily.Plugins.Files.Sharing;
 using Microsoft.AspNetCore.Http;
@@ -18,7 +19,7 @@ internal sealed class FilesExceptionFilterAttribute : ExceptionFilterAttribute
             NodeNotFoundException => StatusCodes.Status404NotFound,
             AccessDeniedException or ShareLinkLockedException => StatusCodes.Status403Forbidden,
             TooManyAttemptsException => StatusCodes.Status429TooManyRequests,
-            NameConflictException => StatusCodes.Status409Conflict,
+            NameConflictException or DataConflictException => StatusCodes.Status409Conflict,
             QuotaExceededException => StatusCodes.Status507InsufficientStorage,
             ArgumentException => StatusCodes.Status400BadRequest,
             _ => null,

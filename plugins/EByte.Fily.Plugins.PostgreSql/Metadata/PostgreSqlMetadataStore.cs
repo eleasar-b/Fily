@@ -1,5 +1,4 @@
 using EByte.Fily.Contracts.Metadata;
-using EByte.Fily.Contracts.Sharing;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.PostgreSql.Data;
 using Microsoft.EntityFrameworkCore;
@@ -454,47 +453,6 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
                 && ((g.PrincipalKind == PrincipalKind.User && g.PrincipalId == userIdText)
                     || (g.PrincipalKind == PrincipalKind.Group && groups.Contains(g.PrincipalId)))))
             .ToListAsync(cancellationToken);
-    }
-
-    /// <inheritdoc />
-    public async Task<ShareLink?> GetShareLinkAsync(string token, CancellationToken cancellationToken)
-    {
-        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        return await filyDbContext.ShareLinks.AsNoTracking().SingleOrDefaultAsync(s => s.Token == token, cancellationToken);
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<ShareLink>> GetShareLinksAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken)
-    {
-        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        return await filyDbContext.ShareLinks.AsNoTracking().Where(s => nodeIds.Contains(s.NodeId)).ToListAsync(cancellationToken);
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<ShareLink>> GetShareLinksCreatedByAsync(Guid createdBy, CancellationToken cancellationToken)
-    {
-        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        return await filyDbContext.ShareLinks.AsNoTracking().Where(s => s.CreatedBy == createdBy).ToListAsync(cancellationToken);
-    }
-
-    /// <inheritdoc />
-    public async Task<ShareLink> SetShareLinkAsync(ShareLink shareLink, CancellationToken cancellationToken)
-    {
-        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var shareLinks = await filyDbContext.ShareLinks.FromSql($"""
-            insert into fily_share_links (node_id, token, created_by, created, expires, password_hash)
-            values ({shareLink.NodeId}, {shareLink.Token}, {shareLink.CreatedBy}, {shareLink.Created}, {shareLink.Expires}, {shareLink.PasswordHash})
-            on conflict (node_id) do update set expires = excluded.expires, password_hash = excluded.password_hash
-            returning *
-            """).AsNoTracking().ToListAsync(cancellationToken);
-        return shareLinks.Single();
-    }
-
-    /// <inheritdoc />
-    public async Task RemoveShareLinkAsync(Guid nodeId, CancellationToken cancellationToken)
-    {
-        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        await filyDbContext.ShareLinks.Where(s => s.NodeId == nodeId).ExecuteDeleteAsync(cancellationToken);
     }
 
     private static async Task<IReadOnlyList<Node>> GetPathAsync(FilyDbContext filyDbContext, Guid nodeId, CancellationToken cancellationToken)

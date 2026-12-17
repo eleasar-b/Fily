@@ -74,11 +74,8 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets the fake event bus, used with the fake metadata store; give two servers the same one to connect them.</summary>
     public InMemoryEventBus EventBus { get; init; } = new();
 
-    /// <summary>Gets the fake settings store, used with the fake metadata store; give two servers the same one to share settings.</summary>
-    public InMemorySettingsStore SettingsStore { get; init; } = new();
-
-    /// <summary>Gets the fake store of every plug-in's own data, used with the fake metadata store.</summary>
-    public InMemoryPluginDataProvider PluginDataProvider { get; } = new();
+    /// <summary>Gets the fake store of every plug-in's own data, used with the fake metadata store; give two servers the same one to share it.</summary>
+    public InMemoryPluginDataProvider PluginDataProvider { get; init; } = new();
 
     /// <summary>Gets the fake store of the plug-ins page's states, used with the fake metadata store; give two servers the same one to share them.</summary>
     public InMemoryPluginStateStore PluginStateStore { get; init; } = new();
@@ -133,7 +130,6 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
                 services.AddSingleton<ILeaseProvider>(LeaseProvider);
                 services.AddSingleton<IXmlRepository>(XmlRepository);
                 services.AddSingleton<IEventBus>(EventBus);
-                services.AddSingleton<ISettingsStore>(SettingsStore);
                 services.AddSingleton<IPluginStateStore>(PluginStateStore);
                 services.AddSingleton<IPluginDataProvider>(PluginDataProvider);
             }

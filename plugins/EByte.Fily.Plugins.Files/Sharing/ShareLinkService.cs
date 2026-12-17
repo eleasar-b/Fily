@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
-using EByte.Fily.Contracts.Sharing;
 using EByte.Fily.Plugins.Files.Access;
 using Microsoft.AspNetCore.Identity;
 
@@ -17,17 +16,20 @@ public sealed class ShareLinkService
 
     private readonly FileService _fileService;
     private readonly IFilyStores _filyStores;
+    private readonly ShareLinkStore _shareLinkStore;
     private readonly TimeProvider _timeProvider;
     private readonly PasswordHasher<ShareLink> _passwordHasher = new();
 
     /// <summary>Creates the service.</summary>
     /// <param name="fileService">Finds nodes and checks access.</param>
     /// <param name="filyStores">The stores.</param>
+    /// <param name="shareLinkStore">The share links.</param>
     /// <param name="timeProvider">The clock for creation and expiry times.</param>
-    public ShareLinkService(FileService fileService, IFilyStores filyStores, TimeProvider timeProvider)
+    public ShareLinkService(FileService fileService, IFilyStores filyStores, ShareLinkStore shareLinkStore, TimeProvider timeProvider)
     {
         _fileService = fileService;
         _filyStores = filyStores;
+        _shareLinkStore = shareLinkStore;
         _timeProvider = timeProvider;
     }
 
@@ -39,7 +41,7 @@ public sealed class ShareLinkService
     public async Task<ShareLinkItem?> GetAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         await _fileService.GetAccessAsync(nodeId, null, userAccount, AccessLevel.Share, cancellationToken);
-        var shareLinks = await _filyStores.Metadata.GetShareLinksAsync([nodeId], cancellationToken);
+        var shareLinks = await _shareLinkStore.GetByNodesAsync([nodeId], cancellationToken);
         return shareLinks.Count == 0 ? null : ShareLinkItem.From(shareLinks[0]);
     }
 
@@ -53,13 +55,20 @@ public sealed class ShareLinkService
     public async Task<IReadOnlyList<ShareLinkOverviewItem>> GetMineAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
         var metadata = _filyStores.Metadata;
-        var shareLinks = await metadata.GetShareLinksCreatedByAsync(userAccount.Id, cancellationToken);
+        var shareLinks = await _shareLinkStore.GetCreatedByAsync(userAccount.Id, cancellationToken);
         var nodesById = (await metadata.GetNodesWithAncestorsAsync([.. shareLinks.Select(s => s.NodeId)], cancellationToken)).ToDictionary(n => n.Id);
         var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);
         var shareLinkOverviewItems = new List<ShareLinkOverviewItem>();
         foreach (var shareLink in shareLinks.OrderByDescending(s => s.Created))
         {
             var path = NodeLocation.GetPath(nodesById, shareLink.NodeId);
+            if (path.Count == 0)
+            {
+                // The node is gone for good, so its link can never work again.
+                await _shareLinkStore.RemoveByTokenAsync(shareLink.Token, cancellationToken);
+                continue;
+            }
+
             if (AccessResolver.Resolve(path, grants, userAccount) >= AccessLevel.Share)
             {
                 var node = path[^1];
@@ -95,15 +104,14 @@ public sealed class ShareLinkService
             throw new ArgumentException("The expiry date must be in the future.", nameof(setShareLinkRequest));
         }
 
-        var metadata = _filyStores.Metadata;
-        var existing = await metadata.GetShareLinksAsync([nodeId], cancellationToken);
+        var existing = await _shareLinkStore.GetByNodesAsync([nodeId], cancellationToken);
         var shareLink = existing.Count > 0 ? existing[0] : new ShareLink(nodeId, CreateToken(), userAccount.Id, now, null, null);
         shareLink = shareLink with
         {
             Expires = setShareLinkRequest.Expires,
             PasswordHash = HashPassword(setShareLinkRequest, shareLink),
         };
-        return ShareLinkItem.From(await metadata.SetShareLinkAsync(shareLink, cancellationToken));
+        return ShareLinkItem.From(await _shareLinkStore.SetAsync(shareLink, cancellationToken));
     }
 
     /// <summary>Removes a node's share link; the link stops working at once.</summary>
@@ -114,7 +122,7 @@ public sealed class ShareLinkService
     public async Task RemoveAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         await _fileService.GetAccessAsync(nodeId, null, userAccount, AccessLevel.Share, cancellationToken);
-        await _filyStores.Metadata.RemoveShareLinkAsync(nodeId, cancellationToken);
+        await _shareLinkStore.RemoveAsync(nodeId, cancellationToken);
     }
 
     private static string CreateToken()
