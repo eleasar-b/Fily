@@ -60,4 +60,35 @@ public sealed class UnloadTests
         Assert.Equal(HttpStatusCode.NotFound, httpResponseMessage.StatusCode);
         Assert.Empty((await httpClient.GetFromJsonAsync<SearchResultDto[]>("/api/search?q=txt"))!);
     }
+
+    /// <summary>With PostgreSQL, share links in the plug-in's data store keep nothing of the plug-in after unloading.</summary>
+    [PostgreSqlFact]
+    public async Task UnloadsTheFilesPluginAfterUsingItsDataStoreInPostgreSql()
+    {
+        var workDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
+        try
+        {
+            var pluginDirectory = TestPlugins.CopyTo(Path.Combine(workDirectory, "plugins"), TestPlugins.PostgreSql, TestPlugins.Files);
+            var settings = new Dictionary<string, string> { ["Fily:PostgreSql:ConnectionString"] = PostgreSqlFactAttribute.ConnectionString ?? string.Empty };
+            await using var filyTestServer = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: true);
+            using var httpClient = TestUsers.CreateClient(filyTestServer, "unload-" + Guid.NewGuid().ToString("N"));
+            var folder = await TusTestClient.CreateFolderInRootAsync(httpClient, "Linked");
+            using (var createLink = await httpClient.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { passwordRequired = false }))
+            {
+                Assert.Equal(HttpStatusCode.OK, createLink.StatusCode);
+            }
+
+            Assert.Single((await httpClient.GetFromJsonAsync<ShareLinkOverviewDto[]>("/api/files/links"))!);
+            Assert.Single((await httpClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.ParentId}/children"))!);
+
+            await Task.Yield();
+            var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Files");
+
+            Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
+        }
+        finally
+        {
+            Directory.Delete(workDirectory, recursive: true);
+        }
+    }
 }

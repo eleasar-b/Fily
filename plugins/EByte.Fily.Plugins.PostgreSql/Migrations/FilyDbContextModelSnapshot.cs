@@ -16,7 +16,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215194544_AddPluginStates";
+    public override string LastMigrationId => "20261217100519_MoveFeatureDataToPluginStore";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -173,41 +173,6 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("fily_nodes");
             });
 
-        modelBuilder.Entity("EByte.Fily.Contracts.Sharing.ShareLink", b =>
-            {
-                b.Property<Guid>("NodeId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("node_id");
-
-                b.Property<DateTimeOffset>("Created")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("created");
-
-                b.Property<Guid>("CreatedBy")
-                    .HasColumnType("uuid")
-                    .HasColumnName("created_by");
-
-                b.Property<DateTimeOffset?>("Expires")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("expires");
-
-                b.Property<string>("PasswordHash")
-                    .HasColumnType("text")
-                    .HasColumnName("password_hash");
-
-                b.Property<string>("Token")
-                    .IsRequired()
-                    .HasColumnType("text")
-                    .HasColumnName("token");
-
-                b.HasKey("NodeId");
-
-                b.HasIndex("Token")
-                    .IsUnique();
-
-                b.ToTable("fily_share_links");
-            });
-
         modelBuilder.Entity("EByte.Fily.Contracts.Uploads.UploadSession", b =>
             {
                 b.Property<Guid>("Id")
@@ -345,57 +310,6 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("fily_plugin_states");
             });
 
-        modelBuilder.Entity("EByte.Fily.Plugins.PostgreSql.Settings.SettingEntry", b =>
-            {
-                b.Property<string>("Key")
-                    .HasColumnType("text")
-                    .HasColumnName("key");
-
-                b.Property<bool>("IsSecret")
-                    .HasColumnType("boolean")
-                    .HasColumnName("is_secret");
-
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("updated_at");
-
-                b.Property<string>("UpdatedBy")
-                    .IsRequired()
-                    .HasColumnType("text")
-                    .HasColumnName("updated_by");
-
-                b.Property<string>("Value")
-                    .IsRequired()
-                    .HasColumnType("text")
-                    .HasColumnName("value");
-
-                b.HasKey("Key");
-
-                b.ToTable("fily_settings");
-            });
-
-        modelBuilder.Entity("EByte.Fily.Plugins.PostgreSql.Settings.SettingsVersion", b =>
-            {
-                b.Property<int>("Id")
-                    .HasColumnType("integer")
-                    .HasColumnName("id");
-
-                b.Property<long>("Version")
-                    .HasColumnType("bigint")
-                    .HasColumnName("version");
-
-                b.HasKey("Id");
-
-                b.ToTable("fily_settings_version");
-
-                b.HasData(
-                    new
-                    {
-                        Id = 1,
-                        Version = 0L
-                    });
-            });
-
         modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Grant", b =>
             {
                 b.HasOne("EByte.Fily.Contracts.Metadata.Node", null)
@@ -411,15 +325,6 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Cascade);
-            });
-
-        modelBuilder.Entity("EByte.Fily.Contracts.Sharing.ShareLink", b =>
-            {
-                b.HasOne("EByte.Fily.Contracts.Metadata.Node", null)
-                    .WithMany()
-                    .HasForeignKey("NodeId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
             });
 #pragma warning restore 612, 618
     }

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Settings;
+using EByte.Fily.Plugins.Settings.Storage;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 
@@ -16,6 +17,7 @@ public sealed class SettingsSync : IInfrastructureInitializer, IDisposable
     public const string ChangedTopic = "settings.changed";
 
     private readonly IFilyStores _filyStores;
+    private readonly SettingsStore _settingsStore;
     private readonly ISettingsLayer _settingsLayer;
     private readonly IDataProtector _dataProtector;
     private readonly ILogger<SettingsSync> _logger;
@@ -24,13 +26,15 @@ public sealed class SettingsSync : IInfrastructureInitializer, IDisposable
     private long _version = -1;
 
     /// <summary>Creates the sync.</summary>
-    /// <param name="filyStores">The settings store and the event bus.</param>
+    /// <param name="filyStores">The event bus.</param>
+    /// <param name="settingsStore">The saved values.</param>
     /// <param name="settingsLayer">The host's settings page layer.</param>
     /// <param name="dataProtectionProvider">Encrypts and decrypts secrets.</param>
     /// <param name="logger">The logger.</param>
-    public SettingsSync(IFilyStores filyStores, ISettingsLayer settingsLayer, IDataProtectionProvider dataProtectionProvider, ILogger<SettingsSync> logger)
+    public SettingsSync(IFilyStores filyStores, SettingsStore settingsStore, ISettingsLayer settingsLayer, IDataProtectionProvider dataProtectionProvider, ILogger<SettingsSync> logger)
     {
         _filyStores = filyStores;
+        _settingsStore = settingsStore;
         _settingsLayer = settingsLayer;
         _dataProtector = dataProtectionProvider.CreateProtector("Fily.Settings.Secrets");
         _logger = logger;
@@ -67,23 +71,23 @@ public sealed class SettingsSync : IInfrastructureInitializer, IDisposable
         await _reloadGate.WaitAsync(cancellationToken);
         try
         {
-            var storedSettings = await _filyStores.Settings.LoadAsync(cancellationToken);
-            if (storedSettings.Version == Version)
+            var (version, savedSettings) = await _settingsStore.LoadAsync(cancellationToken);
+            if (version == Version)
             {
                 return;
             }
 
             var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var storedSetting in storedSettings.Settings)
+            foreach (var savedSetting in savedSettings)
             {
-                if (Reveal(storedSetting) is { } value)
+                if (Reveal(savedSetting) is { } value)
                 {
-                    values[storedSetting.Key] = value;
+                    values[savedSetting.Key] = value;
                 }
             }
 
             _settingsLayer.Apply(values);
-            Interlocked.Exchange(ref _version, storedSettings.Version);
+            Interlocked.Exchange(ref _version, version);
         }
         finally
         {
@@ -102,20 +106,20 @@ public sealed class SettingsSync : IInfrastructureInitializer, IDisposable
         _reloadGate.Dispose();
     }
 
-    private string? Reveal(StoredSetting storedSetting)
+    private string? Reveal(SavedSetting savedSetting)
     {
-        if (!storedSetting.IsSecret)
+        if (!savedSetting.IsSecret)
         {
-            return storedSetting.Value;
+            return savedSetting.Value;
         }
 
         try
         {
-            return _dataProtector.Unprotect(storedSetting.Value);
+            return _dataProtector.Unprotect(savedSetting.Value);
         }
         catch (CryptographicException ex)
         {
-            SettingsLog.SecretUnreadable(_logger, ex, storedSetting.Key);
+            SettingsLog.SecretUnreadable(_logger, ex, savedSetting.Key);
             return null;
         }
     }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EByte.Fily.Contracts;
+using EByte.Fily.Contracts.Data.Provider;
 using EByte.Fily.Contracts.Settings;
 using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,9 @@ public sealed class SettingsTests : IDisposable
     private const string Section = "Fily:SettingsProbe";
     private const string LockedVariable = "Fily__SettingsProbe__Locked";
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
+
+    // The settings plug-in keeps every saved value in one item of this collection.
+    private static readonly DataCollectionSchema _settingsCollection = new("Settings", "settings", []);
 
     private readonly string _workDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
 
@@ -71,10 +75,9 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal("Howdy", probeValues.GetProperty("greeting").GetString());
         Assert.Equal("s3cret", probeValues.GetProperty("apiKey").GetString());
         Assert.Equal(7, probeValues.GetProperty("limit").GetInt32());
-        var storedSettings = await firstPod.SettingsStore.LoadAsync(CancellationToken.None);
-        var storedApiKey = Assert.Single(storedSettings.Settings, s => s.Key == "Fily:SettingsProbe:ApiKey");
-        Assert.True(storedApiKey.IsSecret);
-        Assert.DoesNotContain("s3cret", storedApiKey.Value, StringComparison.Ordinal);
+        var storedApiKey = Assert.Single(await LoadStoredAsync(firstPod), s => s.GetProperty("key").GetString() == "Fily:SettingsProbe:ApiKey");
+        Assert.True(storedApiKey.GetProperty("isSecret").GetBoolean());
+        Assert.DoesNotContain("s3cret", storedApiKey.GetProperty("value").GetString(), StringComparison.Ordinal);
 
         await SaveAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = null, ["Fily:SettingsProbe:ApiKey"] = "" });
 
@@ -93,7 +96,9 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal("Hello", (await GetProbeAsync(probe)).GetProperty("greeting").GetString());
 
         // Saved by another pod whose event never arrived.
-        await filyTestServer.SettingsStore.SaveAsync([new StoredSetting("Fily:SettingsProbe:Greeting", "Missed", false)], [], "root", CancellationToken.None);
+        await filyTestServer.PluginDataProvider.WriteAsync(
+            [new DataWrite(_settingsCollection, "current", """{"values":[{"key":"Fily:SettingsProbe:Greeting","value":"Missed","isSecret":false,"updatedBy":"root","updatedAt":"2026-12-17T09:00:00+00:00"}]}""", null)],
+            CancellationToken.None);
         await filyTestServer.EventBus.RaiseConnectedAsync();
 
         Assert.Equal("Missed", (await GetProbeAsync(probe)).GetProperty("greeting").GetString());
@@ -122,7 +127,7 @@ public sealed class SettingsTests : IDisposable
             Assert.Equal(["Fily:SettingsProbe:Limit", "Fily:SettingsProbe:MaxLimit"], problem.GetProperty("keys").EnumerateArray().Select(k => k.GetString()));
         }
 
-        Assert.Empty((await filyTestServer.SettingsStore.LoadAsync(CancellationToken.None)).Settings);
+        Assert.Empty(await LoadStoredAsync(filyTestServer));
         // The required API key is hidden while it is not used, so it does not block other values.
         await SaveAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = "Howdy" });
         using var notFound = await admin.PutAsJsonAsync("/api/settings/Fily:Nothing", new { values = new Dictionary<string, string?> { ["Fily:Nothing:A"] = "x" } });
@@ -141,7 +146,7 @@ public sealed class SettingsTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Forbidden, getResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, putResponse.StatusCode);
-        Assert.Empty((await filyTestServer.SettingsStore.LoadAsync(CancellationToken.None)).Settings);
+        Assert.Empty(await LoadStoredAsync(filyTestServer));
     }
 
     /// <summary>A changed start setting reloads the feature plug-in, which then reads the new value when it starts.</summary>
@@ -212,27 +217,6 @@ public sealed class SettingsTests : IDisposable
         Assert.Contains("fily-settings", await script.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
-    /// <summary>The PostgreSQL store saves, replaces and removes values, and raises the version with each save.</summary>
-    [PostgreSqlFact]
-    public async Task KeepsValuesInPostgreSql()
-    {
-        var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, "pg-plugins"), TestPlugins.PostgreSql);
-        var settings = new Dictionary<string, string> { ["Fily:PostgreSql:ConnectionString"] = PostgreSqlFactAttribute.ConnectionString ?? string.Empty };
-        await using var filyTestServer = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: true);
-        var settingsStore = filyTestServer.Services.GetRequiredService<IFilyStores>().Settings;
-        var key = "Fily:Test:" + Guid.NewGuid().ToString("N");
-
-        var firstVersion = await settingsStore.SaveAsync([new StoredSetting(key, "one", false), new StoredSetting(key + "x", "secret", true)], [], "root", CancellationToken.None);
-        var secondVersion = await settingsStore.SaveAsync([new StoredSetting(key, "two", false)], [key + "x"], "root", CancellationToken.None);
-        var storedSettings = await settingsStore.LoadAsync(CancellationToken.None);
-
-        Assert.True(secondVersion > firstVersion);
-        Assert.True(storedSettings.Version >= secondVersion);
-        Assert.Equal("two", Assert.Single(storedSettings.Settings, s => s.Key == key).Value);
-        Assert.DoesNotContain(storedSettings.Settings, s => s.Key == key + "x");
-        await settingsStore.SaveAsync([], [key], "root", CancellationToken.None);
-    }
-
     /// <inheritdoc />
     public void Dispose()
     {
@@ -259,6 +243,12 @@ public sealed class SettingsTests : IDisposable
         return section.GetProperty("settings").EnumerateArray().ToDictionary(f => f.GetProperty("key").GetString()!.Split(':')[^1]);
     }
 
+    private static async Task<JsonElement[]> LoadStoredAsync(FilyTestServer filyTestServer)
+    {
+        var storedData = await filyTestServer.PluginDataProvider.GetAsync(_settingsCollection, "current", CancellationToken.None);
+        return storedData is null ? [] : [.. JsonDocument.Parse(storedData.Json).RootElement.GetProperty("values").EnumerateArray()];
+    }
+
     private static async Task<JsonElement> GetProbeAsync(HttpClient httpClient)
     {
         return await httpClient.GetFromJsonAsync<JsonElement>("/api/settingsprobe");
@@ -270,7 +260,7 @@ public sealed class SettingsTests : IDisposable
         return new FilyTestServer(pluginDirectory, new Dictionary<string, string>(), fakeMetadataAndLeases: true, fakeBlobs: true)
         {
             ExtraSettings = extraSettings ?? new Dictionary<string, string> { ["Fily:SettingsProbe:Endpoint"] = "https://probe.example" },
-            SettingsStore = sharedWith?.SettingsStore ?? new(),
+            PluginDataProvider = sharedWith?.PluginDataProvider ?? new(),
             EventBus = sharedWith?.EventBus ?? new(),
             XmlRepository = sharedWith?.XmlRepository ?? new(),
         };

@@ -24,6 +24,7 @@ public sealed class FilesPlugin : IPlugin
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton<ShareLinkStore>();
         services.AddSingleton<FileService>();
         services.AddSingleton<AccessService>();
         services.AddSingleton<NodeOperationService>();

@@ -1,5 +1,3 @@
-using EByte.Fily.Contracts.Sharing;
-
 namespace EByte.Fily.Plugins.Files.Sharing;
 
 /// <summary>A folder's or file's share link as the API shows it to people who may share the node.</summary>
