@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Threading.RateLimiting;
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Plugins.Files.Access;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -19,7 +19,9 @@ public sealed class PublicShareService : IDisposable
     private const string NotFoundMessage = "This link does not exist or has expired.";
     private static readonly TimeSpan _unlockLifetime = TimeSpan.FromHours(12);
 
-    private readonly IFilyStores _filyStores;
+    private readonly IMetadataStore _metadataStore;
+    private readonly IUserStore _userStore;
+    private readonly IBlobStore _blobStore;
     private readonly ShareLinkStore _shareLinkStore;
     private readonly TimeProvider _timeProvider;
     private readonly ITimeLimitedDataProtector _timeLimitedDataProtector;
@@ -30,13 +32,17 @@ public sealed class PublicShareService : IDisposable
         RateLimitPartition.GetFixedWindowLimiter(token, _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5) }));
 
     /// <summary>Creates the service.</summary>
-    /// <param name="filyStores">The stores.</param>
+    /// <param name="metadataStore">The metadata store.</param>
+    /// <param name="userStore">The store of the people who have signed in.</param>
+    /// <param name="blobStore">The blob store.</param>
     /// <param name="shareLinkStore">The share links.</param>
     /// <param name="timeProvider">The clock for expiry times.</param>
     /// <param name="dataProtectionProvider">Protects unlock tickets with the keys all pods share.</param>
-    public PublicShareService(IFilyStores filyStores, ShareLinkStore shareLinkStore, TimeProvider timeProvider, IDataProtectionProvider dataProtectionProvider)
+    public PublicShareService(IMetadataStore metadataStore, IUserStore userStore, IBlobStore blobStore, ShareLinkStore shareLinkStore, TimeProvider timeProvider, IDataProtectionProvider dataProtectionProvider)
     {
-        _filyStores = filyStores;
+        _metadataStore = metadataStore;
+        _userStore = userStore;
+        _blobStore = blobStore;
         _shareLinkStore = shareLinkStore;
         _timeProvider = timeProvider;
         _timeLimitedDataProtector = dataProtectionProvider.CreateProtector("EByte.Fily.Plugins.Files.ShareLinkUnlock").ToTimeLimitedDataProtector();
@@ -95,7 +101,7 @@ public sealed class PublicShareService : IDisposable
     public async Task<PublicFolder> GetFolderAsync(string token, Guid folderId, string? unlockTicket, CancellationToken cancellationToken)
     {
         var (path, start, grants, creator) = await GetNodeInLinkAsync(token, folderId, NodeKind.Folder, unlockTicket, cancellationToken);
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var children = await metadata.GetChildrenAsync(folderId, cancellationToken);
         if (path[^1].OwnerId != creator.Id)
         {
@@ -124,7 +130,7 @@ public sealed class PublicShareService : IDisposable
     public async Task<(Node File, Stream Content)> OpenFileAsync(string token, Guid fileId, string? unlockTicket, CancellationToken cancellationToken)
     {
         var file = (await GetNodeInLinkAsync(token, fileId, NodeKind.File, unlockTicket, cancellationToken)).Path[^1];
-        return (file, await _filyStores.Blobs.OpenReadAsync(file.BlobId!, cancellationToken));
+        return (file, await _blobStore.OpenReadAsync(file.BlobId!, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -136,7 +142,7 @@ public sealed class PublicShareService : IDisposable
     /// <summary>Finds a working link: not expired, and its creator may still share the node.</summary>
     private async Task<(ShareLink ShareLink, IReadOnlyList<Node> Path, UserAccount Creator)> ResolveAsync(string token, CancellationToken cancellationToken)
     {
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var shareLink = await _shareLinkStore.GetAsync(token, cancellationToken);
         if (shareLink is null || shareLink.Expires <= _timeProvider.GetUtcNow())
         {
@@ -151,7 +157,7 @@ public sealed class PublicShareService : IDisposable
             throw new NodeNotFoundException(NotFoundMessage);
         }
 
-        var creator = await _filyStores.Users.GetUserAsync(shareLink.CreatedBy, cancellationToken);
+        var creator = await _userStore.GetUserAsync(shareLink.CreatedBy, cancellationToken);
         if (creator is null || creator.IsDisabled)
         {
             throw new NodeNotFoundException(NotFoundMessage);
@@ -183,7 +189,7 @@ public sealed class PublicShareService : IDisposable
             throw new ShareLinkLockedException("Enter the link's password first.");
         }
 
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var path = await metadata.GetPathAsync(nodeId, cancellationToken);
         var start = path.Select(n => n.Id).ToList().IndexOf(shareLink.NodeId);
         IReadOnlyList<Grant> grants = start < 0 || path[^1].OwnerId == creator.Id ? [] : await metadata.GetGrantsAsync([.. path.Select(n => n.Id)], cancellationToken);

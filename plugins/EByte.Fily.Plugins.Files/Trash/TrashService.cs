@@ -1,4 +1,3 @@
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
@@ -17,17 +16,17 @@ public sealed class TrashService
     private const string RetentionDaysSetting = "Fily:Trash:RetentionDays";
     private const int DefaultRetentionDays = 30;
 
-    private readonly IFilyStores _filyStores;
+    private readonly IMetadataStore _metadataStore;
     private readonly TimeProvider _timeProvider;
     private readonly IConfiguration _configuration;
 
     /// <summary>Creates the service.</summary>
-    /// <param name="filyStores">The stores.</param>
+    /// <param name="metadataStore">The metadata store.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="configuration">The host's settings.</param>
-    public TrashService(IFilyStores filyStores, TimeProvider timeProvider, IConfiguration configuration)
+    public TrashService(IMetadataStore metadataStore, TimeProvider timeProvider, IConfiguration configuration)
     {
-        _filyStores = filyStores;
+        _metadataStore = metadataStore;
         _timeProvider = timeProvider;
         _configuration = configuration;
     }
@@ -45,7 +44,7 @@ public sealed class TrashService
     /// <returns>The items, most recently deleted first.</returns>
     public async Task<IReadOnlyList<TrashItem>> GetTrashAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var trashedNodes = await metadata.GetTrashAsync(userAccount.Id, cancellationToken);
         var nodesById = (await metadata.GetNodesWithAncestorsAsync([.. trashedNodes.Select(n => n.Id)], cancellationToken)).ToDictionary(n => n.Id);
         var grants = await metadata.GetGrantsAsync(nodesById.Keys, cancellationToken);
@@ -81,7 +80,7 @@ public sealed class TrashService
         var node = await GetTrashedAsync(nodeId, userAccount, cancellationToken);
         for (var attempt = 1; attempt <= NodeName.MaxAttempts; attempt++)
         {
-            if (await _filyStores.Metadata.TryRestoreNodeAsync(nodeId, attempt == 1 ? node.Name : NodeName.WithNumber(node.Name, attempt), cancellationToken))
+            if (await _metadataStore.TryRestoreNodeAsync(nodeId, attempt == 1 ? node.Name : NodeName.WithNumber(node.Name, attempt), cancellationToken))
             {
                 return;
             }
@@ -99,7 +98,7 @@ public sealed class TrashService
     public async Task RemoveAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         await GetTrashedAsync(nodeId, userAccount, cancellationToken);
-        await _filyStores.Metadata.RemoveNodeAsync(nodeId, _timeProvider.GetUtcNow(), cancellationToken);
+        await _metadataStore.RemoveNodeAsync(nodeId, _timeProvider.GetUtcNow(), cancellationToken);
     }
 
     /// <summary>Removes everything in the person's trash for good.</summary>
@@ -111,13 +110,13 @@ public sealed class TrashService
         var now = _timeProvider.GetUtcNow();
         foreach (var trashItem in await GetTrashAsync(userAccount, cancellationToken))
         {
-            await _filyStores.Metadata.RemoveNodeAsync(trashItem.Id, now, cancellationToken);
+            await _metadataStore.RemoveNodeAsync(trashItem.Id, now, cancellationToken);
         }
     }
 
     private async Task<Node> GetTrashedAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var path = await metadata.GetPathAsync(nodeId, cancellationToken);
         var grants = path.Count == 0 ? [] : await metadata.GetGrantsAsync([.. path.Select(n => n.Id)], cancellationToken);
         return IsRestorable(path, grants, userAccount) && (path[^1].OwnerId == userAccount.Id || path[^1].TrashedBy == userAccount.Id)

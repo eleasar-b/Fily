@@ -8,6 +8,7 @@ using EByte.Fily.Host.DataProtection;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Identity;
 using EByte.Fily.Host.Plugins;
+using EByte.Fily.Host.Roles;
 using EByte.Fily.Host.Search;
 using EByte.Fily.Host.Settings;
 using EByte.Fily.Host.Storage;
@@ -22,7 +23,6 @@ webApplicationBuilder.AddFilySettings();
 var services = webApplicationBuilder.Services;
 services.AddSplicer(splicerOptions => splicerOptions
         .ExposeHostService<IConfiguration>()
-        .ExposeHostService<IFilyStores>()
         .ExposeHostService<IQuotaPolicy>()
         .ExposeHostService<TimeProvider>()
         .ExposeHostService<IDataProtectionProvider>()
@@ -43,7 +43,13 @@ services.AddSingleton(TimeProvider.System);
 // The shell's file names carry no version, so browsers must ask again (ETag) and get a new release at once.
 services.Configure<StaticFileOptions>(staticFileOptions => staticFileOptions.OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache");
 services.AddSingleton<FilyStores>();
-services.AddSingleton<IFilyStores>(serviceProvider => serviceProvider.GetRequiredService<FilyStores>());
+// The infrastructure roles' services, which plug-ins take in their constructors (Fily's contracts are
+// shared, so plug-ins see them). Proxies, since infrastructure plug-ins load before the roles are bound.
+services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvider.GetRequiredService<FilyStores>().Metadata));
+services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvider.GetRequiredService<FilyStores>().Users));
+services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvider.GetRequiredService<FilyStores>().Leases));
+services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvider.GetRequiredService<FilyStores>().Blobs));
+services.AddSingleton(serviceProvider => serviceProvider.GetRequiredService<FilyStores>().Events);
 services.AddSingleton<QuotaPolicy>();
 services.AddSingleton<IQuotaPolicy>(serviceProvider => serviceProvider.GetRequiredService<QuotaPolicy>());
 services.AddSingleton<LeaseFileLockProvider>();
@@ -62,17 +68,19 @@ webApplication.Services.GetRequiredService<KeyEncryptionKeyRing>();
 var pluginHost = webApplication.Services.GetRequiredService<PluginHost>();
 // Created before any plug-in loads, so it reads the settings classes of every plug-in.
 webApplication.Services.GetRequiredService<SettingsLayer>();
+var pluginManager = webApplication.Services.GetRequiredService<PluginManager>();
+var (_, roleSelection) = pluginManager.ReadRoles();
 pluginHost.LoadPluginsFrom(
     PluginDirectory.Resolve(webApplication.Configuration, webApplication.Environment),
     webApplication.Logger,
     () =>
     {
-        webApplication.Services.GetRequiredService<FilyStores>().BindInfrastructure();
+        webApplication.Services.GetRequiredService<FilyStores>().BindInfrastructure(roleSelection);
         // Such as loading the saved settings, which the feature plug-ins read while they load.
         pluginHost.RunInfrastructureInitializers();
     },
-    webApplication.Services.GetRequiredService<PluginManager>().IsSwitchedOffByDeployment,
-    webApplication.Services.GetRequiredService<PluginManager>().LoadFeatures);
+    pluginKey => pluginManager.IsSwitchedOff(pluginKey, roleSelection),
+    pluginManager.LoadFeatures);
 
 webApplication.UseFilyReverseProxy();
 // The shell's own files are public: they hold no data, and the browser needs them before sign-in finishes.

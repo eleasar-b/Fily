@@ -1,5 +1,5 @@
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Plugins.Settings.Api;
 using EByte.Fily.Plugins.Settings.Storage;
@@ -9,19 +9,19 @@ namespace EByte.Fily.Plugins.Settings;
 /// <summary>Shows the settings the loaded plug-ins declare and saves new values for all pods.</summary>
 public sealed class SettingsService
 {
-    private readonly IFilyStores _filyStores;
+    private readonly IEventBus _eventBus;
     private readonly SettingsStore _settingsStore;
     private readonly ISettingsLayer _settingsLayer;
     private readonly SettingsSync _settingsSync;
 
     /// <summary>Creates the service.</summary>
-    /// <param name="filyStores">The event bus.</param>
+    /// <param name="eventBus">The event bus.</param>
     /// <param name="settingsStore">The saved values.</param>
     /// <param name="settingsLayer">The host's settings page layer.</param>
     /// <param name="settingsSync">Applies saved values to this pod.</param>
-    public SettingsService(IFilyStores filyStores, SettingsStore settingsStore, ISettingsLayer settingsLayer, SettingsSync settingsSync)
+    public SettingsService(IEventBus eventBus, SettingsStore settingsStore, ISettingsLayer settingsLayer, SettingsSync settingsSync)
     {
-        _filyStores = filyStores;
+        _eventBus = eventBus;
         _settingsStore = settingsStore;
         _settingsLayer = settingsLayer;
         _settingsSync = settingsSync;
@@ -98,7 +98,7 @@ public sealed class SettingsService
         var removed = changes.Where(c => c.Value is null).Select(c => c.Key.Key).ToList();
         var version = await _settingsStore.SaveAsync(saved, removed, userAccount.Name, cancellationToken);
         await _settingsSync.ReloadAsync(cancellationToken);
-        await _filyStores.Events.PublishAsync(SettingsSync.ChangedTopic, $"{{\"version\":{version}}}", cancellationToken);
+        await _eventBus.PublishAsync(SettingsSync.ChangedTopic, $"{{\"version\":{version}}}", cancellationToken);
         return [];
     }
 

@@ -1,4 +1,3 @@
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
@@ -11,13 +10,13 @@ public sealed class RecentFileService
     /// <summary>The most files the Recent page shows.</summary>
     public const int Limit = 50;
 
-    private readonly IFilyStores _filyStores;
+    private readonly IMetadataStore _metadataStore;
 
     /// <summary>Creates the service.</summary>
-    /// <param name="filyStores">The stores.</param>
-    public RecentFileService(IFilyStores filyStores)
+    /// <param name="metadataStore">The metadata store.</param>
+    public RecentFileService(IMetadataStore metadataStore)
     {
-        _filyStores = filyStores;
+        _metadataStore = metadataStore;
     }
 
     /// <summary>Returns the files the person may read, most recently changed first.</summary>
@@ -26,7 +25,7 @@ public sealed class RecentFileService
     /// <returns>At most <see cref="Limit"/> files.</returns>
     public async Task<IReadOnlyList<RecentFileItem>> GetRecentAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var metadata = _filyStores.Metadata;
+        var metadata = _metadataStore;
         var home = await metadata.GetOrCreateHomeAsync(userAccount.Id, cancellationToken);
         var grantedNodes = await metadata.GetGrantedNodesAsync(userAccount.Id, userAccount.Groups, cancellationToken);
         Guid[] rootIds = [home.Id, .. grantedNodes.Where(n => n.OwnerId != userAccount.Id).Select(n => n.Id).Distinct()];

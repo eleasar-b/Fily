@@ -1,9 +1,11 @@
+using EByte.Fily.Contracts.Roles;
+
 namespace EByte.Fily.Contracts.Messaging;
 
 /// <summary>
 /// Sends small events to every pod of the deployment, such as "the settings changed" or "drop this
-/// cache entry". Plug-ins get it from <see cref="IFilyStores.Events"/>; the plug-in that implements
-/// it is chosen with the setting <c>Fily:EventBus</c>, by default the database plug-in's bus.
+/// cache entry". Plug-ins take it in their constructor; if several plug-ins implement it, the setting
+/// <c>Fily:Roles:Fily:EventBus</c> picks one.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -35,6 +37,7 @@ namespace EByte.Fily.Contracts.Messaging;
 /// never keeps it alive. Dispose subscriptions you no longer need anyway.
 /// </para>
 /// </remarks>
+[FilyRole("Fily.EventBus", "Event bus", RoleCardinality.ExactlyOne, Description = "Sends small events to every instance.")]
 public interface IEventBus
 {
     /// <summary>Sends an event to the subscribers of its topic on every connected pod.</summary>

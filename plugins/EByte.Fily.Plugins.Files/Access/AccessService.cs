@@ -1,4 +1,3 @@
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 
@@ -10,15 +9,18 @@ public sealed class AccessService
     private const int MaxGroupNameLength = 255;
 
     private readonly FileService _fileService;
-    private readonly IFilyStores _filyStores;
+    private readonly IMetadataStore _metadataStore;
+    private readonly IUserStore _userStore;
 
     /// <summary>Creates the service.</summary>
     /// <param name="fileService">Finds nodes and checks access.</param>
-    /// <param name="filyStores">The stores.</param>
-    public AccessService(FileService fileService, IFilyStores filyStores)
+    /// <param name="metadataStore">The metadata store.</param>
+    /// <param name="userStore">The store of the people who have signed in.</param>
+    public AccessService(FileService fileService, IMetadataStore metadataStore, IUserStore userStore)
     {
         _fileService = fileService;
-        _filyStores = filyStores;
+        _metadataStore = metadataStore;
+        _userStore = userStore;
     }
 
     /// <summary>Returns who has access to a node.</summary>
@@ -30,7 +32,7 @@ public sealed class AccessService
     {
         var nodeAccess = await _fileService.GetAccessAsync(nodeId, null, userAccount, AccessLevel.Manage, cancellationToken);
         var path = nodeAccess.Path;
-        var grants = await _filyStores.Metadata.GetGrantsAsync([.. path.Select(n => n.Id)], cancellationToken);
+        var grants = await _metadataStore.GetGrantsAsync([.. path.Select(n => n.Id)], cancellationToken);
 
         // For each person or group, the grant closest to the node.
         var closest = new Dictionary<(PrincipalKind, string), (Grant Grant, Node Node)>();
@@ -44,7 +46,7 @@ public sealed class AccessService
 
         var ownerId = nodeAccess.Node.OwnerId;
         var userIds = closest.Keys.Where(k => k.Item1 == PrincipalKind.User).Select(k => Guid.Parse(k.Item2)).Append(ownerId).ToHashSet();
-        var userAccounts = (await _filyStores.Users.GetUsersAsync(userIds, cancellationToken)).ToDictionary(u => u.Id);
+        var userAccounts = (await _userStore.GetUsersAsync(userIds, cancellationToken)).ToDictionary(u => u.Id);
         var owner = userAccounts.GetValueOrDefault(ownerId);
         var entries = closest.Values.Select(c =>
         {
@@ -81,7 +83,7 @@ public sealed class AccessService
         }
 
         var principalId = await ValidatePrincipalAsync(setGrantRequest, nodeAccess.Node.OwnerId, cancellationToken);
-        await _filyStores.Metadata.SetGrantAsync(new Grant(nodeId, setGrantRequest.PrincipalKind, principalId, setGrantRequest.AccessLevel), cancellationToken);
+        await _metadataStore.SetGrantAsync(new Grant(nodeId, setGrantRequest.PrincipalKind, principalId, setGrantRequest.AccessLevel), cancellationToken);
         return await GetAccessListAsync(nodeId, userAccount, cancellationToken);
     }
 
@@ -101,7 +103,7 @@ public sealed class AccessService
             principalId = userId.ToString();
         }
 
-        await _filyStores.Metadata.RemoveGrantAsync(nodeId, principalKind, principalId, cancellationToken);
+        await _metadataStore.RemoveGrantAsync(nodeId, principalKind, principalId, cancellationToken);
         return await GetAccessListAsync(nodeId, userAccount, cancellationToken);
     }
 
@@ -117,7 +119,7 @@ public sealed class AccessService
 
         if (setGrantRequest.PrincipalKind != PrincipalKind.User
             || !Guid.TryParse(setGrantRequest.PrincipalId, out var userId)
-            || await _filyStores.Users.GetUserAsync(userId, cancellationToken) is null)
+            || await _userStore.GetUserAsync(userId, cancellationToken) is null)
         {
             throw new ArgumentException("There is no such person.", nameof(setGrantRequest));
         }

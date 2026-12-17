@@ -1,4 +1,3 @@
-using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
@@ -15,19 +14,22 @@ public sealed class NodeOperationService
     private const int MaxCopyNodes = 1_000_000;
 
     private readonly FileService _fileService;
-    private readonly IFilyStores _filyStores;
+    private readonly IMetadataStore _metadataStore;
+    private readonly IUserStore _userStore;
     private readonly IQuotaPolicy _quotaPolicy;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>Creates the service.</summary>
     /// <param name="fileService">Finds nodes and checks access.</param>
-    /// <param name="filyStores">The stores.</param>
+    /// <param name="metadataStore">The metadata store.</param>
+    /// <param name="userStore">The store of the people who have signed in.</param>
     /// <param name="quotaPolicy">The quota of the account a copy goes to.</param>
     /// <param name="timeProvider">The clock.</param>
-    public NodeOperationService(FileService fileService, IFilyStores filyStores, IQuotaPolicy quotaPolicy, TimeProvider timeProvider)
+    public NodeOperationService(FileService fileService, IMetadataStore metadataStore, IUserStore userStore, IQuotaPolicy quotaPolicy, TimeProvider timeProvider)
     {
         _fileService = fileService;
-        _filyStores = filyStores;
+        _metadataStore = metadataStore;
+        _userStore = userStore;
         _quotaPolicy = quotaPolicy;
         _timeProvider = timeProvider;
     }
@@ -64,7 +66,7 @@ public sealed class NodeOperationService
             }
         }
 
-        var moveResult = await _filyStores.Metadata.TryMoveNodeAsync(nodeId, targetId, name, cancellationToken);
+        var moveResult = await _metadataStore.TryMoveNodeAsync(nodeId, targetId, name, cancellationToken);
         switch (moveResult)
         {
             case MoveResult.NameTaken:
@@ -102,14 +104,14 @@ public sealed class NodeOperationService
             throw new ArgumentException("A folder cannot be copied into itself or into a folder below it.", nameof(parentId));
         }
 
-        var owner = await _filyStores.Users.GetUserAsync(target.Node.OwnerId, cancellationToken);
+        var owner = await _userStore.GetUserAsync(target.Node.OwnerId, cancellationToken);
         var quotaBytes = owner is null ? null : _quotaPolicy.GetQuotaBytes(owner);
         var now = _timeProvider.GetUtcNow();
         for (var attempt = 1; attempt <= NodeName.MaxAttempts; attempt++)
         {
             var name = attempt == 1 ? source.Name : NodeName.WithNumber(source.Name, attempt);
             var copyId = Guid.NewGuid();
-            switch (await _filyStores.Metadata.TryCopySubtreeAsync(nodeId, parentId, copyId, name, now, quotaBytes, MaxCopyNodes, cancellationToken))
+            switch (await _metadataStore.TryCopySubtreeAsync(nodeId, parentId, copyId, name, now, quotaBytes, MaxCopyNodes, cancellationToken))
             {
                 case CopyResult.Copied:
                     // A new node has no grants of its own, so it has the target's access.
@@ -135,7 +137,7 @@ public sealed class NodeOperationService
     public async Task TrashAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         await GetRemovableAsync(nodeId, userAccount, cancellationToken);
-        await _filyStores.Metadata.TrashNodeAsync(nodeId, userAccount.Id, _timeProvider.GetUtcNow(), cancellationToken);
+        await _metadataStore.TrashNodeAsync(nodeId, userAccount.Id, _timeProvider.GetUtcNow(), cancellationToken);
     }
 
     /// <summary>Returns a node that the person may take out of its folder.</summary>

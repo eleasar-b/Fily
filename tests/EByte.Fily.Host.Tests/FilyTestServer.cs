@@ -6,6 +6,7 @@ using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Plugins;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Contracts.Storage;
+using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Tests.Fakes;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection.Repositories;
@@ -123,21 +124,17 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
-            if (_fakeMetadataAndLeases)
+            services.AddSingleton(new InfrastructureOverrides
             {
-                services.AddSingleton<IMetadataStore>(MetadataStore);
-                services.AddSingleton<IUserStore>(UserStore);
-                services.AddSingleton<ILeaseProvider>(LeaseProvider);
-                services.AddSingleton<IXmlRepository>(XmlRepository);
-                services.AddSingleton<IEventBus>(EventBus);
-                services.AddSingleton<IPluginStateStore>(PluginStateStore);
-                services.AddSingleton<IPluginDataProvider>(PluginDataProvider);
-            }
-
-            if (_fakeBlobs)
-            {
-                services.AddSingleton<IBlobStore>(BlobStore);
-            }
+                MetadataStore = _fakeMetadataAndLeases ? MetadataStore : null,
+                UserStore = _fakeMetadataAndLeases ? UserStore : null,
+                LeaseProvider = _fakeMetadataAndLeases ? LeaseProvider : null,
+                DataProtectionKeys = _fakeMetadataAndLeases ? XmlRepository : null,
+                EventBus = _fakeMetadataAndLeases ? EventBus : null,
+                PluginStateStore = _fakeMetadataAndLeases ? PluginStateStore : null,
+                PluginDataProvider = _fakeMetadataAndLeases ? PluginDataProvider : null,
+                BlobStore = _fakeBlobs ? BlobStore : null,
+            });
 
             if (FakeSignIn)
             {

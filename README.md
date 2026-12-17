@@ -56,11 +56,26 @@ folder below `Fily:PluginDirectory` (default: `plugins` next to the app; in Deve
 
 Fily loads its plug-ins in two phases. A plug-in that marks itself with
 `[assembly: FilyPlugin(Stage = PluginStage.Infrastructure)]` loads first: the database (metadata and
-user stores, leases, event bus, Data Protection keys) and the blob stores. Then Fily checks that it
-has exactly one metadata store, user store, lease provider, Data Protection key store, blob store
-(or the one `Fily:BlobStore` names) and event bus (the database plug-in's, or the one
-`Fily:EventBus` names), and stops with a message that lists every problem if not. Only then do the
-other plug-ins, feature plug-ins such as Files and OIDC, load.
+user stores, leases, event bus, plug-in data, Data Protection keys) and the blob stores. Then Fily
+checks its roles (below) and stops with a message that lists every problem if one is not filled.
+Only then do the other plug-ins, feature plug-ins such as Files and OIDC, load.
+
+### Roles
+
+A role is a contract interface marked `[FilyRole(key, name, cardinality)]`: `Fily.MetadataStore`,
+`Fily.EventBus`, `Fily.PluginData` and `Fily.BlobStore` take exactly one plug-in, `Fily.SignIn` at
+least one, `Fily.Search` any number. Plug-ins declare nothing: Splicer reads from their files, without
+loading them, which role interfaces a plug-in implements (provides) and which its public constructors
+take (needs: `T` required, `T?` or `IEnumerable<T>` optional). Plug-ins get role services only by
+constructor injection, never with `GetService`, so the scan sees every need.
+
+When several plug-ins can fill a role that takes exactly one, the setting `Fily:Roles:<key>` picks one
+(the key's dots become colons, for example `Fily:Roles:Fily:BlobStore`, environment variable
+`Fily__Roles__Fily__BlobStore`); with one candidate no setting is needed. The others stay switched off
+and the plug-ins page shows them as disabled with the reason. A plug-in may define its own roles the
+same way on interfaces it exports; if nothing provides such a role, only the plug-ins that need it
+fail. The plug-ins page lists every role, who provides it and who needs it (`GET
+/api/admin/plugins/roles`), and refuses to unload the last plug-in of a role something still needs.
 
 Infrastructure plug-ins are never unloaded while Fily runs, so the host keeps their stores; a new
 version needs a restart. Settings they read only at start come from the deployment alone (see
@@ -182,8 +197,8 @@ for every pull request.
 
 ### Blob stores
 
-The image holds both blob store plug-ins; `Fily:BlobStore` (the chart sets it from `blobs.store`)
-names the one in use, `Fily.FileSystemBlobs` (the default) or `Fily.S3Blobs`.
+The image holds both blob store plug-ins; `Fily:Roles:Fily:BlobStore` (the chart sets it from
+`blobs.store`) names the one in use, `Fily.FileSystemBlobs` (the default) or `Fily.S3Blobs`.
 
 The S3 plug-in (`Fily:S3Blobs:*`, chart `blobs.s3.*`) needs an existing bucket. Without
 `AccessKey` and `SecretKey` it uses the AWS SDK's default credentials, such as IAM roles for
@@ -198,10 +213,10 @@ aborts incomplete multipart uploads after some days, for uploads nobody finishes
 
 ### Event bus
 
-Plug-ins send small notices to every pod through `IEventBus` (`IFilyStores.Events`): publish JSON of
-at most 4 KiB on a topic such as `settings.changed`, subscribe to a topic. `Fily:EventBus` names the
-plug-in that provides the bus; without it the database plug-in's bus is used, which for
-PostgreSQL is LISTEN/NOTIFY on one extra connection per pod, so no further service is needed.
+Plug-ins send small notices to every pod through `IEventBus` (inject it): publish JSON of
+at most 4 KiB on a topic such as `settings.changed`, subscribe to a topic. `Fily:Roles:Fily:EventBus`
+names the plug-in that provides the bus when more than one does; today only the database plug-in's
+bus exists, which for PostgreSQL is LISTEN/NOTIFY on one extra connection per pod, so no further service is needed.
 
 Delivery is at most once: a pod whose bus connection is down misses the events of that time. The
 bus therefore signals every (re)connection (`SubscribeConnected`), and a consumer reloads its state

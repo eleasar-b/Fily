@@ -261,7 +261,7 @@ public sealed class PluginAdminTests : IDisposable
         var plugins = await GetPluginsAsync(admin);
 
         Assert.Equal(HttpStatusCode.Conflict, unloadResponse.StatusCode);
-        Assert.Contains("only sign-in plug-in", plugins[OidcId].GetProperty("unloadBlockedReason").GetString(), StringComparison.Ordinal);
+        Assert.Contains("only plug-in for Sign-in", plugins[OidcId].GetProperty("unloadBlockedReason").GetString(), StringComparison.Ordinal);
         Assert.True(IsLoaded(filyTestServer, "Fily.Oidc"));
     }
 
