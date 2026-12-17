@@ -5,6 +5,8 @@ namespace EByte.Fily.Plugins.Files.Sharing;
 /// <summary>Reads and writes share links in the plug-in's data store.</summary>
 public sealed class ShareLinkStore
 {
+    private const int MaxAttempts = 5;
+
     private readonly IPluginDataStore _pluginDataStore;
 
     /// <summary>Creates the store.</summary>
@@ -72,19 +74,29 @@ public sealed class ShareLinkStore
     /// <param name="shareLink">The link.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The link as stored.</returns>
-    /// <exception cref="DataConflictException">Another pod changed the node's link at the same time.</exception>
+    /// <exception cref="DataConflictException">Other requests kept changing the node's link.</exception>
     public async Task<ShareLink> SetAsync(ShareLink shareLink, CancellationToken cancellationToken)
     {
-        var page = await Links.Query().Where(ShareLinkData.NodeId, shareLink.NodeId).Take(1).ToPageAsync(cancellationToken);
-        if (page.Items.Count == 0)
+        for (var attempt = 1; ; attempt++)
         {
-            // A new key, and the unique node index refuses a second link of the same node.
-            return (await Links.PutAsync(shareLink, 0, cancellationToken)).Value;
-        }
+            try
+            {
+                var page = await Links.Query().Where(ShareLinkData.NodeId, shareLink.NodeId).Take(1).ToPageAsync(cancellationToken);
+                if (page.Items.Count == 0)
+                {
+                    // A new key, and the unique node index refuses a second link of the same node.
+                    return (await Links.PutAsync(shareLink, 0, cancellationToken)).Value;
+                }
 
-        var existing = page.Items[0];
-        var changed = existing.Value with { Expires = shareLink.Expires, PasswordHash = shareLink.PasswordHash };
-        return (await Links.PutAsync(changed, existing.Version, cancellationToken)).Value;
+                var existing = page.Items[0];
+                var changed = existing.Value with { Expires = shareLink.Expires, PasswordHash = shareLink.PasswordHash };
+                return (await Links.PutAsync(changed, existing.Version, cancellationToken)).Value;
+            }
+            catch (DataConflictException) when (attempt < MaxAttempts)
+            {
+                // Another request changed or created the node's link in between: the last one wins.
+            }
+        }
     }
 
     /// <summary>Removes a node's share link. Removing one that does not exist does nothing.</summary>
