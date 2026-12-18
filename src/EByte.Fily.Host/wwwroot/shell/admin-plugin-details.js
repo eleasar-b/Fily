@@ -1,6 +1,6 @@
 // The details dialog of one plug-in and the confirmation that lists what an unload takes along.
 
-import { icons, element, icon, collapsible, copyButton, code, stateOf, stateBadge, disabledButton } from "./admin-plugins-parts.js";
+import { icons, element, icon, collapsible, copyButton, filyChip, code, stateOf, stateBadge, disabledButton } from "./admin-plugins-parts.js";
 
 const dotColors = { Loaded: "var(--success)", Failed: "var(--danger)", Leaked: "var(--warning)" };
 
@@ -48,7 +48,7 @@ function roles(page, dialog, plugin) {
     right ? element("span", { style: "margin-left: auto" }, right) : null);
   const providedBy = need => {
     if (need.providedBy.length > 0) {
-      return element("span", { className: "chips" }, ...need.providedBy.map(p => element("button", { className: "fy-role fy-role--provides", textContent: p.name, title: `Show details of ${p.name}`, onclick: () => { dialog.close(); page.openDetails(p.key); } })));
+      return element("span", { className: "chips" }, ...need.providedBy.map(p => p.key === "Fily" ? filyChip("Fily provides this role itself.") : element("button", { className: "fy-role fy-role--provides", textContent: p.name, title: `Show details of ${p.name}`, onclick: () => { dialog.close(); page.openDetails(p.key); } })));
     }
     return need.kind === "Required"
       ? element("span", { className: "fy-role fy-role--missing" }, icon(icons.warning, "width: 12px; height: 12px"), "Missing")

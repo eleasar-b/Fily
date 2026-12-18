@@ -1,6 +1,6 @@
 // The Roles view of the plug-ins page: every role, which plug-ins provide it and which need it.
 
-import { icons, element, icon, collapsible, ruleTag, code, copyButton } from "./admin-plugins-parts.js";
+import { icons, element, icon, collapsible, ruleTag, code, copyButton, filyChip } from "./admin-plugins-parts.js";
 
 const shownNeeders = 4;
 
@@ -30,7 +30,7 @@ function providerNote(role, provider) {
 
 function providedBy(page, role) {
   const providers = [...role.providedBy].sort((a, b) => Number(b.active) - Number(a.active));
-  const chips = providers.map(p => pluginChip(page, p, p.active ? "fy-role--provides" : "fy-role--inactive", providerNote(role, p)));
+  const chips = providers.map(p => (p.key === "Fily" ? filyChip("Fily provides this role itself.") : pluginChip(page, p, p.active ? "fy-role--provides" : "fy-role--inactive", providerNote(role, p))));
   if (role.missing) {
     chips.push(element("span", { className: "fy-role fy-role--missing", title: "No loaded plug-in provides this role, but something needs it." }, icon(icons.warning, "width: 12px; height: 12px"), "Missing"));
   } else if (chips.length === 0) {
@@ -48,7 +48,7 @@ const filyNeeds = {
 function neededBy(page, role) {
   const chips = [];
   if (filyNeeds[role.key]) {
-    chips.push(element("span", { className: "fy-role", title: filyNeeds[role.key], textContent: "Fily" }));
+    chips.push(filyChip(filyNeeds[role.key]));
   }
   const needers = [...role.neededBy].sort((a, b) => (a.kind === "Required" ? 0 : 1) - (b.kind === "Required" ? 0 : 1));
   for (const needer of needers.slice(0, shownNeeders)) {
