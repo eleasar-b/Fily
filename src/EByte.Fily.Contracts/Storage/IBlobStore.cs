@@ -6,7 +6,7 @@ namespace EByte.Fily.Contracts.Storage;
 /// Stores file content as immutable blobs. Exactly one plug-in provides it; every pod of a
 /// deployment uses the same store. A blob is written by an upload that any pod can continue.
 /// </summary>
-[FilyRole("Fily.BlobStore", "Blob store", RoleCardinality.ExactlyOne, Description = "Keeps the content of files.")]
+[FilyRole("Fily.BlobStore", "Blob store", RoleCardinality.ExactlyOne)]
 public interface IBlobStore
 {
     /// <summary>Starts an upload of a new blob.</summary>

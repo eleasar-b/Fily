@@ -7,14 +7,12 @@ namespace EByte.Fily.Host.Roles;
 /// <param name="Key">The role's key, such as <c>Fily.BlobStore</c>.</param>
 /// <param name="Name">The role's name for people.</param>
 /// <param name="Cardinality">How many plug-ins fill it at the same time.</param>
-/// <param name="Description">What the role does, if its interfaces say.</param>
 /// <param name="DefinedBy">The key of the plug-in whose contracts define the role, or <see langword="null"/> for Fily's own roles.</param>
 /// <param name="Types">The interfaces that carry the role.</param>
 internal sealed record RoleDefinition(
     string Key,
     string Name,
     RoleCardinality Cardinality,
-    string? Description,
     string? DefinedBy,
     IReadOnlyList<TypeIdentity> Types)
 {

@@ -29,7 +29,4 @@ public sealed class FilyRoleAttribute(string key, string name, RoleCardinality c
 
     /// <summary>Gets how many plug-ins fill the role at the same time.</summary>
     public RoleCardinality Cardinality { get; } = cardinality;
-
-    /// <summary>Gets or sets one sentence on what the role does, shown on the plug-ins page.</summary>
-    public string? Description { get; set; }
 }

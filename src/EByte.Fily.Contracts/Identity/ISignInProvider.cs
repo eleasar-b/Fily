@@ -10,7 +10,7 @@ namespace EByte.Fily.Contracts.Identity;
 /// people who are not signed in here, and asks here to sign them out. A provider signs a person in
 /// by calling <c>HttpContext.SignInAsync(IdentityDefaults.SessionScheme, principal)</c>.
 /// </summary>
-[FilyRole("Fily.SignIn", "Sign-in", RoleCardinality.AtLeastOne, Description = "Signs people in.")]
+[FilyRole("Fily.SignIn", "Sign-in", RoleCardinality.AtLeastOne)]
 public interface ISignInProvider
 {
     /// <summary>Starts a sign-in, usually by redirecting the browser to the identity provider.</summary>

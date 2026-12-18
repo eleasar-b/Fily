@@ -7,7 +7,7 @@ namespace EByte.Fily.Contracts.Metadata;
 /// Stores the file tree with its trash, grants and share links, the unfinished uploads and the orphaned blobs. Exactly one plug-in provides it; every pod of a
 /// deployment uses the same store.
 /// </summary>
-[FilyRole("Fily.MetadataStore", "Metadata store", RoleCardinality.ExactlyOne, Description = "Keeps the file tree, accounts, grants, leases and plug-in states.")]
+[FilyRole("Fily.MetadataStore", "Metadata store", RoleCardinality.ExactlyOne)]
 public interface IMetadataStore
 {
     /// <summary>

@@ -85,7 +85,6 @@ public sealed class RoleAdminTests : IDisposable
         var relay = roles["Test.Relay"];
         Assert.Equal("Fily.TestRelay", relay.GetProperty("definedBy").GetProperty("key").GetString());
         Assert.Equal("ExactlyOne", relay.GetProperty("cardinality").GetString());
-        Assert.Equal("Passes text on, for tests.", relay.GetProperty("description").GetString());
         Assert.True(Assert.Single(relay.GetProperty("providedBy").EnumerateArray()).GetProperty("active").GetBoolean());
         var needer = Assert.Single(relay.GetProperty("neededBy").EnumerateArray());
         Assert.Equal(("Fily.TestRelayUser", "Required"), (needer.GetProperty("key").GetString(), needer.GetProperty("kind").GetString()));

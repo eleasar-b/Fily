@@ -11,7 +11,7 @@ namespace EByte.Fily.Contracts.Data;
 /// are no joins. A plug-in migrates the shape of its items itself, for example with a version field
 /// that it upgrades when it reads an item.
 /// </remarks>
-[FilyRole("Fily.PluginData", "Plug-in data", RoleCardinality.ExactlyOne, Description = "Keeps the data of each plug-in apart from the others.")]
+[FilyRole("Fily.PluginData", "Plug-in data", RoleCardinality.ExactlyOne)]
 public interface IPluginDataStore
 {
     /// <summary>Gets a collection of the plug-in; its table and indexes are created on first use.</summary>

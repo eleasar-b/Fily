@@ -73,8 +73,7 @@ function neededBy(page, role) {
 }
 
 function row(page, role) {
-  const hint = [role.description, role.definedBy ? `Defined by ${role.definedBy.name}.` : null].filter(Boolean).join(" ");
-  const name = element("div", { className: "fy-row", style: "gap: 4px 8px" }, element("span", { style: "font-weight: 600", textContent: role.name, title: hint }), element("span", { className: "fy-row", style: "gap: 4px; flex-wrap: nowrap" }, code(role.key), copyButton("Copy key", role.key)));
+  const name = element("div", { className: "fy-row", style: "gap: 4px 8px" }, element("span", { style: "font-weight: 600", textContent: role.name }), element("span", { className: "fy-row", style: "gap: 4px; flex-wrap: nowrap" }, code(role.key), copyButton("Copy key", role.key)));
   return element("tr", {},
     element("td", {}, name, element("div", { className: "rules", style: "margin-top: 6px" }, ruleTag(role.cardinality))),
     element("td", {}, providedBy(page, role)),
