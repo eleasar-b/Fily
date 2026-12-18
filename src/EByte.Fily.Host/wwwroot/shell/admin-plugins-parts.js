@@ -42,7 +42,7 @@ pageStyles.replaceSync(`
   .fy-role--missing { border-color: var(--danger); color: var(--danger); }
   .fy-role--optional { color: var(--ink-muted); border-style: dashed; }
   .rule { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px 0 2px; border-radius: var(--radius-sm); background: var(--surface-100); color: var(--ink-muted); font-size: 11px; height: 18px; font-weight: 500; white-space: nowrap; }
-  .rule-label { text-box: trim-both cap alphabetic; }
+  .rule-label { text-box: trim-both ex alphabetic; }
   .rules { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
   .roles-table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 760px; }
   .roles-table th { text-align: left; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); padding: 8px 12px; border-bottom: 1px solid var(--border); }
