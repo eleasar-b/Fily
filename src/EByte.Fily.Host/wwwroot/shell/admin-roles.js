@@ -86,7 +86,7 @@ function table(page, roles) {
       element("thead", {}, element("tr", {},
         element("th", { style: "width: 36%", textContent: "Role" }),
         element("th", { style: "width: 32%", textContent: "Currently provided by" }),
-        element("th", { style: "width: 32%", textContent: "Needed by" }))),
+        element("th", { style: "width: 32%", textContent: "Currently needed by" }))),
       element("tbody", {}, ...roles.map(r => row(page, r)))));
 }
 
