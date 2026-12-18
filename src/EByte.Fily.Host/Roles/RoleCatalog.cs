@@ -56,6 +56,7 @@ internal sealed class RoleCatalog
                     key,
                     name,
                     (RoleCardinality)cardinality,
+                    roleAttribute.NamedArguments.GetValueOrDefault(nameof(FilyRoleAttribute.Description)) as string,
                     pluginDescriptor.Key,
                     [contractTypeData.Type]);
             }
@@ -128,11 +129,12 @@ internal sealed class RoleCatalog
             .GroupBy(t => t.GetCustomAttribute<FilyRoleAttribute>()!.Key)
             .Select(g =>
             {
-                var filyRoleAttribute = g.First().GetCustomAttribute<FilyRoleAttribute>()!;
+                var filyRoleAttribute = g.Select(t => t.GetCustomAttribute<FilyRoleAttribute>()!).OrderBy(a => a.Description is null).First();
                 return new RoleDefinition(
                     g.Key,
                     filyRoleAttribute.Name,
                     filyRoleAttribute.Cardinality,
+                    filyRoleAttribute.Description,
                     null,
                     g.Select(t => new TypeIdentity(assemblyName, t.FullName!)).ToList());
             })

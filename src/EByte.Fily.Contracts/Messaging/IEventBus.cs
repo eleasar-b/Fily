@@ -37,7 +37,7 @@ namespace EByte.Fily.Contracts.Messaging;
 /// never keeps it alive. Dispose subscriptions you no longer need anyway.
 /// </para>
 /// </remarks>
-[FilyRole("Fily.EventBus", "Event bus", RoleCardinality.ExactlyOne)]
+[FilyRole("Fily.EventBus", "Event bus", RoleCardinality.ExactlyOne, Description = "Sends small events to every instance.")]
 public interface IEventBus
 {
     /// <summary>Sends an event to the subscribers of its topic on every connected pod.</summary>

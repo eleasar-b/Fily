@@ -37,6 +37,7 @@ internal static class AdminRoleView
                     r.Key,
                     r.Name,
                     r.Cardinality,
+                    r.Description,
                     r.DefinedBy is { } definedBy ? new PluginReference(definedBy, names.GetValueOrDefault(definedBy, definedBy)) : null,
                     providers,
                     needers,
