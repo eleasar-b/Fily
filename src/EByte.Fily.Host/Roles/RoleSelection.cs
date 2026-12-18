@@ -61,8 +61,7 @@ internal sealed class RoleSelection
             if (exactlyOneRoles.Count > 0
                 && exactlyOneRoles.All(r => roleSelection._selected.TryGetValue(r.Key, out var selected) && !string.Equals(selected, pluginDescriptor.Key, StringComparison.OrdinalIgnoreCase)))
             {
-                roleSelection._inactive[pluginDescriptor.Key] = "Not active: " + string.Join(" ", exactlyOneRoles.Select(r =>
-                    $"{r.Name} takes exactly one plug-in, and the deployment chose {NameOf(plugins, roleSelection._selected[r.Key])} ({r.EnvironmentVariable})."));
+                roleSelection._inactive[pluginDescriptor.Key] = "Implicitly disabled by " + string.Join(", ", exactlyOneRoles.Select(r => r.EnvironmentVariable));
             }
         }
 
@@ -85,10 +84,6 @@ internal sealed class RoleSelection
         return _inactive.GetValueOrDefault(pluginKey);
     }
 
-    private static string NameOf(IReadOnlyList<PluginDescriptor> plugins, string pluginKey)
-    {
-        return plugins.FirstOrDefault(p => string.Equals(p.Key, pluginKey, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? pluginKey;
-    }
 
     private static string CandidateList(List<string> candidates)
     {

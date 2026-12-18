@@ -4,10 +4,6 @@ import { icons, element, icon, collapsible, ruleTag, code, copyButton, filyChip 
 
 const shownNeeders = 4;
 
-function settingOf(role) {
-  return `Fily__Roles__${role.key.replaceAll(".", "__")}`;
-}
-
 // Only a provider that the role selection turned off shows an info icon, with the setting that did it.
 function pluginChip(page, plugin, className, note) {
   const chip = element("button", { className: `fy-role ${className}`, textContent: plugin.name, onclick: () => page.openDetails(plugin.key) });
@@ -20,7 +16,7 @@ function pluginChip(page, plugin, className, note) {
 
 function providedBy(page, role) {
   const providers = [...role.providedBy].sort((a, b) => Number(b.active) - Number(a.active));
-  const chips = providers.map(p => (p.key === "Fily" ? filyChip() : pluginChip(page, p, p.active ? "fy-role--provides" : "fy-role--inactive", !p.active && p.note ? `Implicitly disabled by ${settingOf(role)}` : null)));
+  const chips = providers.map(p => (p.key === "Fily" ? filyChip() : pluginChip(page, p, p.active ? "fy-role--provides" : "fy-role--inactive", p.note)));
   if (role.missing) {
     chips.push(element("span", { className: "fy-role fy-role--missing" }, icon(icons.warning, "width: 12px; height: 12px"), "Missing"));
   } else if (chips.length === 0) {
@@ -38,7 +34,7 @@ function neededBy(page, role) {
     chips.push(filyChip());
   }
   const needers = [...role.neededBy].sort((a, b) => (a.kind === "Required" ? 0 : 1) - (b.kind === "Required" ? 0 : 1));
-  for (const needer of needers.slice(0, shownNeeders)) {
+  for (const needer of needers) {
     const optional = needer.kind !== "Required";
     const chip = pluginChip(page, needer, optional ? "fy-role--optional" : "", null);
     if (optional) {
@@ -47,7 +43,9 @@ function neededBy(page, role) {
     chips.push(chip);
   }
   if (needers.length > shownNeeders) {
-    chips.push(element("span", { className: "fy-role", textContent: `+${needers.length - shownNeeders} more` }));
+    const hidden = chips.splice(chips.length - (needers.length - shownNeeders));
+    const more = element("button", { className: "fy-role", textContent: `+${hidden.length} more`, onclick: () => { more.replaceWith(...hidden); hidden[0].focus(); } });
+    chips.push(more);
   }
   if (chips.length === 0) {
     chips.push(element("span", { className: "fy-role fy-role--optional", textContent: "None" }));
