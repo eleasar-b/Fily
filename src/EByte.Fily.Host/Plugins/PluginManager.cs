@@ -35,7 +35,6 @@ internal sealed class PluginManager : BackgroundService
     private readonly Dictionary<Guid, long> _appliedGenerations = [];
     private readonly Dictionary<Guid, (string Error, long Generation)> _failures = [];
     private readonly HashSet<Guid> _leaked = [];
-    private readonly Dictionary<Guid, DateTimeOffset> _loadedSince = [];
 
     /// <summary>Creates the manager.</summary>
     /// <param name="pluginHost">The plug-in host.</param>
@@ -255,22 +254,7 @@ internal sealed class PluginManager : BackgroundService
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            var now = DateTimeOffset.UtcNow;
-            var pluginDescriptors = Inspect();
-            foreach (var pluginDescriptor in pluginDescriptors)
-            {
-                // shortcut: the time of the first report after a load, up to one heartbeat late; record it at load time if that matters.
-                if (_pluginHost.IsLoaded(pluginDescriptor.Key))
-                {
-                    _loadedSince.TryAdd(pluginDescriptor.Id, now);
-                }
-                else
-                {
-                    _loadedSince.Remove(pluginDescriptor.Id);
-                }
-            }
-
-            states = pluginDescriptors.Select(d => new PluginInstanceState(d.Id, StateOf(d), _failures.TryGetValue(d.Id, out var failure) && !_pluginHost.IsLoaded(d.Key) ? failure.Error : null, _appliedGenerations.GetValueOrDefault(d.Id), _loadedSince.TryGetValue(d.Id, out var since) ? since : null)).ToList();
+            states = Inspect().Select(d => new PluginInstanceState(d.Id, StateOf(d), _failures.TryGetValue(d.Id, out var failure) && !_pluginHost.IsLoaded(d.Key) ? failure.Error : null, _appliedGenerations.GetValueOrDefault(d.Id))).ToList();
         }
         finally
         {
@@ -360,7 +344,6 @@ internal sealed class PluginManager : BackgroundService
     private void Unload(PluginDescriptor feature, IReadOnlyList<PluginDescriptor> features)
     {
         PluginsLog.Unloading(_logger, feature.Key);
-        _loadedSince.Remove(feature.Id);
         var unloadResult = _pluginHost.Unload(feature.Key);
         if (!unloadResult.WaitForCollection(_collectionTimeout))
         {
@@ -374,7 +357,6 @@ internal sealed class PluginManager : BackgroundService
     private void Reload(PluginDescriptor feature, IReadOnlyList<PluginDescriptor> features, long generation)
     {
         PluginsLog.Reloading(_logger, feature.Key);
-        _loadedSince.Remove(feature.Id);
         try
         {
             var reloadResult = _pluginHost.Reload(feature.Key);

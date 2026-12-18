@@ -29,15 +29,6 @@ function contracts(list) {
     : element("span", { className: "fy-stack", style: "gap: 4px; align-items: flex-start" }, ...list.map(c => code(`${c.name} · ${c.version}`)));
 }
 
-function instanceState(instance) {
-  if (instance.state === "Leaked") {
-    return "Memory not freed";
-  }
-  return instance.state === "Loaded" && instance.loadedSince
-    ? `Loaded since ${new Date(instance.loadedSince).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-    : instance.state;
-}
-
 function instances(plugin) {
   return element("div", { className: "list" }, ...plugin.instances.map(i =>
     element("div", {},
@@ -45,7 +36,7 @@ function instances(plugin) {
         element("span", { className: "fy-row", style: "gap: 8px; flex-wrap: nowrap; min-width: 0" },
           element("span", { style: `width: 8px; height: 8px; border-radius: 50%; flex: none; background: ${dotColors[i.state] ?? "var(--ink-subtle, var(--ink-muted))"}` }),
           element("span", { className: "fy-truncate", textContent: i.instance })),
-        element("span", { style: "color: var(--ink-muted); white-space: nowrap", textContent: instanceState(i) })),
+        element("span", { style: "color: var(--ink-muted); white-space: nowrap", textContent: i.state === "Leaked" ? "Memory not freed" : i.state })),
       i.error ? element("div", { style: "color: var(--danger); font-size: 12px; line-height: 16px; margin-top: 2px", textContent: i.error }) : null)));
 }
 

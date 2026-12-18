@@ -7,5 +7,4 @@ namespace EByte.Fily.Host.Plugins;
 /// <param name="State">Whether the plug-in runs there.</param>
 /// <param name="Error">Why it failed, for <see cref="PluginRunState.Failed"/>.</param>
 /// <param name="Generation">The generation of the last change the instance has applied.</param>
-/// <param name="LoadedSince">Since when the plug-in runs there, if it does.</param>
-internal sealed record AdminPluginInstance(string Instance, PluginRunState State, string? Error, long Generation, DateTimeOffset? LoadedSince);
+internal sealed record AdminPluginInstance(string Instance, PluginRunState State, string? Error, long Generation);
