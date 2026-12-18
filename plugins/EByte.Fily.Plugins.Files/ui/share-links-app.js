@@ -14,7 +14,6 @@ class ShareLinksApp extends LitElement {
     route: {},
     _links: { state: true },
     _confirming: { state: true },
-    _copied: { state: true },
     _error: { state: true },
   };
 
@@ -42,10 +41,9 @@ class ShareLinksApp extends LitElement {
     await this._load();
   }
 
-  async _copy(link) {
+  async _copy(link, button) {
     try {
-      await navigator.clipboard.writeText(location.origin + link.path);
-      this._copied = link.nodeId;
+      await window.fily.copy(location.origin + link.path, button);
     } catch {
       this._error = "Could not copy the link; open it with Change and copy it there.";
     }
@@ -73,8 +71,8 @@ class ShareLinksApp extends LitElement {
     }
     return html`
       <span class="fy-row" style="justify-content: flex-end; flex-wrap: nowrap">
-        <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Copy link to ${link.name}" title=${this._copied === link.nodeId ? "Copied" : "Copy link"}
-          @click=${() => this._copy(link)}>${icon(this._copied === link.nodeId ? icons.copy : icons.link)}</button>
+        <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Copy link to ${link.name}" title="Copy link"
+          @click=${e => this._copy(link, e.currentTarget)}>${icon(icons.link)}</button>
         <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Change link to ${link.name}" title="Change"
           @click=${() => this._edit(link)}>${icon(icons.rename)}</button>
         <button class="fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon" aria-label="Remove link to ${link.name}" title="Remove link"

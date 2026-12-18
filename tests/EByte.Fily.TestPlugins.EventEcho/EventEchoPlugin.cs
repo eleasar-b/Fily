@@ -1,4 +1,3 @@
-using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.TestPlugins.EventEcho;
 using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,20 +21,12 @@ public sealed class EventEchoPlugin : IPlugin
     /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton<EventEchoResponder>();
     }
 
     /// <inheritdoc />
     public void OnStarted(IServiceProvider serviceProvider)
     {
-        var eventBus = serviceProvider.GetRequiredService<IEventBus>();
-        // The subscriptions are dropped on purpose: unloading the plug-in must end them.
-        _ = eventBus.Subscribe(Topic, async (eventMessage, cancellationToken) =>
-        {
-            await eventBus.PublishAsync(ReplyTopic, eventMessage.Payload, cancellationToken);
-        });
-        _ = eventBus.SubscribeConnected(cancellationToken =>
-        {
-            return Task.CompletedTask;
-        });
+        serviceProvider.GetRequiredService<EventEchoResponder>().Start();
     }
 }

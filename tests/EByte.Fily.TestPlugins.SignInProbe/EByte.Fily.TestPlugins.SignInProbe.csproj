@@ -6,5 +6,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../src/EByte.Fily.Contracts/EByte.Fily.Contracts.csproj" SplicerShared="true" />
+    <!-- Reports role services fetched from a service provider (FILY0001): Fily only sees constructor needs -->
+    <ProjectReference Include="../../src/EByte.Fily.Analyzers/EByte.Fily.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

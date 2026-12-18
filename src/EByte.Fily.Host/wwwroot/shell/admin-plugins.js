@@ -2,7 +2,7 @@
 // An administrator unloads, loads and reloads feature plug-ins; the change applies to every instance.
 // The shell loads this module for administrators only; the API checks again.
 
-import { icons, pageStyles, element, icon, iconButton, disabledButton, collapsible, stateOf, stateBadge } from "./admin-plugins-parts.js";
+import { icons, pageStyles, element, icon, iconButton, disabledButton, collapsible, stateOf, stateBadge, segmentLabel } from "./admin-plugins-parts.js";
 import { showDetails, confirmUnload } from "./admin-plugin-details.js";
 import { rolesView, isProblem } from "./admin-roles.js";
 
@@ -192,12 +192,11 @@ class AdminPlugins extends HTMLElement {
       .filter(p => query === "" || (exact ? p.key.toLowerCase() === query : [p.name, p.key, p.authors].some(text => text?.toLowerCase().includes(query))));
     const segment = (key, label) => element("button", {
       ariaPressed: String(this._show === key),
-      textContent: `${label} ${plugins.filter(filters[key]).length}`,
       onclick: () => { this._show = key; this._render(); },
-    });
+    }, segmentLabel(`${label} ${plugins.filter(filters[key]).length}`));
     return {
       segments: [segment("all", "All"), segment("loaded", "Loaded"), segment("unloaded", "Unloaded"), segment("disabled", "Disabled"), segment("problems", "Problems")],
-      placeholder: "Filter by name, key or author",
+      placeholder: "Filter plug-ins",
       content: [
         this._plugins && shown.length === 0 ? element("p", { className: "fy-help", textContent: "No plug-in matches." }) : null,
         this._group("Feature plug-ins", shown.filter(p => p.stage === "Feature")),
@@ -210,12 +209,11 @@ class AdminPlugins extends HTMLElement {
     const roles = this._roles ?? [];
     const segment = (key, label, count) => element("button", {
       ariaPressed: String(this._showRoles === key),
-      textContent: `${label} ${count}`,
       onclick: () => { this._showRoles = key; this._render(); },
-    });
+    }, segmentLabel(`${label} ${count}`));
     return {
       segments: [segment("all", "All", roles.length), segment("problems", "Problems", roles.filter(isProblem).length)],
-      placeholder: "Filter by role or plug-in",
+      placeholder: "Filter roles",
       content: this._roles ? rolesView(this, roles, this._showRoles, this._query) : [],
     };
   }
@@ -231,7 +229,7 @@ class AdminPlugins extends HTMLElement {
       ariaPressed: String(this._view === key),
       style: "display: inline-flex; align-items: center; gap: 6px",
       onclick: () => { this._view = key; this._render(); },
-    }, icon(path, "width: 16px; height: 16px"), label);
+    }, icon(path, "width: 14px; height: 14px"), segmentLabel(label));
 
     const typing = this.shadowRoot.activeElement?.localName === "input";
     this.shadowRoot.replaceChildren(element("div", { className: "fy fy-stack" },

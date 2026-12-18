@@ -9,6 +9,7 @@
     <Project Path="plugins/EByte.Fily.Plugins.Settings/EByte.Fily.Plugins.Settings.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/EByte.Fily.Analyzers/EByte.Fily.Analyzers.csproj" />
     <Project Path="src/EByte.Fily.Contracts/EByte.Fily.Contracts.csproj" />
     <Project Path="src/EByte.Fily.Host/EByte.Fily.Host.csproj" />
   </Folder>

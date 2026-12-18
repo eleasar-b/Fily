@@ -159,6 +159,11 @@
 .fy-spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: fy-spin .8s linear infinite; }
 @keyframes fy-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .fy-spin { animation-duration: 2.4s; } }
+/* A copy button that just copied (window.fily.copy): a green check that pops. */
+[data-copied] { color: var(--success) !important; }
+[data-copied] .fy-icon { animation: fy-copied .4s ease-out; }
+@keyframes fy-copied { 40% { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { [data-copied] .fy-icon { animation: none; } }
 
 /* Search field in the top bar, with its result list */
 .fy-shell__search { position: relative; }

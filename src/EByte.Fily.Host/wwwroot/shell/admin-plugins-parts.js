@@ -39,9 +39,11 @@ pageStyles.replaceSync(`
   span.fy-role { cursor: default; }
   .fy-role--provides { background: var(--primary-subtle); border-color: var(--primary-subtle); }
   .fy-role--inactive { background: transparent; border: 1px dashed var(--border-strong); color: var(--ink-muted); }
+  button.fy-role--inactive:hover { border-color: var(--ink-muted); }
   .fy-role--missing { border-color: var(--danger); color: var(--danger); }
   .fy-role--optional { color: var(--ink-muted); border-style: dashed; }
-  .rule { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--surface-100); color: var(--ink-muted); font-size: 11px; line-height: 18px; font-weight: 500; white-space: nowrap; }
+  .rule { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px 0 2px; border-radius: var(--radius-sm); background: var(--surface-100); color: var(--ink-muted); font-size: 11px; height: 18px; font-weight: 500; white-space: nowrap; }
+  .rule-label { text-box: trim-both cap alphabetic; }
   .rules { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
   .roles-table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 760px; }
   .roles-table th { text-align: left; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); padding: 8px 12px; border-bottom: 1px solid var(--border); }
@@ -61,6 +63,9 @@ pageStyles.replaceSync(`
   .filter > .fy-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--ink-muted); pointer-events: none; }
   .filter > .fy-input { padding-left: 34px; padding-right: 72px; }
   .filter > span { display: flex; gap: 4px; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+  /* A hidden bold copy keeps a segment as wide as when it is pressed, so the group does not jump. */
+  .seg-label { display: inline-grid; }
+  .seg-label::after { content: attr(data-text); font-weight: 600; visibility: hidden; height: 0; overflow: hidden; }
   kbd { font-family: var(--font-sans); font-size: 12px; line-height: 16px; color: var(--ink-muted); background: var(--surface-50); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1px 6px; }
 `);
 
@@ -84,6 +89,12 @@ export function iconButton(label, path, onclick, extraClass = "") {
 export function disabledButton(label, content, reason, extraClass = "", wide = false) {
   const button = element("button", { className: `fy-btn fy-btn--secondary ${wide ? "" : "fy-btn--sm fy-btn--icon"} ${extraClass}`, ariaLabel: `${label}: ${reason}`, disabled: true }, content);
   return element("span", { style: "display: inline-flex", tabIndex: 0, title: reason }, button);
+}
+
+export function segmentLabel(text) {
+  const label = element("span", { className: "seg-label", textContent: text });
+  label.dataset.text = text;
+  return label;
 }
 
 export function chevron() {
@@ -120,9 +131,9 @@ function ruleIcon(text) {
 }
 
 const rules = {
-  ExactlyOne: ["1", "Exactly one", "Exactly one plug-in fills this role."],
-  AtLeastOne: ["1+", "At least one", "One or more plug-ins fill this role."],
-  Any: ["0+", "Any number", "Any number of plug-ins, also none."],
+  ExactlyOne: ["1", "Exactly one", "Exactly one plug-in must provide this role."],
+  AtLeastOne: ["1+", "At least one", "At least one plug-in must provide this role."],
+  Any: ["0+", "Any number", "Any number of plug-ins may provide this role."],
   Optional: ["1?", "Zero or one", "This plug-in uses one if it is there, and works without it."],
   Many: ["0+", "Any number", "This plug-in uses all of them, also none."],
 };
@@ -130,12 +141,17 @@ const rules = {
 // The rule tag of a role (its cardinality) or of an optional need.
 export function ruleTag(rule) {
   const [symbol, label, title] = rules[rule];
-  return element("span", { className: "rule", title }, ruleIcon(symbol), label);
+  return element("span", { className: "rule", title }, ruleIcon(symbol), element("span", { className: "rule-label", textContent: label }));
+}
+
+// Fily itself, which is no plug-in: a greyed chip with a lock.
+export function filyChip(title) {
+  return element("span", { className: "fy-role", title: title ?? "", style: "color: var(--ink-muted); background: var(--surface-100)" }, icon(icons.lock, "width: 12px; height: 12px"), "Fily core");
 }
 
 export function copyButton(label, text) {
   const button = element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon", style: "width: 24px; height: 24px; min-height: 24px; padding: 0", ariaLabel: label, title: "Copy" }, icon(icons.copy, "width: 14px; height: 14px"));
-  button.onclick = () => navigator.clipboard?.writeText(text).then(() => { button.title = "Copied"; });
+  button.onclick = () => window.fily.copy(text, button).catch(() => {});
   return button;
 }
 

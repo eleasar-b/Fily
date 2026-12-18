@@ -67,7 +67,8 @@ A role is a contract interface marked `[FilyRole(key, name, cardinality)]`: `Fil
 least one, `Fily.Search` any number. Plug-ins declare nothing: Splicer reads from their files, without
 loading them, which role interfaces a plug-in implements (provides) and which its public constructors
 take (needs: `T` required, `T?` or `IEnumerable<T>` optional). Plug-ins get role services only by
-constructor injection, never with `GetService`, so the scan sees every need.
+constructor injection, never with `GetService`, so the scan sees every need; the analyzer
+`EByte.Fily.Analyzers` (error `FILY0001`, on in every plug-in project) enforces this.
 
 When several plug-ins can fill a role that takes exactly one, the setting `Fily:Roles:<key>` picks one
 (the key's dots become colons, for example `Fily:Roles:Fily:BlobStore`, environment variable
@@ -473,6 +474,7 @@ A plug-in gets a frontend like the Files plug-in does:
 | `fily.styles` | A `CSSStyleSheet` with the design system; add it to a shadow root (`adoptedStyleSheets`) so the app looks like the rest |
 | `fily.registerNavigation({path, label, icon, element, section})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path. `section: "Administration"` puts it under that heading |
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
+| `fily.copy(text, button)` | Copies to the clipboard (also on plain HTTP, where the browser has no Clipboard API) and confirms it on the button (green, its icon becomes a check that pops for 1.5 s) and to screen readers; every copy button uses it |
 | `fily.user` | The signed-in person: `{id, subject, name, email, isAdmin}` |
 
 A plug-in adds results to the search (the field in the top bar, reached with Ctrl+K or Cmd+K, and `GET /api/search`) by registering an

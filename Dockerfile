@@ -13,7 +13,7 @@ RUN arch=$(dpkg --print-architecture | sed 's/amd64/x64/') \
 WORKDIR /src
 COPY . .
 RUN dotnet publish src/EByte.Fily.Host -c Release -o /app \
-    && for plugin in plugins/*/*.csproj; do dotnet build "$plugin" -c Release || exit 1; done \
+    && for plugin in plugins/*/*.csproj; do dotnet build "$plugin" -c Release -p:FilyAnalyzers=false || exit 1; done \
     && cp -r artifacts/plugins /app/plugins
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0
