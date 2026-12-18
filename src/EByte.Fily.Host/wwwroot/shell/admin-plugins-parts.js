@@ -131,9 +131,9 @@ function ruleIcon(text) {
 }
 
 const rules = {
-  ExactlyOne: ["1", "Exactly one", "Exactly one plug-in fills this role."],
-  AtLeastOne: ["1+", "At least one", "One or more plug-ins fill this role."],
-  Any: ["0+", "Any number", "Any number of plug-ins, also none."],
+  ExactlyOne: ["1", "Exactly one", "Exactly one plug-in must provide this role."],
+  AtLeastOne: ["1+", "At least one", "At least one plug-in must provide this role."],
+  Any: ["0+", "Any number", "Any number of plug-ins may provide this role."],
   Optional: ["1?", "Zero or one", "This plug-in uses one if it is there, and works without it."],
   Many: ["0+", "Any number", "This plug-in uses all of them, also none."],
 };
