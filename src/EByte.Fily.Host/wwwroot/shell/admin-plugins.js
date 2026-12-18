@@ -213,7 +213,7 @@ class AdminPlugins extends HTMLElement {
     }, segmentLabel(`${label} ${count}`));
     return {
       segments: [segment("all", "All", roles.length), segment("problems", "Problems", roles.filter(isProblem).length)],
-      placeholder: "Filter by role or plug-in",
+      placeholder: "Filter roles",
       content: this._roles ? rolesView(this, roles, this._showRoles, this._query) : [],
     };
   }
