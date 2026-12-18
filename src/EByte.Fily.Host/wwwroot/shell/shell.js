@@ -41,6 +41,20 @@ const user = await meResponse.json();
 document.getElementById("user-name").textContent = user.name;
 document.getElementById("user-initials").textContent = user.name.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
 
+// The Clipboard API exists only on HTTPS and localhost; Fily also runs on plain HTTP in a home network.
+// The helper field goes next to the button: outside an open modal dialog it could not be selected.
+function copyWithoutClipboardApi(text, button) {
+  const textArea = Object.assign(document.createElement("textarea"), { value: text, readOnly: true, style: "position: fixed; opacity: 0" });
+  (button?.parentElement ?? document.body).append(textArea);
+  textArea.select();
+  const copied = document.execCommand("copy");
+  textArea.remove();
+  button?.focus();
+  if (!copied) {
+    throw new Error("The browser did not allow copying.");
+  }
+}
+
 window.fily = Object.freeze({
   /** The design system's fy-* classes; add it to a shadow root's adoptedStyleSheets. */
   styles,
@@ -67,7 +81,11 @@ window.fily = Object.freeze({
    * @returns {Promise<void>} Rejects when the browser does not allow the copy.
    */
   async copy(text, button) {
-    await navigator.clipboard.writeText(text);
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      copyWithoutClipboardApi(text, button);
+    }
     announcer.textContent = "";
     announcer.textContent = "Copied";
     if (!button) {
