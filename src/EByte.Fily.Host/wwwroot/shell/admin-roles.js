@@ -8,31 +8,21 @@ function settingOf(role) {
   return `Fily__Roles__${role.key.replaceAll(".", "__")}`;
 }
 
-// Only an inactive provider shows an info icon, so the reason it is not loaded is found.
+// Only a provider that the role selection turned off shows an info icon, with the setting that did it.
 function pluginChip(page, plugin, className, note) {
-  const chip = element("button", { className: `fy-role ${className}`, title: note ?? `Show details of ${plugin.name}`, textContent: plugin.name, onclick: () => page.openDetails(plugin.key) });
-  if (note && !plugin.active) {
+  const chip = element("button", { className: `fy-role ${className}`, textContent: plugin.name, onclick: () => page.openDetails(plugin.key) });
+  if (note) {
+    chip.title = note;
     chip.append(icon(icons.info, "width: 12px; height: 12px"));
   }
   return chip;
 }
 
-function providerNote(role, provider) {
-  if (!provider.active) {
-    return provider.note ?? "Not loaded.";
-  }
-  const active = role.providedBy.filter(p => p.active).length;
-  if (role.cardinality === "ExactlyOne" && role.providedBy.length > 1) {
-    return `Active: chosen by the deployment with ${settingOf(role)}.`;
-  }
-  return role.cardinality === "AtLeastOne" && active === 1 ? `The only ${role.name.toLowerCase()} plug-in, so it cannot be unloaded.` : null;
-}
-
 function providedBy(page, role) {
   const providers = [...role.providedBy].sort((a, b) => Number(b.active) - Number(a.active));
-  const chips = providers.map(p => (p.key === "Fily" ? filyChip("Fily provides this role itself.") : pluginChip(page, p, p.active ? "fy-role--provides" : "fy-role--inactive", providerNote(role, p))));
+  const chips = providers.map(p => (p.key === "Fily" ? filyChip() : pluginChip(page, p, p.active ? "fy-role--provides" : "fy-role--inactive", !p.active && p.note ? `Implicitly disabled by ${settingOf(role)}` : null)));
   if (role.missing) {
-    chips.push(element("span", { className: "fy-role fy-role--missing", title: "No loaded plug-in provides this role, but something needs it." }, icon(icons.warning, "width: 12px; height: 12px"), "Missing"));
+    chips.push(element("span", { className: "fy-role fy-role--missing" }, icon(icons.warning, "width: 12px; height: 12px"), "Missing"));
   } else if (chips.length === 0) {
     chips.push(element("span", { className: "fy-role fy-role--optional", textContent: "None" }));
   }
@@ -40,31 +30,24 @@ function providedBy(page, role) {
 }
 
 // Roles that Fily itself uses, not a plug-in.
-const filyNeeds = {
-  "Fily.SignIn": "Fily needs at least one sign-in plug-in to start.",
-  "Fily.Search": "The top search asks every search plug-in.",
-};
+const filyNeeds = new Set(["Fily.SignIn", "Fily.Search"]);
 
 function neededBy(page, role) {
   const chips = [];
-  if (filyNeeds[role.key]) {
-    chips.push(filyChip(filyNeeds[role.key]));
+  if (filyNeeds.has(role.key)) {
+    chips.push(filyChip());
   }
   const needers = [...role.neededBy].sort((a, b) => (a.kind === "Required" ? 0 : 1) - (b.kind === "Required" ? 0 : 1));
   for (const needer of needers.slice(0, shownNeeders)) {
     const optional = needer.kind !== "Required";
     const chip = pluginChip(page, needer, optional ? "fy-role--optional" : "", null);
     if (optional) {
-      chip.title = `${needer.name} uses it if it is there.`;
-    }
-    if (optional) {
       chip.append(" · optional");
     }
     chips.push(chip);
   }
   if (needers.length > shownNeeders) {
-    const rest = needers.slice(shownNeeders);
-    chips.push(element("span", { className: "fy-role", title: rest.map(n => n.name).join(", "), textContent: `+${rest.length} more` }));
+    chips.push(element("span", { className: "fy-role", textContent: `+${needers.length - shownNeeders} more` }));
   }
   if (chips.length === 0) {
     chips.push(element("span", { className: "fy-role fy-role--optional", textContent: "None" }));

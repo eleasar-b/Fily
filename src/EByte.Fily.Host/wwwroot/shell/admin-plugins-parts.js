@@ -39,6 +39,7 @@ pageStyles.replaceSync(`
   span.fy-role { cursor: default; }
   .fy-role--provides { background: var(--primary-subtle); border-color: var(--primary-subtle); }
   .fy-role--inactive { background: transparent; border: 1px dashed var(--border-strong); color: var(--ink-muted); }
+  button.fy-role--inactive:hover { border-color: var(--ink-muted); }
   .fy-role--missing { border-color: var(--danger); color: var(--danger); }
   .fy-role--optional { color: var(--ink-muted); border-style: dashed; }
   .rule { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px 0 2px; border-radius: var(--radius-sm); background: var(--surface-100); color: var(--ink-muted); font-size: 11px; height: 18px; font-weight: 500; white-space: nowrap; }
@@ -145,7 +146,7 @@ export function ruleTag(rule) {
 
 // Fily itself, which is no plug-in: a greyed chip with a lock.
 export function filyChip(title) {
-  return element("span", { className: "fy-role", title, style: "color: var(--ink-muted); background: var(--surface-100)" }, icon(icons.lock, "width: 12px; height: 12px"), "Fily core");
+  return element("span", { className: "fy-role", title: title ?? "", style: "color: var(--ink-muted); background: var(--surface-100)" }, icon(icons.lock, "width: 12px; height: 12px"), "Fily core");
 }
 
 export function copyButton(label, text) {
