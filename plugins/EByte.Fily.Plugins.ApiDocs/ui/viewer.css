@@ -1,6 +1,12 @@
 /* Swagger UI in Fily's look: Fily's font and primary color. Swagger UI has no dark theme, so the dark
    one inverts its light colors and turns the hues back. */
 html, body { margin: 0; background: var(--surface-0); }
+/* Same scrollbars as the shell (fily.css), which this frame does not load. Set on body too, so the content keeps
+   these colours when html.dark overrides them for the window. */
+html, body { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+/* The filter below inverts every scrollbar but the window's, and the window's track shows the unfiltered white
+   canvas, so the root gets the dark theme's colours itself (border-strong on the inverted page colour). */
+html.dark { scrollbar-color: #5d6e78 #0d0d0d; }
 .swagger-ui, .swagger-ui .opblock-tag, .swagger-ui .opblock .opblock-summary-description,
 .swagger-ui .opblock .opblock-summary-operation-id, .swagger-ui .opblock .opblock-summary-path,
 .swagger-ui .btn, .swagger-ui table thead tr td, .swagger-ui table thead tr th, .swagger-ui .parameter__name,
