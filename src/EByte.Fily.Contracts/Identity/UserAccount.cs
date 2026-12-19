@@ -14,7 +14,7 @@ namespace EByte.Fily.Contracts.Identity;
 /// <param name="IsDisabled">Whether an administrator has disabled the account; a disabled person cannot use Fily.</param>
 /// <param name="QuotaBytes">The storage the person may use; <see langword="null"/> for the deployment's default quota, <see cref="NoQuotaLimit"/> for no limit.</param>
 /// <param name="Created">When the person first signed in.</param>
-/// <param name="LastActive">When the person last used Fily, to within <see cref="IdentityDefaults.LastActivePrecision"/>.</param>
+/// <param name="LastActive">When the person last used Fily: the latest <see cref="UserSession.LastActive"/> of their sessions.</param>
 public sealed record UserAccount(
     Guid Id,
     string SignInPluginKey,

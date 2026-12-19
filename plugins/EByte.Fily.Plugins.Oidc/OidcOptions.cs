@@ -35,5 +35,5 @@ public sealed class OidcOptions
 
     /// <summary>Gets or sets the identity provider's page where people change their profile; empty for none.</summary>
     [Setting("Account page URL", Description = "Page where people change their name, email or password, such as https://login.example.com/realms/main/account. My account links to it. Empty for no link.")]
-    public string AccountPageUrl { get; set; } = "";
+    public string? AccountPageUrl { get; set; }
 }

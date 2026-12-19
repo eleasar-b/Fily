@@ -27,6 +27,9 @@ internal sealed class FilyDbContext : DbContext
     /// <summary>Gets the accounts of the people who have signed in.</summary>
     public DbSet<UserAccount> Users => Set<UserAccount>();
 
+    /// <summary>Gets the sessions of the people who are signed in.</summary>
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
+
     /// <summary>Gets the unfinished uploads.</summary>
     public DbSet<UploadSession> UploadSessions => Set<UploadSession>();
 
@@ -71,6 +74,13 @@ internal sealed class FilyDbContext : DbContext
         {
             entityTypeBuilder.ToTable("fily_users");
             entityTypeBuilder.HasIndex(u => new { u.SignInPluginKey, u.ExternalId }).IsUnique();
+        });
+        modelBuilder.Entity<UserSession>(entityTypeBuilder =>
+        {
+            entityTypeBuilder.ToTable("fily_user_sessions");
+            entityTypeBuilder.HasOne<UserAccount>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            entityTypeBuilder.HasIndex(s => s.UserId);
+            entityTypeBuilder.HasIndex(s => s.LastActive);
         });
         modelBuilder.Entity<UploadSession>(entityTypeBuilder =>
         {

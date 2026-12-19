@@ -57,6 +57,9 @@ services.AddSingleton<IQuotaPolicy>(serviceProvider => serviceProvider.GetRequir
 services.AddSingleton<LeaseFileLockProvider>();
 services.AddSingleton<ExpiredUploadCleanup>();
 services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<ExpiredUploadCleanup>());
+services.AddSingleton<SessionCleanup>();
+services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<SessionCleanup>());
+services.AddMemoryCache();
 services.AddSingleton<StorageCleanup>();
 services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<StorageCleanup>());
 services.AddSingleton<PluginManager>();

@@ -20,8 +20,8 @@ internal static class OidcOptionsSetup
         openIdConnectOptions.ClientId = oidcOptions.ClientId;
         openIdConnectOptions.ClientSecret = oidcOptions.ClientSecret;
         openIdConnectOptions.RequireHttpsMetadata = oidcOptions.RequireHttpsMetadata;
-        openIdConnectOptions.SignInScheme = IdentityDefaults.SessionScheme;
-        openIdConnectOptions.SignOutScheme = IdentityDefaults.SessionScheme;
+        openIdConnectOptions.SignInScheme = ISignInProvider.SessionScheme;
+        openIdConnectOptions.SignOutScheme = ISignInProvider.SessionScheme;
         openIdConnectOptions.ResponseType = "code";
         openIdConnectOptions.Scope.Add("email");
 
@@ -33,12 +33,12 @@ internal static class OidcOptionsSetup
         // A session check runs inside a request: a hanging identity provider must not hold it long.
         openIdConnectOptions.BackchannelTimeout = TimeSpan.FromSeconds(10);
         openIdConnectOptions.MapInboundClaims = false;
-        openIdConnectOptions.TokenValidationParameters.NameClaimType = IdentityDefaults.NameClaim;
+        openIdConnectOptions.TokenValidationParameters.NameClaimType = FilyClaimTypes.Name;
         openIdConnectOptions.GetClaimsFromUserInfoEndpoint = true;
 
         // Fily gives access to groups and makes members of the admin group administrators; some
         // identity providers send the groups only from the userinfo endpoint.
-        openIdConnectOptions.ClaimActions.MapJsonKey(IdentityDefaults.GroupsClaim, "groups");
+        openIdConnectOptions.ClaimActions.MapJsonKey(FilyClaimTypes.Groups, "groups");
 
         // The code comes back in the query of a top-level GET, so SameSite=Lax cookies are enough and
         // plain HTTP works in development; form_post would need SameSite=None, which needs HTTPS.
@@ -55,12 +55,12 @@ internal static class OidcOptionsSetup
         {
             ticketReceivedContext.Properties?.StoreTokens(ticketReceivedContext.Properties.GetTokens().Where(t => t.Name is "id_token" or "refresh_token").ToList());
 
-            // The session's claims follow IdentityDefaults; OpenID Connect's "sub", "email" and "groups" already do.
+            // The session's claims follow FilyClaimTypes; OpenID Connect's "sub", "email" and "groups" already do.
             if (ticketReceivedContext.Principal?.Identity is ClaimsIdentity claimsIdentity
-                && claimsIdentity.FindFirst(IdentityDefaults.NameClaim) is null
+                && claimsIdentity.FindFirst(FilyClaimTypes.Name) is null
                 && claimsIdentity.FindFirst("preferred_username") is { } preferredUsername)
             {
-                claimsIdentity.AddClaim(new Claim(IdentityDefaults.NameClaim, preferredUsername.Value));
+                claimsIdentity.AddClaim(new Claim(FilyClaimTypes.Name, preferredUsername.Value));
             }
 
             return Task.CompletedTask;

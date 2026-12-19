@@ -218,6 +218,16 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(("Ada L.", "staff", true, 5000L), (stored.Name, Assert.Single(stored.Groups), stored.IsDisabled, stored.QuotaBytes!.Value));
     }
 
+    /// <summary>The PostgreSQL plug-in records sessions and moves the account's last activity with them.</summary>
+    [PostgreSqlFact]
+    public async Task TracksSessionsWithPostgreSql()
+    {
+        using var filyTestServer = new FilyTestServer(PluginDirectory(TestPlugins.PostgreSql), Settings(), fakeMetadataAndLeases: false, fakeBlobs: true);
+        var userStore = filyTestServer.Services.GetRequiredService<PluginHost>().GetService<IUserStore>()!;
+
+        await SessionScenario.AssertTracksSessionsAsync(userStore);
+    }
+
     /// <summary>The PostgreSQL plug-in splits storage into files, trash and uploads as the quota counts it.</summary>
     [PostgreSqlFact]
     public async Task SplitsStorageUsageWithPostgreSql()

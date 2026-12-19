@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Identity;
 using EByte.Fily.Host.Tests.Fakes;
 using EByte.Fily.Host.Uploads;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,9 +46,17 @@ public sealed class UserTests
         await StorageUsageScenario.AssertSplitsStorageAsync(filyTestServer.Services.GetRequiredService<FilyStores>().Metadata);
     }
 
+    /// <summary>The fake user store records sessions as the PostgreSQL plug-in does.</summary>
+    [Fact]
+    public async Task TracksSessions()
+    {
+        await SessionScenario.AssertTracksSessionsAsync(new InMemoryUserStore());
+    }
+
     /// <summary>
-    /// The account is keyed by the sign-in plug-in and its id for the person, and notes when the
-    /// person was last active, writing at most every few minutes.
+    /// The account is keyed by the sign-in plug-in and its id for the person. Requests record the
+    /// session and when it and the account were last used, writing at most every few minutes; expired
+    /// sessions are removed.
     /// </summary>
     [Fact]
     public async Task TracksTheSignInPluginAndLastActivity()
@@ -55,6 +64,7 @@ public sealed class UserTests
         var manualTimeProvider = new ManualTimeProvider();
         using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider };
         using var httpClient = filyTestServer.CreateClient();
+        httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("TestBrowser/1.0");
         var userStore = filyTestServer.Services.GetRequiredService<FilyStores>().Users;
 
         (await httpClient.GetAsync("/api/me")).Dispose();
@@ -66,10 +76,17 @@ public sealed class UserTests
         manualTimeProvider.Advance(TimeSpan.FromMinutes(2));
         (await httpClient.GetAsync("/api/me")).Dispose();
         var later = (await userStore.GetUserAsync(userAccount.Id, CancellationToken.None))!.LastActive;
+        var userSession = Assert.Single(await userStore.GetSessionsAsync(userAccount.Id, CancellationToken.None));
+        manualTimeProvider.Advance(TimeSpan.FromHours(9));
+        var removed = await filyTestServer.Services.GetRequiredService<SessionCleanup>().RunOnceAsync(CancellationToken.None);
 
         Assert.Equal((TestAuthenticationHandler.SignInPluginKey, TestAuthenticationHandler.Subject), (userAccount.SignInPluginKey, userAccount.ExternalId));
         Assert.Equal((signedIn, signedIn), (userAccount.LastActive, soonAfter));
         Assert.Equal(signedIn + TimeSpan.FromMinutes(6), later);
+        Assert.Equal(
+            (TestAuthenticationHandler.SessionIdOf(TestAuthenticationHandler.Subject), signedIn, later, "TestBrowser/1.0"),
+            (userSession.Id, userSession.Created, userSession.LastActive, userSession.Client));
+        Assert.Equal(1, removed);
     }
 
     /// <summary>An upload that keeps receiving bytes stays alive past a day and keeps counting.</summary>
