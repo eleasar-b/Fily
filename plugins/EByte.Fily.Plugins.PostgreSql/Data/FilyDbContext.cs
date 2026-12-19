@@ -70,7 +70,7 @@ internal sealed class FilyDbContext : DbContext
         modelBuilder.Entity<UserAccount>(entityTypeBuilder =>
         {
             entityTypeBuilder.ToTable("fily_users");
-            entityTypeBuilder.HasIndex(u => new { u.Issuer, u.Subject }).IsUnique();
+            entityTypeBuilder.HasIndex(u => new { u.SignInPluginKey, u.ExternalId }).IsUnique();
         });
         modelBuilder.Entity<UploadSession>(entityTypeBuilder =>
         {

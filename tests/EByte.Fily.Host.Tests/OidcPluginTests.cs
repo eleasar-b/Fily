@@ -71,6 +71,24 @@ public sealed class OidcPluginTests : IDisposable
         Assert.Equal(refreshToken == FakeOidcServer.ValidRefreshToken ? FakeOidcServer.NewIdToken : "old-id", authenticationProperties.GetTokenValue("id_token"));
     }
 
+    /// <summary>The account page comes from the setting; only an absolute http or https address counts.</summary>
+    /// <param name="setting">The setting's value.</param>
+    /// <param name="expected">The account page the provider reports.</param>
+    [Theory]
+    [InlineData("https://login.example.com/realms/main/account", "https://login.example.com/realms/main/account")]
+    [InlineData("", null)]
+    [InlineData("account", null)]
+    [InlineData("javascript:alert(1)", null)]
+    public async Task ReportsTheAccountPage(string setting, string? expected)
+    {
+        await using var fakeOidcServer = await FakeOidcServer.StartAsync();
+        await using var filyTestServer = Server(fakeOidcServer, new Dictionary<string, string> { ["Fily:Oidc:AccountPageUrl"] = setting });
+        filyTestServer.CreateClient().Dispose();
+        var signInProvider = filyTestServer.Services.GetRequiredService<PluginHost>().GetService<ISignInProvider>()!;
+
+        Assert.Equal(expected, signInProvider.AccountPageUrl?.ToString());
+    }
+
     /// <summary>
     /// Signing out revokes the refresh token, which ends the offline session at the identity
     /// provider, and goes on to the identity provider's sign-out page.
@@ -144,9 +162,9 @@ public sealed class OidcPluginTests : IDisposable
         return httpClient;
     }
 
-    private FilyTestServer Server(FakeOidcServer fakeOidcServer)
+    private FilyTestServer Server(FakeOidcServer fakeOidcServer, Dictionary<string, string>? extraSettings = null)
     {
-        var settings = new Dictionary<string, string>
+        var settings = new Dictionary<string, string>(extraSettings ?? [])
         {
             ["Fily:Oidc:Authority"] = fakeOidcServer.Authority,
             ["Fily:Oidc:ClientId"] = "fily",

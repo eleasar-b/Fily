@@ -407,13 +407,40 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyDictionary<Guid, long>> GetUsedBytesAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<Guid, StorageUsage>> GetStorageUsageAsync(IReadOnlyCollection<Guid>? ownerIds, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // Counted as LockAndGetUsedBytesAsync counts for the quota: every node plus uploads still going.
+        var since = now - UploadSession.Lifetime;
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        return await filyDbContext.Nodes
-            .GroupBy(n => n.OwnerId)
-            .Select(g => new { OwnerId = g.Key, Size = g.Sum(n => n.Size) })
-            .ToDictionaryAsync(g => g.OwnerId, g => g.Size, cancellationToken);
+        var nodes = filyDbContext.Nodes.AsQueryable();
+        var uploadSessions = filyDbContext.UploadSessions.Where(u => u.LastActivity > since);
+
+        // Only the top node of a trashed folder is marked; its contents belong to the same owner.
+        // UNION, not UNION ALL: a node trashed before its folder is counted once.
+        var trashed = filyDbContext.Database.SqlQuery<OwnerBytes>($"""
+            with recursive trashed as (
+                select id, owner_id, size from fily_nodes where trashed is not null
+                union
+                select c.id, c.owner_id, c.size from fily_nodes c join trashed t on c.parent_id = t.id)
+            select owner_id as "OwnerId", coalesce(sum(size), 0)::bigint as "Bytes" from trashed group by owner_id
+            """);
+        if (ownerIds is not null)
+        {
+            nodes = nodes.Where(n => ownerIds.Contains(n.OwnerId));
+            uploadSessions = uploadSessions.Where(u => ownerIds.Contains(u.OwnerId));
+            trashed = trashed.Where(o => ownerIds.Contains(o.OwnerId));
+        }
+
+        var allBytes = await nodes.GroupBy(n => n.OwnerId).Select(g => new { OwnerId = g.Key, Bytes = g.Sum(n => n.Size) }).ToDictionaryAsync(o => o.OwnerId, o => o.Bytes, cancellationToken);
+        var uploadBytes = await uploadSessions.GroupBy(u => u.OwnerId).Select(g => new { OwnerId = g.Key, Bytes = g.Sum(u => u.Length) }).ToDictionaryAsync(o => o.OwnerId, o => o.Bytes, cancellationToken);
+        var trashBytes = await trashed.ToDictionaryAsync(o => o.OwnerId, o => o.Bytes, cancellationToken);
+        return allBytes.Keys.Union(uploadBytes.Keys).ToDictionary(
+            o => o,
+            o =>
+            {
+                var trash = trashBytes.GetValueOrDefault(o);
+                return new StorageUsage(allBytes.GetValueOrDefault(o) - trash, trash, uploadBytes.GetValueOrDefault(o));
+            });
     }
 
     /// <inheritdoc />

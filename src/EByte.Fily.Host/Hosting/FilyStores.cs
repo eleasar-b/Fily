@@ -1,3 +1,4 @@
+using System.Reflection;
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Data;
 using EByte.Fily.Contracts.Data.Provider;
@@ -93,6 +94,18 @@ internal sealed class FilyStores
     {
         // shortcut: the first provider wins; several identity providers at once need a picker page.
         return Find<ISignInProvider>();
+    }
+
+    /// <summary>
+    /// Returns the key of the plug-in that provides a sign-in provider, or its assembly's name for one
+    /// that the host itself registers, as tests do.
+    /// </summary>
+    /// <param name="signInProvider">The provider.</param>
+    /// <returns>The key, such as <c>Fily.Oidc</c>.</returns>
+    public static string SignInPluginKeyOf(ISignInProvider signInProvider)
+    {
+        var assembly = signInProvider.GetType().Assembly;
+        return assembly.GetCustomAttribute<SplicerPluginAttribute>()?.Key ?? assembly.GetName().Name ?? "";
     }
 
     /// <summary>

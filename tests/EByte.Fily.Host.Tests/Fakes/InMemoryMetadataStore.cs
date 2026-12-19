@@ -243,12 +243,33 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
         }
     }
 
-    public Task<IReadOnlyDictionary<Guid, long>> GetUsedBytesAsync(CancellationToken cancellationToken)
+    public Task<IReadOnlyDictionary<Guid, StorageUsage>> GetStorageUsageAsync(IReadOnlyCollection<Guid>? ownerIds, DateTimeOffset now, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
-            return Task.FromResult<IReadOnlyDictionary<Guid, long>>(_nodes.Values.GroupBy(n => n.OwnerId).ToDictionary(g => g.Key, g => g.Sum(n => n.Size)));
+            var since = now - UploadSession.Lifetime;
+            var owners = _nodes.Values.Select(n => n.OwnerId).Concat(_uploadSessions.Values.Select(u => u.OwnerId))
+                .Where(o => ownerIds is null || ownerIds.Contains(o)).ToHashSet();
+            return Task.FromResult<IReadOnlyDictionary<Guid, StorageUsage>>(owners.ToDictionary(
+                o => o,
+                o => new StorageUsage(
+                    _nodes.Values.Where(n => n.OwnerId == o && !IsInTrash(n)).Sum(n => n.Size),
+                    _nodes.Values.Where(n => n.OwnerId == o && IsInTrash(n)).Sum(n => n.Size),
+                    _uploadSessions.Values.Where(u => u.OwnerId == o && u.LastActivity > since).Sum(u => u.Length))));
         }
+    }
+
+    private bool IsInTrash(Node node)
+    {
+        for (Node? current = node; current is not null; current = current.ParentId is { } parentId ? _nodes.GetValueOrDefault(parentId) : null)
+        {
+            if (current.Trashed is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public Task<IReadOnlyList<Grant>> GetGrantsAsync(IReadOnlyCollection<Guid> nodeIds, CancellationToken cancellationToken)

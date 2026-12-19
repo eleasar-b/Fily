@@ -30,6 +30,9 @@ internal sealed class TestAuthenticationHandler : AuthenticationHandler<Authenti
     /// <summary>The test user's subject.</summary>
     public const string Subject = "test-subject";
 
+    /// <summary>The sign-in plug-in key that the test sessions carry.</summary>
+    public const string SignInPluginKey = "Fily.Test";
+
     /// <summary>Creates the handler.</summary>
     /// <param name="optionsMonitor">The scheme's options.</param>
     /// <param name="loggerFactory">The logger factory.</param>
@@ -51,6 +54,7 @@ internal sealed class TestAuthenticationHandler : AuthenticationHandler<Authenti
         List<Claim> claims = subject is null
             ? [new Claim("sub", Subject), new Claim("name", "Ada Lovelace"), new Claim("email", "ada@example.com")]
             : [new Claim("sub", subject), new Claim("name", subject)];
+        claims.Add(new Claim(IdentityDefaults.SignInPluginClaim, SignInPluginKey));
         foreach (var group in Request.Headers[GroupsHeader].FirstOrDefault()?.Split(',') ?? [])
         {
             claims.Add(new Claim("groups", group));

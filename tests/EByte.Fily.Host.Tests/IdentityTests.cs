@@ -75,7 +75,7 @@ public sealed class IdentityTests
         var currentUser = await httpClient.GetFromJsonAsync<CurrentUserDto>("/api/me");
 
         Assert.NotEqual(Guid.Empty, currentUser!.Id);
-        Assert.Equal(new CurrentUserDto(currentUser.Id, TestAuthenticationHandler.Subject, "Ada Lovelace", "ada@example.com", false), currentUser);
+        Assert.Equal(new CurrentUserDto(currentUser.Id, "Ada Lovelace", "ada@example.com", false), currentUser);
     }
 
     /// <summary>Signing out ends the session cookie and goes to the provider's sign-out.</summary>

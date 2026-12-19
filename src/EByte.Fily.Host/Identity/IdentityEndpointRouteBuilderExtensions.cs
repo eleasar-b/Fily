@@ -17,7 +17,7 @@ internal static class IdentityEndpointRouteBuilderExtensions
         endpoints.MapGet("/api/me", (HttpContext httpContext) =>
         {
             var userAccount = httpContext.GetUserAccount();
-            return new CurrentUser(userAccount.Id, userAccount.Subject, userAccount.Name, userAccount.Email, userAccount.IsAdmin);
+            return new CurrentUser(userAccount.Id, userAccount.Name, userAccount.Email, userAccount.IsAdmin);
         });
 
         // The shell calls it every few minutes, so the session check runs here and not in a request the person waits for.

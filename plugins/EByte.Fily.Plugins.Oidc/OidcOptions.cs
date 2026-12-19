@@ -3,8 +3,8 @@ using EByte.Fily.Contracts.Settings;
 namespace EByte.Fily.Plugins.Oidc;
 
 /// <summary>
-/// The plug-in's settings, below <c>Fily:Oidc</c>. Only the deployment sets them: a wrong value on
-/// the settings page would keep everybody, administrators too, from signing in to fix it.
+/// The plug-in's settings, below <c>Fily:Oidc</c>. Only the deployment sets those that sign-in needs:
+/// a wrong value on the settings page would keep everybody, administrators too, from signing in to fix it.
 /// </summary>
 [Settings(Section, Title = "OpenID Connect sign-in")]
 public sealed class OidcOptions
@@ -32,4 +32,8 @@ public sealed class OidcOptions
     [Setting("Require HTTPS", Description = "Turn off only for a development identity provider on plain HTTP.")]
     [Bootstrap]
     public bool RequireHttpsMetadata { get; set; } = true;
+
+    /// <summary>Gets or sets the identity provider's page where people change their profile; empty for none.</summary>
+    [Setting("Account page URL", Description = "Page where people change their name, email or password, such as https://login.example.com/realms/main/account. My account links to it. Empty for no link.")]
+    public string AccountPageUrl { get; set; } = "";
 }

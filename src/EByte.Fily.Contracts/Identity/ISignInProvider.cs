@@ -48,4 +48,10 @@ public interface ISignInProvider
     /// <see langword="true"/> if it is valid or the provider cannot tell, such as when it is unreachable.
     /// </returns>
     Task<bool> RevalidateAsync(HttpContext httpContext, AuthenticationProperties authenticationProperties);
+
+    /// <summary>
+    /// Gets the page where people change their name, email or password at the identity provider,
+    /// or <see langword="null"/> if there is none or it is not configured. My account links to it.
+    /// </summary>
+    Uri? AccountPageUrl { get; }
 }

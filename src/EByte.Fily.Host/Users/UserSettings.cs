@@ -11,7 +11,4 @@ internal static class UserSettings
 
     /// <summary>The admin group if none is configured.</summary>
     public const string DefaultAdminGroup = "fily-admins";
-
-    /// <summary>The claim with the person's groups (Keycloak, Authentik and Entra ID all use it).</summary>
-    public const string GroupsClaim = "groups";
 }
