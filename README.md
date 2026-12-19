@@ -463,6 +463,12 @@ browser paths of the shell are client routes: the host answers them with `index.
 links (`/s/{token}`) get `share.html` instead, a public page without the shell that loads the Files
 plug-in's `share.js`; plug-in frontends are served without sign-in for it, as they hold no data.
 
+The bottom of the sidebar shows the signed-in person with a ring of their used storage; it opens a
+menu with My account (`/account`: profile, storage split, this browser's session, and "Manage
+account" when the sign-in plug-in reports an account page) and Sign out. The theme button in the top
+bar cycles System, Light and Dark; the choice is kept per browser (`localStorage` key `fily.theme`,
+applied by `/shell/theme.js`), and plug-in pages in a frame can read the same key.
+
 A plug-in gets a frontend like the Files plug-in does:
 
 1. `<SplicerNpmBuild>true</SplicerNpmBuild>` in the project: the build runs `npm run build`, which
@@ -495,7 +501,7 @@ It leaves out the tus endpoint below.
 
 | Method and path | What |
 | --- | --- |
-| `GET /api/me` | The signed-in person: `id`, `subject`, `name`, `email`, `isAdmin` |
+| `GET /api/me` | The signed-in person: `id`, `name`, `email`, `isAdmin`, `groups`, `created`, `quotaBytes` (null for no limit), `storage` (`filesBytes`, `trashBytes`, `uploadBytes`, `totalBytes`), `signedIn` (start of this session), `accountPageUrl` |
 | `POST /auth/sign-out` | Ends the session here and at the identity provider |
 | `GET /api/session/heartbeat` | Keeps the session alive and checks it at the identity provider (204) |
 | `GET /api/directory?query=` | People and groups whose name (or email) contains the query, to give access to |

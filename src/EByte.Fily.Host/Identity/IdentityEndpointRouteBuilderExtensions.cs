@@ -1,4 +1,7 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Users;
 using Microsoft.AspNetCore.Authentication;
 
 namespace EByte.Fily.Host.Identity;
@@ -14,10 +17,22 @@ internal static class IdentityEndpointRouteBuilderExtensions
     /// <param name="endpoints">The application's endpoint route builder.</param>
     public static void MapIdentity(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/me", (HttpContext httpContext) =>
+        endpoints.MapGet("/api/me", async (HttpContext httpContext, FilyStores filyStores, QuotaPolicy quotaPolicy, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         {
             var userAccount = httpContext.GetUserAccount();
-            return new CurrentUser(userAccount.Id, userAccount.Name, userAccount.Email, userAccount.IsAdmin);
+            var storageUsage = await filyStores.Metadata.GetStorageUsageAsync([userAccount.Id], timeProvider.GetUtcNow(), cancellationToken);
+            var authenticateResult = await httpContext.AuthenticateAsync(IdentityDefaults.SessionScheme);
+            return new CurrentUser(
+                userAccount.Id,
+                userAccount.Name,
+                userAccount.Email,
+                userAccount.IsAdmin,
+                userAccount.Groups,
+                userAccount.Created,
+                quotaPolicy.GetQuotaBytes(userAccount),
+                storageUsage.GetValueOrDefault(userAccount.Id) ?? new StorageUsage(0, 0, 0),
+                SessionRevalidation.GetSignedIn(authenticateResult.Properties),
+                filyStores.FindSignInProvider()?.AccountPageUrl);
         });
 
         // The shell calls it every few minutes, so the session check runs here and not in a request the person waits for.
