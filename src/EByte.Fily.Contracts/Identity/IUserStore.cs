@@ -10,7 +10,7 @@ namespace EByte.Fily.Contracts.Identity;
 public interface IUserStore
 {
     /// <summary>
-    /// Returns the account with the same <see cref="UserAccount.Issuer"/> and <see cref="UserAccount.Subject"/>,
+    /// Returns the account with the same <see cref="UserAccount.SignInPluginKey"/> and <see cref="UserAccount.ExternalId"/>,
     /// or adds <paramref name="userAccount"/> if there is none. Two pods that add the same person at
     /// once get the same account.
     /// </summary>
@@ -67,4 +67,11 @@ public interface IUserStore
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the account is saved.</returns>
     Task UpdateSettingsAsync(UserAccount userAccount, CancellationToken cancellationToken);
+
+    /// <summary>Saves when the person last used Fily; leaves everything else as stored.</summary>
+    /// <param name="userId">The account's id.</param>
+    /// <param name="lastActive">When the person last used Fily.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the time is saved.</returns>
+    Task SetLastActiveAsync(Guid userId, DateTimeOffset lastActive, CancellationToken cancellationToken);
 }

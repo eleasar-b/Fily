@@ -42,6 +42,11 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("email");
 
+                b.Property<string>("ExternalId")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("external_id");
+
                 b.PrimitiveCollection<string[]>("Groups")
                     .IsRequired()
                     .HasColumnType("text[]")
@@ -55,10 +60,9 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("is_disabled");
 
-                b.Property<string>("Issuer")
-                    .IsRequired()
-                    .HasColumnType("text")
-                    .HasColumnName("issuer");
+                b.Property<DateTimeOffset>("LastActive")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_active");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -69,14 +73,14 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint")
                     .HasColumnName("quota_bytes");
 
-                b.Property<string>("Subject")
+                b.Property<string>("SignInPluginKey")
                     .IsRequired()
                     .HasColumnType("text")
-                    .HasColumnName("subject");
+                    .HasColumnName("sign_in_plugin_key");
 
                 b.HasKey("Id");
 
-                b.HasIndex("Issuer", "Subject")
+                b.HasIndex("SignInPluginKey", "ExternalId")
                     .IsUnique();
 
                 b.ToTable("fily_users");

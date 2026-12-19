@@ -40,14 +40,14 @@ internal static class UserEndpointRouteBuilderExtensions
                 : Results.StatusCode(StatusCodes.Status403Forbidden);
         });
 
-        admin.MapGet("", async (FilyStores filyStores, QuotaPolicy quotaPolicy, CancellationToken cancellationToken) =>
+        admin.MapGet("", async (FilyStores filyStores, QuotaPolicy quotaPolicy, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         {
             var userAccounts = await filyStores.Users.GetAllUsersAsync(cancellationToken);
-            var usedBytes = await filyStores.Metadata.GetUsedBytesAsync(cancellationToken);
-            return new AdminUserList(quotaPolicy.DefaultQuotaBytes, [.. userAccounts.Select(u => ToAdminUser(u, quotaPolicy, usedBytes.GetValueOrDefault(u.Id)))]);
+            var storageUsage = await filyStores.Metadata.GetStorageUsageAsync(null, timeProvider.GetUtcNow(), cancellationToken);
+            return new AdminUserList(quotaPolicy.DefaultQuotaBytes, [.. userAccounts.Select(u => ToAdminUser(u, quotaPolicy, storageUsage.GetValueOrDefault(u.Id)?.TotalBytes ?? 0))]);
         });
 
-        admin.MapPut("/{userId:guid}", async (Guid userId, UpdateUserRequest updateUserRequest, HttpContext httpContext, FilyStores filyStores, QuotaPolicy quotaPolicy, CancellationToken cancellationToken) =>
+        admin.MapPut("/{userId:guid}", async (Guid userId, UpdateUserRequest updateUserRequest, HttpContext httpContext, FilyStores filyStores, QuotaPolicy quotaPolicy, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         {
             if (updateUserRequest.QuotaBytes < 0)
             {
@@ -68,8 +68,8 @@ internal static class UserEndpointRouteBuilderExtensions
 
             userAccount = userAccount with { QuotaBytes = updateUserRequest.QuotaBytes, IsDisabled = updateUserRequest.IsDisabled };
             await userStore.UpdateSettingsAsync(userAccount, cancellationToken);
-            var usedBytes = await filyStores.Metadata.GetUsedBytesAsync(cancellationToken);
-            return Results.Ok(ToAdminUser(userAccount, quotaPolicy, usedBytes.GetValueOrDefault(userId)));
+            var storageUsage = await filyStores.Metadata.GetStorageUsageAsync([userId], timeProvider.GetUtcNow(), cancellationToken);
+            return Results.Ok(ToAdminUser(userAccount, quotaPolicy, storageUsage.GetValueOrDefault(userId)?.TotalBytes ?? 0));
         });
     }
 

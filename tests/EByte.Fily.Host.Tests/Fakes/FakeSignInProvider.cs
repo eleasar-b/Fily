@@ -69,4 +69,7 @@ internal sealed class FakeSignInProvider : ISignInProvider
         httpContext.Response.Redirect(SignOutUrl);
         return Task.CompletedTask;
     }
+
+    /// <inheritdoc />
+    public Uri? AccountPageUrl { get; set; }
 }

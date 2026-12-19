@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Tests.Fakes;
 using EByte.Fily.Host.Uploads;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,42 @@ public sealed class UserTests
         Assert.Contains("quota", await tooLarge.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(HttpStatusCode.BadRequest, notFitting.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, expired.StatusCode);
+    }
+
+    /// <summary>The fake metadata store splits storage as the PostgreSQL plug-in does.</summary>
+    [Fact]
+    public async Task SplitsStorageUsage()
+    {
+        using var filyTestServer = new FilyTestServer();
+
+        await StorageUsageScenario.AssertSplitsStorageAsync(filyTestServer.Services.GetRequiredService<FilyStores>().Metadata);
+    }
+
+    /// <summary>
+    /// The account is keyed by the sign-in plug-in and its id for the person, and notes when the
+    /// person was last active, writing at most every few minutes.
+    /// </summary>
+    [Fact]
+    public async Task TracksTheSignInPluginAndLastActivity()
+    {
+        var manualTimeProvider = new ManualTimeProvider();
+        using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider };
+        using var httpClient = filyTestServer.CreateClient();
+        var userStore = filyTestServer.Services.GetRequiredService<FilyStores>().Users;
+
+        (await httpClient.GetAsync("/api/me")).Dispose();
+        var userAccount = Assert.Single(await userStore.GetAllUsersAsync(CancellationToken.None));
+        var signedIn = manualTimeProvider.GetUtcNow();
+        manualTimeProvider.Advance(TimeSpan.FromMinutes(4));
+        (await httpClient.GetAsync("/api/me")).Dispose();
+        var soonAfter = (await userStore.GetUserAsync(userAccount.Id, CancellationToken.None))!.LastActive;
+        manualTimeProvider.Advance(TimeSpan.FromMinutes(2));
+        (await httpClient.GetAsync("/api/me")).Dispose();
+        var later = (await userStore.GetUserAsync(userAccount.Id, CancellationToken.None))!.LastActive;
+
+        Assert.Equal((TestAuthenticationHandler.SignInPluginKey, TestAuthenticationHandler.Subject), (userAccount.SignInPluginKey, userAccount.ExternalId));
+        Assert.Equal((signedIn, signedIn), (userAccount.LastActive, soonAfter));
+        Assert.Equal(signedIn + TimeSpan.FromMinutes(6), later);
     }
 
     /// <summary>An upload that keeps receiving bytes stays alive past a day and keeps counting.</summary>

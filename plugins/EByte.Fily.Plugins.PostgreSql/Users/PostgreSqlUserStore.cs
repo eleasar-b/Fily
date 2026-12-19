@@ -6,7 +6,7 @@ using Npgsql;
 namespace EByte.Fily.Plugins.PostgreSql.Users;
 
 /// <summary>
-/// The accounts in PostgreSQL. A unique index on issuer and subject keeps one account per person,
+/// The accounts in PostgreSQL. A unique index on sign-in plug-in and external id keeps one account per person,
 /// even when two pods see a new person at once.
 /// </summary>
 internal sealed class PostgreSqlUserStore : IUserStore
@@ -118,9 +118,18 @@ internal sealed class PostgreSqlUserStore : IUserStore
                 cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task SetLastActiveAsync(Guid userId, DateTimeOffset lastActive, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await filyDbContext.Users
+            .Where(u => u.Id == userId && u.LastActive < lastActive)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastActive, lastActive), cancellationToken);
+    }
+
     private static Task<UserAccount?> FindAsync(FilyDbContext filyDbContext, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        return filyDbContext.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Issuer == userAccount.Issuer && u.Subject == userAccount.Subject, cancellationToken);
+        return filyDbContext.Users.AsNoTracking().SingleOrDefaultAsync(u => u.SignInPluginKey == userAccount.SignInPluginKey && u.ExternalId == userAccount.ExternalId, cancellationToken);
     }
 
     private static string ContainsPattern(string query)

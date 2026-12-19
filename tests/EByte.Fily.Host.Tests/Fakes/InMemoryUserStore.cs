@@ -12,7 +12,7 @@ internal sealed class InMemoryUserStore : IUserStore
     {
         lock (_lock)
         {
-            var stored = _userAccounts.Values.FirstOrDefault(u => u.Issuer == userAccount.Issuer && u.Subject == userAccount.Subject);
+            var stored = _userAccounts.Values.FirstOrDefault(u => u.SignInPluginKey == userAccount.SignInPluginKey && u.ExternalId == userAccount.ExternalId);
             if (stored is null)
             {
                 stored = userAccount;
@@ -95,6 +95,15 @@ internal sealed class InMemoryUserStore : IUserStore
                 QuotaBytes = userAccount.QuotaBytes,
                 IsDisabled = userAccount.IsDisabled,
             };
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task SetLastActiveAsync(Guid userId, DateTimeOffset lastActive, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _userAccounts[userId] = _userAccounts[userId] with { LastActive = lastActive };
             return Task.CompletedTask;
         }
     }

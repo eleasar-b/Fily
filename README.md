@@ -334,6 +334,7 @@ shell's own files. Pages without one go to the identity provider; API calls get 
 | `Fily:Oidc:Authority` | The issuer URL, such as `https://login.example.com/realms/fily` |
 | `Fily:Oidc:ClientId` / `Fily:Oidc:ClientSecret` | A confidential client with the redirect URI `<Fily URL>/signin-oidc` and the post-logout redirect URI `<Fily URL>/signout-callback-oidc` |
 | `Fily:Oidc:RequireHttpsMetadata` | `false` allows an HTTP authority (development only) |
+| `Fily:Oidc:AccountPageUrl` | Optional page where people change their name, email or password, such as `https://login.example.com/realms/fily/account`; My account links to it. Editable on the Settings page |
 
 The plug-in stops the pod at start when the authority or the client id is missing. Behind a proxy
 that ends TLS, set `Fily:Url` (see [Behind a reverse proxy](#behind-a-reverse-proxy)) so the
@@ -391,9 +392,10 @@ setting.
 
 ## Accounts, access and quotas
 
-- **Accounts.** The first request of a new person creates their account, keyed by the identity
-  provider's issuer and `sub`; later requests keep name, email and groups (the `groups` claim) in
-  step with the session. Members of `Fily:Users:AdminGroup` (default `fily-admins`) are
+- **Accounts.** The first request of a new person creates their account, keyed by the sign-in
+  plug-in (such as `Fily.Oidc`) and that plug-in's id for the person (its external id; OpenID
+  Connect: `sub`). Later requests keep name, email and groups (the `groups` claim) in step with the
+  session, and note when the person was last active (at most every 5 minutes). Members of `Fily:Users:AdminGroup` (default `fily-admins`) are
   administrators. Accounts live in the user store plug-in (`IUserStore`, PostgreSQL).
 - **Spaces.** Every account has its own home folder; everything below it belongs to the account
   and counts against its quota. Upgrading from 0.1 deletes the files stored so far: they had no

@@ -54,20 +54,33 @@ internal sealed class UserAccountMiddleware
 
     private async Task<UserAccount> GetUserAccountAsync(ClaimsPrincipal claimsPrincipal, CancellationToken cancellationToken)
     {
-        var subjectClaim = claimsPrincipal.FindFirst("sub") ?? claimsPrincipal.FindFirst(ClaimTypes.NameIdentifier)
-            ?? throw new InvalidOperationException("The session has no subject claim.");
-        var name = claimsPrincipal.FindFirstValue("name") ?? claimsPrincipal.FindFirstValue("preferred_username") ?? claimsPrincipal.Identity?.Name ?? subjectClaim.Value;
-        var email = claimsPrincipal.FindFirstValue("email");
-        string[] groups = [.. claimsPrincipal.FindAll(UserSettings.GroupsClaim).Select(c => c.Value).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        var externalId = claimsPrincipal.FindFirstValue(IdentityDefaults.ExternalIdClaim)
+            ?? throw new InvalidOperationException($"The session has no '{IdentityDefaults.ExternalIdClaim}' claim.");
+
+        // Sessions from before the claim existed came from the one sign-in provider there is.
+        var signInPluginKey = claimsPrincipal.FindFirstValue(IdentityDefaults.SignInPluginClaim)
+            ?? (_filyStores.FindSignInProvider() is { } signInProvider ? FilyStores.SignInPluginKeyOf(signInProvider) : null)
+            ?? throw new InvalidOperationException($"The session has no '{IdentityDefaults.SignInPluginClaim}' claim.");
+        var name = claimsPrincipal.FindFirstValue(IdentityDefaults.NameClaim) ?? claimsPrincipal.Identity?.Name ?? externalId;
+        var email = claimsPrincipal.FindFirstValue(IdentityDefaults.EmailClaim);
+        string[] groups = [.. claimsPrincipal.FindAll(IdentityDefaults.GroupsClaim).Select(c => c.Value).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         var isAdmin = groups.Contains(_adminGroup, StringComparer.Ordinal);
 
         var userStore = _filyStores.Users;
-        var candidate = new UserAccount(Guid.NewGuid(), subjectClaim.Issuer, subjectClaim.Value, name, email, groups, isAdmin, false, null, _timeProvider.GetUtcNow());
+        var now = _timeProvider.GetUtcNow();
+        var candidate = new UserAccount(Guid.NewGuid(), signInPluginKey, externalId, name, email, groups, isAdmin, false, null, now, now);
         var userAccount = await userStore.GetOrAddUserAsync(candidate, cancellationToken);
         if (userAccount.Name != name || userAccount.Email != email || userAccount.IsAdmin != isAdmin || !userAccount.Groups.SequenceEqual(groups))
         {
             userAccount = userAccount with { Name = name, Email = email, Groups = groups, IsAdmin = isAdmin };
             await userStore.UpdateProfileAsync(userAccount, cancellationToken);
+        }
+
+        // Pods race harmlessly here: each writes a time within the precision.
+        if (now - userAccount.LastActive >= IdentityDefaults.LastActivePrecision)
+        {
+            userAccount = userAccount with { LastActive = now };
+            await userStore.SetLastActiveAsync(userAccount.Id, now, cancellationToken);
         }
 
         return userAccount;

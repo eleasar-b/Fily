@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -32,12 +33,12 @@ internal static class OidcOptionsSetup
         // A session check runs inside a request: a hanging identity provider must not hold it long.
         openIdConnectOptions.BackchannelTimeout = TimeSpan.FromSeconds(10);
         openIdConnectOptions.MapInboundClaims = false;
-        openIdConnectOptions.TokenValidationParameters.NameClaimType = "name";
+        openIdConnectOptions.TokenValidationParameters.NameClaimType = IdentityDefaults.NameClaim;
         openIdConnectOptions.GetClaimsFromUserInfoEndpoint = true;
 
         // Fily gives access to groups and makes members of the admin group administrators; some
         // identity providers send the groups only from the userinfo endpoint.
-        openIdConnectOptions.ClaimActions.MapJsonKey("groups", "groups");
+        openIdConnectOptions.ClaimActions.MapJsonKey(IdentityDefaults.GroupsClaim, "groups");
 
         // The code comes back in the query of a top-level GET, so SameSite=Lax cookies are enough and
         // plain HTTP works in development; form_post would need SameSite=None, which needs HTTPS.
@@ -53,6 +54,15 @@ internal static class OidcOptionsSetup
         openIdConnectOptions.Events.OnTicketReceived = ticketReceivedContext =>
         {
             ticketReceivedContext.Properties?.StoreTokens(ticketReceivedContext.Properties.GetTokens().Where(t => t.Name is "id_token" or "refresh_token").ToList());
+
+            // The session's claims follow IdentityDefaults; OpenID Connect's "sub", "email" and "groups" already do.
+            if (ticketReceivedContext.Principal?.Identity is ClaimsIdentity claimsIdentity
+                && claimsIdentity.FindFirst(IdentityDefaults.NameClaim) is null
+                && claimsIdentity.FindFirst("preferred_username") is { } preferredUsername)
+            {
+                claimsIdentity.AddClaim(new Claim(IdentityDefaults.NameClaim, preferredUsername.Value));
+            }
+
             return Task.CompletedTask;
         };
         openIdConnectOptions.Events.OnRemoteFailure = remoteFailureContext =>
