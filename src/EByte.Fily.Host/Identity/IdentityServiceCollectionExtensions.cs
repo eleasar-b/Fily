@@ -33,17 +33,17 @@ internal static class IdentityServiceCollectionExtensions
 
         services.AddAuthentication(authenticationOptions =>
             {
-                authenticationOptions.DefaultScheme = IdentityDefaults.SessionScheme;
+                authenticationOptions.DefaultScheme = ISignInProvider.SessionScheme;
                 authenticationOptions.DefaultChallengeScheme = SignInProviderAuthenticationHandler.SchemeName;
                 authenticationOptions.DefaultForbidScheme = SignInProviderAuthenticationHandler.SchemeName;
                 authenticationOptions.AddScheme<SignInProviderAuthenticationHandler>(SignInProviderAuthenticationHandler.SchemeName, null);
             })
-            .AddCookie(IdentityDefaults.SessionScheme, cookieAuthenticationOptions =>
+            .AddCookie(ISignInProvider.SessionScheme, cookieAuthenticationOptions =>
             {
                 cookieAuthenticationOptions.Cookie.Name = "fily_session";
                 cookieAuthenticationOptions.Cookie.SameSite = SameSiteMode.Lax;
                 cookieAuthenticationOptions.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-                cookieAuthenticationOptions.ExpireTimeSpan = TimeSpan.FromHours(8);
+                cookieAuthenticationOptions.ExpireTimeSpan = SessionCleanup.IdleTimeout;
                 cookieAuthenticationOptions.SlidingExpiration = true;
                 cookieAuthenticationOptions.Events.OnSigningIn = SessionRevalidation.OnSigningIn;
                 cookieAuthenticationOptions.Events.OnValidatePrincipal = SessionRevalidation.OnValidatePrincipal;

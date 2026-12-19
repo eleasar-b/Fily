@@ -86,6 +86,38 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("fily_users");
             });
 
+        modelBuilder.Entity("EByte.Fily.Contracts.Identity.UserSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Client")
+                    .HasColumnType("text")
+                    .HasColumnName("client");
+
+                b.Property<DateTimeOffset>("Created")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created");
+
+                b.Property<DateTimeOffset>("LastActive")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_active");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id");
+
+                b.HasIndex("LastActive");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("fily_user_sessions");
+            });
+
         modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Grant", b =>
             {
                 b.Property<Guid>("NodeId")
@@ -312,6 +344,15 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("PluginId");
 
                 b.ToTable("fily_plugin_states");
+            });
+
+        modelBuilder.Entity("EByte.Fily.Contracts.Identity.UserSession", b =>
+            {
+                b.HasOne("EByte.Fily.Contracts.Identity.UserAccount", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Grant", b =>

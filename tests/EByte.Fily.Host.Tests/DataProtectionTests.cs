@@ -41,7 +41,7 @@ public sealed class DataProtectionTests
         await using var firstPod = Server(xmlRepository);
         await using var secondPod = Server(xmlRepository);
         var authenticationTicket = new AuthenticationTicket(
-            new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "alice")], "test")), IdentityDefaults.SessionScheme);
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "alice")], "test")), ISignInProvider.SessionScheme);
 
         var cookie = SessionFormat(firstPod).Protect(authenticationTicket);
         var unprotected = SessionFormat(secondPod).Unprotect(cookie);
@@ -207,7 +207,7 @@ public sealed class DataProtectionTests
 
     private static ISecureDataFormat<AuthenticationTicket> SessionFormat(FilyTestServer filyTestServer)
     {
-        return filyTestServer.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(IdentityDefaults.SessionScheme).TicketDataFormat;
+        return filyTestServer.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(ISignInProvider.SessionScheme).TicketDataFormat;
     }
 
     private static string Protect(FilyTestServer filyTestServer, string text)

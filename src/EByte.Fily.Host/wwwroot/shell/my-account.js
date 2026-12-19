@@ -57,13 +57,11 @@ function describeBrowser(userAgent) {
   return browser && system ? `${browser} on ${system}` : browser ?? system ?? null;
 }
 
-function describeSignIn(signedIn) {
-  if (!signedIn) {
-    return null;
-  }
-  const date = new Date(signedIn);
+// "today at 08:12" or "on 12 Dec 2026 at 08:12".
+function describeTime(time) {
+  const date = new Date(time);
   const today = new Date().toDateString() === date.toDateString();
-  return `Signed in ${today ? "today" : `on ${dateFormat.format(date)}`} at ${timeFormat.format(date)}`;
+  return `${today ? "today" : `on ${dateFormat.format(date)}`} at ${timeFormat.format(date)}`;
 }
 
 function groupChips(groups) {
@@ -137,16 +135,24 @@ function storage(user) {
     quota === null ? null : element("p", { className: "fy-help", style: "margin: 0", textContent: "Need more space? Ask an administrator." }));
 }
 
+// This browser first, with Sign out; then the person's other signed-in browsers and clients.
 function sessions(user) {
-  const details = [describeSignIn(user.signedIn), describeBrowser(navigator.userAgent)].filter(Boolean).join(" · ");
-  return card("Sessions",
-    element("div", { className: "fy-row", style: "justify-content: space-between" },
+  const rows = user.sessions.map(session => {
+    const client = session.client ? describeBrowser(session.client) : null;
+    const details = session.isCurrent
+      ? [`Signed in ${describeTime(session.created)}`, client]
+      : [`Signed in ${describeTime(session.created)}`, `last active ${describeTime(session.lastActive)}`];
+    return element("div", { className: "fy-row", style: "justify-content: space-between" },
       element("span", {},
-        element("span", { style: "display: block; font-weight: 600", textContent: "This browser" }),
-        details ? element("span", { className: "fy-help", textContent: details }) : null),
+        element("span", { style: "display: block; font-weight: 600", textContent: session.isCurrent ? "This browser" : client ?? "Unknown client" }),
+        element("span", { className: "fy-help", textContent: details.filter(Boolean).join(" · ") })),
       // A form, so signing out is a POST that other sites cannot trigger with a link.
-      element("form", { method: "post", action: "/auth/sign-out", style: "margin: 0" },
-        element("button", { className: "fy-btn fy-btn--secondary" }, icon(icons.signOut), "Sign out"))));
+      session.isCurrent
+        ? element("form", { method: "post", action: "/auth/sign-out", style: "margin: 0" },
+          element("button", { className: "fy-btn fy-btn--secondary" }, icon(icons.signOut), "Sign out"))
+        : null);
+  });
+  return card("Sessions", ...(rows.length > 0 ? rows : [element("p", { className: "fy-help", style: "margin: 0", textContent: "No sessions recorded yet." })]));
 }
 
 class MyAccount extends HTMLElement {

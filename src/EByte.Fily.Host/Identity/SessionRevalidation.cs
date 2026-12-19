@@ -29,30 +29,26 @@ internal static class SessionRevalidation
 
     private const string CheckedKey = "fily.checked";
 
-    private const string SignedInKey = "fily.signed_in";
-
     /// <summary>
-    /// Notes the time of sign-in, also as the last check, and which sign-in plug-in started the session.
-    /// Renewing the cookie does not sign in again, so the time stays that of the sign-in.
+    /// Notes the time of sign-in as the last check, which sign-in plug-in started the session, and a
+    /// new session id (<see cref="FilyClaimTypes.SessionId"/>).
     /// </summary>
     /// <param name="cookieSigningInContext">The sign-in.</param>
     /// <returns>A completed task.</returns>
     public static Task OnSigningIn(CookieSigningInContext cookieSigningInContext)
     {
-        var now = Now(cookieSigningInContext.HttpContext).ToString("O", CultureInfo.InvariantCulture);
-        cookieSigningInContext.Properties.Items[CheckedKey] = now;
-        cookieSigningInContext.Properties.Items[SignedInKey] = now;
+        cookieSigningInContext.Properties.Items[CheckedKey] = Now(cookieSigningInContext.HttpContext).ToString("O", CultureInfo.InvariantCulture);
+
+        if (cookieSigningInContext.Principal?.Identity is ClaimsIdentity sessionIdentity)
+        {
+            Replace(sessionIdentity, FilyClaimTypes.SessionId, Guid.NewGuid().ToString());
+        }
 
         // shortcut: the one sign-in provider started the session; with a sign-in picker the picked one does.
         var signInProvider = cookieSigningInContext.HttpContext.RequestServices.GetRequiredService<FilyStores>().FindSignInProvider();
         if (signInProvider is not null && cookieSigningInContext.Principal?.Identity is ClaimsIdentity claimsIdentity)
         {
-            foreach (var claim in claimsIdentity.FindAll(IdentityDefaults.SignInPluginClaim).ToList())
-            {
-                claimsIdentity.RemoveClaim(claim);
-            }
-
-            claimsIdentity.AddClaim(new Claim(IdentityDefaults.SignInPluginClaim, FilyStores.SignInPluginKeyOf(signInProvider)));
+            Replace(claimsIdentity, FilyClaimTypes.SignInPlugin, FilyStores.SignInPluginKeyOf(signInProvider));
         }
 
         return Task.CompletedTask;
@@ -91,15 +87,15 @@ internal static class SessionRevalidation
         cookieValidatePrincipalContext.ShouldRenew = true;
     }
 
-    /// <summary>Gets when a session started, as <see cref="OnSigningIn"/> noted it.</summary>
-    /// <param name="authenticationProperties">The session's properties, if there is a session cookie.</param>
-    /// <returns>The time of sign-in, or <see langword="null"/> for a session without one.</returns>
-    public static DateTimeOffset? GetSignedIn(AuthenticationProperties? authenticationProperties)
+    private static void Replace(ClaimsIdentity claimsIdentity, string claimType, string value)
     {
-        return authenticationProperties?.Items.TryGetValue(SignedInKey, out var value) == true
-            && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var signedIn)
-                ? signedIn
-                : null;
+        // A sign-in plug-in may not set the host's claims.
+        foreach (var claim in claimsIdentity.FindAll(claimType).ToList())
+        {
+            claimsIdentity.RemoveClaim(claim);
+        }
+
+        claimsIdentity.AddClaim(new Claim(claimType, value));
     }
 
     private static DateTimeOffset Now(HttpContext httpContext)

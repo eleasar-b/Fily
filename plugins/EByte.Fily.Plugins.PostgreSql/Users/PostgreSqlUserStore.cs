@@ -119,12 +119,49 @@ internal sealed class PostgreSqlUserStore : IUserStore
     }
 
     /// <inheritdoc />
-    public async Task SetLastActiveAsync(Guid userId, DateTimeOffset lastActive, CancellationToken cancellationToken)
+    public async Task TouchSessionAsync(UserSession userSession, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var updated = await filyDbContext.UserSessions
+            .Where(s => s.Id == userSession.Id && s.LastActive < userSession.LastActive)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastActive, userSession.LastActive).SetProperty(u => u.Client, userSession.Client), cancellationToken);
+        if (updated == 0 && !await filyDbContext.UserSessions.AnyAsync(s => s.Id == userSession.Id, cancellationToken))
+        {
+            filyDbContext.UserSessions.Add(userSession);
+            try
+            {
+                await filyDbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // Another pod added it at the same time, with a time within the precision.
+            }
+        }
+
         await filyDbContext.Users
-            .Where(u => u.Id == userId && u.LastActive < lastActive)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastActive, lastActive), cancellationToken);
+            .Where(u => u.Id == userSession.UserId && u.LastActive < userSession.LastActive)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastActive, userSession.LastActive), cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<UserSession>> GetSessionsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.UserSessions.AsNoTracking().Where(s => s.UserId == userId).OrderByDescending(s => s.LastActive).ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task RemoveSessionAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await filyDbContext.UserSessions.Where(s => s.Id == sessionId).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<int> RemoveIdleSessionsAsync(DateTimeOffset lastActiveBefore, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.UserSessions.Where(s => s.LastActive < lastActiveBefore).ExecuteDeleteAsync(cancellationToken);
     }
 
     private static Task<UserAccount?> FindAsync(FilyDbContext filyDbContext, UserAccount userAccount, CancellationToken cancellationToken)

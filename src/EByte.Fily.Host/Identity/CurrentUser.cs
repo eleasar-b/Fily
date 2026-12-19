@@ -11,7 +11,7 @@ namespace EByte.Fily.Host.Identity;
 /// <param name="Created">When the person first signed in.</param>
 /// <param name="QuotaBytes">The storage the person may use; <see langword="null"/> for no limit.</param>
 /// <param name="Storage">The storage the person uses, split as the quota counts it.</param>
-/// <param name="SignedIn">When this browser's session started, if the session knows it.</param>
+/// <param name="Sessions">The person's sessions, this browser's first, then the most recently used.</param>
 /// <param name="AccountPageUrl">The identity provider's page where the person manages their account, if any.</param>
 internal sealed record CurrentUser(
     Guid Id,
@@ -22,5 +22,5 @@ internal sealed record CurrentUser(
     DateTimeOffset Created,
     long? QuotaBytes,
     StorageUsage Storage,
-    DateTimeOffset? SignedIn,
+    IReadOnlyList<CurrentUserSession> Sessions,
     Uri? AccountPageUrl);

@@ -81,8 +81,8 @@ public sealed class IdentityTests
     }
 
     /// <summary>
-    /// <c>/api/me</c> also returns what My account shows: groups, quota, the storage split, when this
-    /// session signed in, and the identity provider's account page.
+    /// <c>/api/me</c> also returns what My account shows: groups, quota, the storage split, the
+    /// person's sessions with this one marked, and the identity provider's account page.
     /// </summary>
     [Fact]
     public async Task ReturnsWhatMyAccountShows()
@@ -92,14 +92,14 @@ public sealed class IdentityTests
         filyTestServer.SignInProvider.AccountPageUrl = new Uri("https://id.example.org/account");
         using var httpClient = AnonymousClient(filyTestServer);
         await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
-        var signedIn = manualTimeProvider.GetUtcNow();
-        manualTimeProvider.Advance(TimeSpan.FromHours(1));
 
         var currentUser = await httpClient.GetFromJsonAsync<CurrentUserDto>("/api/me");
 
         Assert.Equal(1000, currentUser!.QuotaBytes);
         Assert.Equal(0, currentUser.Storage.TotalBytes);
-        Assert.Equal(signedIn, currentUser.SignedIn);
+        var session = Assert.Single(currentUser.Sessions);
+        Assert.True(session.IsCurrent);
+        Assert.Equal(manualTimeProvider.GetUtcNow(), session.Created);
         Assert.Equal(new Uri("https://id.example.org/account"), currentUser.AccountPageUrl);
         Assert.NotNull(currentUser.Groups);
     }

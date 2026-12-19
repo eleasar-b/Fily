@@ -68,10 +68,30 @@ public interface IUserStore
     /// <returns>A task that completes when the account is saved.</returns>
     Task UpdateSettingsAsync(UserAccount userAccount, CancellationToken cancellationToken);
 
-    /// <summary>Saves when the person last used Fily; leaves everything else as stored.</summary>
-    /// <param name="userId">The account's id.</param>
-    /// <param name="lastActive">When the person last used Fily.</param>
+    /// <summary>
+    /// Adds the session, or moves its <see cref="UserSession.LastActive"/> forward and updates its client.
+    /// Moves the account's <see cref="UserAccount.LastActive"/> forward too, so it stays the latest of its sessions.
+    /// </summary>
+    /// <param name="userSession">The session; <see cref="UserSession.Created"/> counts only when it is added.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>A task that completes when the time is saved.</returns>
-    Task SetLastActiveAsync(Guid userId, DateTimeOffset lastActive, CancellationToken cancellationToken);
+    /// <returns>A task that completes when the session is saved.</returns>
+    Task TouchSessionAsync(UserSession userSession, CancellationToken cancellationToken);
+
+    /// <summary>Returns a person's sessions, the most recently used first.</summary>
+    /// <param name="userId">The account's id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The sessions.</returns>
+    Task<IReadOnlyList<UserSession>> GetSessionsAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Removes a session, for example when the person signs out; does nothing if it is gone already.</summary>
+    /// <param name="sessionId">The session's id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the session is removed.</returns>
+    Task RemoveSessionAsync(Guid sessionId, CancellationToken cancellationToken);
+
+    /// <summary>Removes the sessions last used before a time, whose cookies have expired.</summary>
+    /// <param name="lastActiveBefore">The time.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>How many sessions were removed.</returns>
+    Task<int> RemoveIdleSessionsAsync(DateTimeOffset lastActiveBefore, CancellationToken cancellationToken);
 }

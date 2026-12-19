@@ -11,7 +11,7 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="Created">When the person first signed in.</param>
 /// <param name="QuotaBytes">The storage the person may use; <see langword="null"/> for no limit.</param>
 /// <param name="Storage">The storage the person uses.</param>
-/// <param name="SignedIn">When the session started.</param>
+/// <param name="Sessions">The person's sessions, this one first.</param>
 /// <param name="AccountPageUrl">The identity provider's account page.</param>
 internal sealed record CurrentUserDto(
     Guid Id,
@@ -22,5 +22,5 @@ internal sealed record CurrentUserDto(
     DateTimeOffset Created,
     long? QuotaBytes,
     StorageUsage Storage,
-    DateTimeOffset? SignedIn,
+    CurrentUserSessionDto[] Sessions,
     Uri? AccountPageUrl);

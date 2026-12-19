@@ -395,7 +395,10 @@ setting.
 - **Accounts.** The first request of a new person creates their account, keyed by the sign-in
   plug-in (such as `Fily.Oidc`) and that plug-in's id for the person (its external id; OpenID
   Connect: `sub`). Later requests keep name, email and groups (the `groups` claim) in step with the
-  session, and note when the person was last active (at most every 5 minutes). Members of `Fily:Users:AdminGroup` (default `fily-admins`) are
+  session. Each session (one session cookie) is recorded with when it started, when it was last
+  used (at most every 5 minutes) and the client's User-Agent; the account's last activity is the
+  latest of its sessions. Sign-out removes the session, and sessions unused for 8 hours are removed
+  hourly. Members of `Fily:Users:AdminGroup` (default `fily-admins`) are
   administrators. Accounts live in the user store plug-in (`IUserStore`, PostgreSQL).
 - **Spaces.** Every account has its own home folder; everything below it belongs to the account
   and counts against its quota. Upgrading from 0.1 deletes the files stored so far: they had no
@@ -501,7 +504,7 @@ It leaves out the tus endpoint below.
 
 | Method and path | What |
 | --- | --- |
-| `GET /api/me` | The signed-in person: `id`, `name`, `email`, `isAdmin`, `groups`, `created`, `quotaBytes` (null for no limit), `storage` (`filesBytes`, `trashBytes`, `uploadBytes`, `totalBytes`), `signedIn` (start of this session), `accountPageUrl` |
+| `GET /api/me` | The signed-in person: `id`, `name`, `email`, `isAdmin`, `groups`, `created`, `quotaBytes` (null for no limit), `storage` (`filesBytes`, `trashBytes`, `uploadBytes`, `totalBytes`), `sessions` (`created`, `lastActive`, `client`, `isCurrent`; this browser first), `accountPageUrl` |
 | `POST /auth/sign-out` | Ends the session here and at the identity provider |
 | `GET /api/session/heartbeat` | Keeps the session alive and checks it at the identity provider (204) |
 | `GET /api/directory?query=` | People and groups whose name (or email) contains the query, to give access to |
