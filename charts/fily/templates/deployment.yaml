@@ -111,8 +111,8 @@ spec:
             - name: Fily__Users__AdminGroup
               value: {{ .Values.users.adminGroup | quote }}
             {{- with .Values.users.defaultQuotaGigabytes }}
-            - name: Fily__Users__DefaultQuotaBytes
-              value: {{ mul (int64 .) 1073741824 | quote }}
+            - name: Fily__Users__DefaultQuotaGigabytes
+              value: {{ . | quote }}
             {{- end }}
             - name: Fily__Trash__RetentionDays
               value: {{ .Values.trash.retentionDays | quote }}

@@ -217,6 +217,27 @@ public sealed class SettingsTests : IDisposable
         Assert.Contains("fily-settings", await script.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    /// <summary>Fily's own section: the default quota applies at once, the admin group only comes from the deployment.</summary>
+    [Fact]
+    public async Task ChangesTheDefaultQuotaOnThePage()
+    {
+        await using var filyTestServer = Pod();
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+
+        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
+        using var saved = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuotaGigabytes"] = "2.5" } });
+        var summary = await admin.GetFromJsonAsync<AdminUserSummaryDto>("/api/admin/users/summary");
+        using var negative = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuotaGigabytes"] = "-1" } });
+        using var adminGroup = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:AdminGroup"] = "everyone" } });
+
+        var users = sections.EnumerateArray().First();
+        Assert.Equal(("Fily", "Fily:Users"), (users.GetProperty("pluginKey").GetString(), users.GetProperty("section").GetString()));
+        Assert.True(users.GetProperty("settings").EnumerateArray().Single(f => f.GetProperty("key").GetString() == "Fily:Users:AdminGroup").GetProperty("isBootstrap").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(5L << 29, summary!.DefaultQuotaBytes);
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (negative.StatusCode, adminGroup.StatusCode));
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

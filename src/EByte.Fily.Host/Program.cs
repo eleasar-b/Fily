@@ -50,7 +50,9 @@ services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvi
 services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvider.GetRequiredService<FilyStores>().Leases));
 services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvider.GetRequiredService<FilyStores>().Blobs));
 services.AddSingleton(serviceProvider => serviceProvider.GetRequiredService<FilyStores>().Events);
+services.AddOptions<UserSettings>().BindConfiguration(UserSettings.Section).ValidateDataAnnotations().ValidateOnStart();
 services.AddSingleton<QuotaPolicy>();
+services.AddSingleton<AdminUsers>();
 services.AddSingleton<IQuotaPolicy>(serviceProvider => serviceProvider.GetRequiredService<QuotaPolicy>());
 services.AddSingleton<LeaseFileLockProvider>();
 services.AddSingleton<ExpiredUploadCleanup>();
@@ -95,6 +97,7 @@ webApplication.MapFilyHealthChecks();
 webApplication.MapUploads();
 webApplication.MapIdentity();
 webApplication.MapUsers();
+webApplication.MapAdminUsers();
 webApplication.MapPlugins();
 webApplication.MapSearch();
 webApplication.MapShell();

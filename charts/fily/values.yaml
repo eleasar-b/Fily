@@ -81,7 +81,8 @@ oidc:
 
 # Accounts are created at the first sign-in. Members of adminGroup (the identity provider's "groups"
 # claim, group names without a path) manage accounts and quotas. defaultQuotaGigabytes: the storage
-# each account may use (whole gigabytes) unless an administrator sets its own; empty for no limit.
+# each account may use (gigabytes) unless an administrator sets its own; empty for no limit and to set it
+# on the settings page instead (a value here locks it there).
 users:
   adminGroup: fily-admins
   defaultQuotaGigabytes: ""

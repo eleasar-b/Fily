@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Users;
 using EByte.Splicer;
 using Microsoft.Extensions.Configuration.CommandLine;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
@@ -17,6 +18,12 @@ namespace EByte.Fily.Host.Settings;
 /// </summary>
 internal sealed class SettingsLayer : ISettingsLayer
 {
+    /// <summary>The plug-in key under which Fily's own settings appear.</summary>
+    public const string HostKey = "Fily";
+
+    // Fily's own settings classes; the host is never unloaded, so keeping its types is fine.
+    private static readonly Type[] _hostSettingsTypes = [typeof(UserSettings)];
+
     private readonly IConfigurationRoot _configurationRoot;
     private readonly SettingsConfigurationProvider _settingsConfigurationProvider;
     private readonly PluginHost _pluginHost;
@@ -35,6 +42,7 @@ internal sealed class SettingsLayer : ISettingsLayer
         _settingsConfigurationProvider = settingsConfigurationProvider;
         _pluginHost = pluginHost;
         _logger = logger;
+        _sectionsByPlugin[HostKey] = SettingsSchemaReader.Read(HostKey, PluginStage.Infrastructure, _hostSettingsTypes);
         pluginHost.PluginLoaded += OnPluginLoaded;
         pluginHost.PluginUnloading += OnPluginUnloading;
     }
@@ -78,7 +86,8 @@ internal sealed class SettingsLayer : ISettingsLayer
     public IReadOnlyList<SettingProblem> Validate(string section, IReadOnlyDictionary<string, string?> values)
     {
         var settingsSection = Sections.FirstOrDefault(s => string.Equals(s.Section, section, StringComparison.OrdinalIgnoreCase));
-        if (settingsSection is null || !_pluginHost.IsLoaded(settingsSection.PluginKey))
+        var isHost = settingsSection?.PluginKey == HostKey;
+        if (settingsSection is null || (!isHost && !_pluginHost.IsLoaded(settingsSection.PluginKey)))
         {
             return [new SettingProblem([], $"No loaded plug-in declares the settings section {section}.")];
         }
@@ -94,8 +103,13 @@ internal sealed class SettingsLayer : ISettingsLayer
             proposed[key] = value ?? ValueBelowLayer(key);
         }
 
+        if (isHost)
+        {
+            return ValidateWith(_hostSettingsTypes.First(t => string.Equals(t.GetCustomAttribute<SettingsAttribute>()!.Section, section, StringComparison.OrdinalIgnoreCase)), section, proposed);
+        }
+
         var assembly = _pluginHost.GetPluginServices(settingsSection.PluginKey).GetService<PluginInfo>()?.Assembly;
-        return assembly is null ? [] : ValidateWith(assembly, section, proposed);
+        return assembly is null ? [] : ValidateWith(SettingsSchemaReader.FindType(assembly, section), section, proposed);
     }
 
     /// <inheritdoc />
@@ -120,9 +134,8 @@ internal sealed class SettingsLayer : ISettingsLayer
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static List<SettingProblem> ValidateWith(Assembly assembly, string section, Dictionary<string, string?> proposed)
+    private static List<SettingProblem> ValidateWith(Type? type, string section, Dictionary<string, string?> proposed)
     {
-        var type = SettingsSchemaReader.FindType(assembly, section);
         if (type is null)
         {
             return [];

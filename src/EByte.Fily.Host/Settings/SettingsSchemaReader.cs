@@ -20,7 +20,18 @@ internal static class SettingsSchemaReader
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static IReadOnlyList<SettingsSection> Read(string pluginKey, PluginStage stage, Assembly assembly)
     {
-        return assembly.GetExportedTypes()
+        return Read(pluginKey, stage, assembly.GetExportedTypes());
+    }
+
+    /// <summary>Reads the settings classes among some types.</summary>
+    /// <param name="pluginKey">The key of the plug-in, or of Fily itself, that declares them.</param>
+    /// <param name="stage">The load phase.</param>
+    /// <param name="types">The types; those without <see cref="SettingsAttribute"/> are skipped.</param>
+    /// <returns>One section per settings class.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static IReadOnlyList<SettingsSection> Read(string pluginKey, PluginStage stage, IEnumerable<Type> types)
+    {
+        return types
             .Select(t => (Type: t, Attribute: t.GetCustomAttribute<SettingsAttribute>()))
             .Where(t => t.Attribute is not null)
             .Select(t => new SettingsSection(

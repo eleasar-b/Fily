@@ -100,12 +100,12 @@ public sealed class PluginTests : IDisposable
         using var notFitting = await owner.SendAsync(TusTestClient.CreateUploadRequest("b.bin", 500, null));
         var shared = Assert.Single((await member.GetFromJsonAsync<NodeDto[]>("/api/files/shared"))!);
         var path = (await member.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{subfolder.Id}/path"))!;
-        var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserListDto>("/api/admin/users"))!.Users, u => u.Id == ownerId);
+        var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserPageDto>("/api/admin/users"))!.Users, u => u.Id == ownerId);
 
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, notFitting.StatusCode);
         Assert.Equal((folder.Id, "Write"), (shared.Id, shared.Access));
         Assert.Equal([folder.Id, subfolder.Id], path.Select(n => n.Id));
-        Assert.Equal(600, adminUser.UsedBytes);
+        Assert.Equal(600, adminUser.Storage.TotalBytes);
     }
 
     /// <summary>The Recent and Share links pages' queries work with PostgreSQL, trash and shared folders included.</summary>

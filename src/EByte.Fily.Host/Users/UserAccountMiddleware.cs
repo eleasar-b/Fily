@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Host.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace EByte.Fily.Host.Users;
 
@@ -21,13 +22,13 @@ internal sealed class UserAccountMiddleware
     /// <param name="next">The rest of the pipeline.</param>
     /// <param name="filyStores">Finds the user store.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
-    /// <param name="configuration">The application's configuration, for the admin group.</param>
-    public UserAccountMiddleware(RequestDelegate next, FilyStores filyStores, TimeProvider timeProvider, IConfiguration configuration)
+    /// <param name="userSettings">The settings of accounts, for the admin group.</param>
+    public UserAccountMiddleware(RequestDelegate next, FilyStores filyStores, TimeProvider timeProvider, IOptions<UserSettings> userSettings)
     {
         _next = next;
         _filyStores = filyStores;
         _timeProvider = timeProvider;
-        _adminGroup = configuration[UserSettings.AdminGroup] is { Length: > 0 } adminGroup ? adminGroup : UserSettings.DefaultAdminGroup;
+        _adminGroup = userSettings.Value.AdminGroup is { Length: > 0 } adminGroup ? adminGroup : UserSettings.DefaultAdminGroup;
     }
 
     /// <summary>Handles a request.</summary>
