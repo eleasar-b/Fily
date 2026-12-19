@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Host.Hosting;
 using Microsoft.AspNetCore.Authentication;
 
 namespace EByte.Fily.Host.Identity;
@@ -26,18 +28,23 @@ internal static class IdentityEndpointRouteBuilderExtensions
             return Results.NoContent();
         });
 
-        endpoints.MapPost("/auth/sign-out", async (HttpContext httpContext) =>
+        endpoints.MapPost("/auth/sign-out", async (HttpContext httpContext, FilyStores filyStores) =>
         {
             // The provider first, with the session's tokens: it may revoke them, and the cookie holds them.
             var authenticationProperties = new AuthenticationProperties { RedirectUri = "/" };
-            var authenticateResult = await httpContext.AuthenticateAsync(IdentityDefaults.SessionScheme);
+            var authenticateResult = await httpContext.AuthenticateAsync(ISignInProvider.SessionScheme);
             if (authenticateResult.Properties is not null)
             {
                 authenticationProperties.StoreTokens(authenticateResult.Properties.GetTokens());
             }
 
+            if (Guid.TryParse(authenticateResult.Principal?.FindFirstValue(FilyClaimTypes.SessionId), out var sessionId))
+            {
+                await filyStores.Users.RemoveSessionAsync(sessionId, httpContext.RequestAborted);
+            }
+
             await httpContext.SignOutAsync(SignInProviderAuthenticationHandler.SchemeName, authenticationProperties);
-            await httpContext.SignOutAsync(IdentityDefaults.SessionScheme);
+            await httpContext.SignOutAsync(ISignInProvider.SessionScheme);
         }).AllowAnonymous(); // A session that ended while the page was open must not send the browser through sign-in to a GET here.
     }
 }

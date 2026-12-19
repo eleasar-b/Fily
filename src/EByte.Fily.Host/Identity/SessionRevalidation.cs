@@ -29,23 +29,26 @@ internal static class SessionRevalidation
 
     private const string CheckedKey = "fily.checked";
 
-    /// <summary>Notes the time of sign-in as the last check, and which sign-in plug-in started the session.</summary>
+    /// <summary>
+    /// Notes the time of sign-in as the last check, which sign-in plug-in started the session, and a
+    /// new session id (<see cref="FilyClaimTypes.SessionId"/>).
+    /// </summary>
     /// <param name="cookieSigningInContext">The sign-in.</param>
     /// <returns>A completed task.</returns>
     public static Task OnSigningIn(CookieSigningInContext cookieSigningInContext)
     {
         cookieSigningInContext.Properties.Items[CheckedKey] = Now(cookieSigningInContext.HttpContext).ToString("O", CultureInfo.InvariantCulture);
 
+        if (cookieSigningInContext.Principal?.Identity is ClaimsIdentity sessionIdentity)
+        {
+            Replace(sessionIdentity, FilyClaimTypes.SessionId, Guid.NewGuid().ToString());
+        }
+
         // shortcut: the one sign-in provider started the session; with a sign-in picker the picked one does.
         var signInProvider = cookieSigningInContext.HttpContext.RequestServices.GetRequiredService<FilyStores>().FindSignInProvider();
         if (signInProvider is not null && cookieSigningInContext.Principal?.Identity is ClaimsIdentity claimsIdentity)
         {
-            foreach (var claim in claimsIdentity.FindAll(IdentityDefaults.SignInPluginClaim).ToList())
-            {
-                claimsIdentity.RemoveClaim(claim);
-            }
-
-            claimsIdentity.AddClaim(new Claim(IdentityDefaults.SignInPluginClaim, FilyStores.SignInPluginKeyOf(signInProvider)));
+            Replace(claimsIdentity, FilyClaimTypes.SignInPlugin, FilyStores.SignInPluginKeyOf(signInProvider));
         }
 
         return Task.CompletedTask;
@@ -82,6 +85,17 @@ internal static class SessionRevalidation
 
         cookieValidatePrincipalContext.Properties.Items[CheckedKey] = now.ToString("O", CultureInfo.InvariantCulture);
         cookieValidatePrincipalContext.ShouldRenew = true;
+    }
+
+    private static void Replace(ClaimsIdentity claimsIdentity, string claimType, string value)
+    {
+        // A sign-in plug-in may not set the host's claims.
+        foreach (var claim in claimsIdentity.FindAll(claimType).ToList())
+        {
+            claimsIdentity.RemoveClaim(claim);
+        }
+
+        claimsIdentity.AddClaim(new Claim(claimType, value));
     }
 
     private static DateTimeOffset Now(HttpContext httpContext)
