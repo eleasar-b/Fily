@@ -1,30 +1,31 @@
-using System.Globalization;
 using EByte.Fily.Contracts.Identity;
+using Microsoft.Extensions.Options;
 
 namespace EByte.Fily.Host.Users;
 
-/// <summary>Decides how much storage an account may use.</summary>
+/// <summary>Decides how much storage an account may use. A new default quota applies at once.</summary>
 internal sealed class QuotaPolicy : IQuotaPolicy
 {
+    private readonly IOptionsMonitor<UserSettings> _userSettings;
+
     /// <summary>Creates the policy.</summary>
-    /// <param name="configuration">The application's configuration, for the default quota.</param>
-    public QuotaPolicy(IConfiguration configuration)
+    /// <param name="userSettings">The settings of accounts, for the default quota.</param>
+    public QuotaPolicy(IOptionsMonitor<UserSettings> userSettings)
     {
-        var value = configuration[UserSettings.DefaultQuotaBytes];
-        if (!string.IsNullOrWhiteSpace(value))
-        {
-            DefaultQuotaBytes = long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var bytes)
-                ? bytes
-                : throw new InvalidOperationException($"{UserSettings.DefaultQuotaBytes} must be a number of bytes, not '{value}'.");
-        }
+        _userSettings = userSettings;
     }
 
     /// <summary>Gets the quota of accounts without their own; <see langword="null"/> for no limit.</summary>
-    public long? DefaultQuotaBytes { get; }
+    public long? DefaultQuotaBytes => _userSettings.CurrentValue.DefaultQuotaBytes;
 
     /// <inheritdoc />
     public long? GetQuotaBytes(UserAccount userAccount)
     {
-        return userAccount.QuotaBytes ?? DefaultQuotaBytes;
+        return userAccount.QuotaBytes switch
+        {
+            null => DefaultQuotaBytes,
+            UserAccount.NoQuotaLimit => null,
+            var quotaBytes => quotaBytes,
+        };
     }
 }

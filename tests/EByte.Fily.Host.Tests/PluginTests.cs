@@ -81,7 +81,7 @@ public sealed class PluginTests : IDisposable
     {
         var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         var settings = Settings();
-        settings["Fily:Users:DefaultQuotaBytes"] = "1000";
+        settings["Fily:Users:DefaultQuotaGigabytes"] = (1000m / (1L << 30)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         var unique = Guid.NewGuid().ToString("N");
@@ -100,12 +100,12 @@ public sealed class PluginTests : IDisposable
         using var notFitting = await owner.SendAsync(TusTestClient.CreateUploadRequest("b.bin", 500, null));
         var shared = Assert.Single((await member.GetFromJsonAsync<NodeDto[]>("/api/files/shared"))!);
         var path = (await member.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{subfolder.Id}/path"))!;
-        var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserListDto>("/api/admin/users"))!.Users, u => u.Id == ownerId);
+        var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserPageDto>("/api/admin/users"))!.Users, u => u.Id == ownerId);
 
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, notFitting.StatusCode);
         Assert.Equal((folder.Id, "Write"), (shared.Id, shared.Access));
         Assert.Equal([folder.Id, subfolder.Id], path.Select(n => n.Id));
-        Assert.Equal(600, adminUser.UsedBytes);
+        Assert.Equal(600, adminUser.Storage.TotalBytes);
     }
 
     /// <summary>The Recent and Share links pages' queries work with PostgreSQL, trash and shared folders included.</summary>
@@ -143,7 +143,7 @@ public sealed class PluginTests : IDisposable
     {
         var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         var settings = Settings();
-        settings["Fily:Users:DefaultQuotaBytes"] = "1000";
+        settings["Fily:Users:DefaultQuotaGigabytes"] = (1000m / (1L << 30)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         var subject = "racer-" + Guid.NewGuid().ToString("N");
@@ -328,7 +328,7 @@ public sealed class PluginTests : IDisposable
     {
         var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         var settings = Settings();
-        settings["Fily:Users:DefaultQuotaBytes"] = "1500";
+        settings["Fily:Users:DefaultQuotaGigabytes"] = (1500m / (1L << 30)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         await using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         await using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         var subject = "copier-" + Guid.NewGuid().ToString("N");

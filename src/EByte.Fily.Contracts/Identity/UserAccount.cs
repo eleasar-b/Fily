@@ -12,7 +12,7 @@ namespace EByte.Fily.Contracts.Identity;
 /// <param name="Groups">The person's groups at the identity provider, sorted.</param>
 /// <param name="IsAdmin">Whether the person administers Fily (member of the configured admin group).</param>
 /// <param name="IsDisabled">Whether an administrator has disabled the account; a disabled person cannot use Fily.</param>
-/// <param name="QuotaBytes">The storage the person may use; <see langword="null"/> for the deployment's default quota.</param>
+/// <param name="QuotaBytes">The storage the person may use; <see langword="null"/> for the deployment's default quota, <see cref="NoQuotaLimit"/> for no limit.</param>
 /// <param name="Created">When the person first signed in.</param>
 /// <param name="LastActive">When the person last used Fily, to within <see cref="IdentityDefaults.LastActivePrecision"/>.</param>
 public sealed record UserAccount(
@@ -26,4 +26,8 @@ public sealed record UserAccount(
     bool IsDisabled,
     long? QuotaBytes,
     DateTimeOffset Created,
-    DateTimeOffset LastActive);
+    DateTimeOffset LastActive)
+{
+    /// <summary>The <see cref="QuotaBytes"/> of an account that may use any amount of storage.</summary>
+    public const long NoQuotaLimit = -1;
+}
