@@ -75,7 +75,33 @@ public sealed class IdentityTests
         var currentUser = await httpClient.GetFromJsonAsync<CurrentUserDto>("/api/me");
 
         Assert.NotEqual(Guid.Empty, currentUser!.Id);
-        Assert.Equal(new CurrentUserDto(currentUser.Id, "Ada Lovelace", "ada@example.com", false), currentUser);
+        Assert.Equal(("Ada Lovelace", "ada@example.com", false), (currentUser.Name, currentUser.Email, currentUser.IsAdmin));
+        Assert.Null(currentUser.QuotaBytes);
+        Assert.Null(currentUser.AccountPageUrl);
+    }
+
+    /// <summary>
+    /// <c>/api/me</c> also returns what My account shows: groups, quota, the storage split, when this
+    /// session signed in, and the identity provider's account page.
+    /// </summary>
+    [Fact]
+    public async Task ReturnsWhatMyAccountShows()
+    {
+        var manualTimeProvider = new ManualTimeProvider();
+        await using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider, DefaultQuotaBytes = 1000 };
+        filyTestServer.SignInProvider.AccountPageUrl = new Uri("https://id.example.org/account");
+        using var httpClient = AnonymousClient(filyTestServer);
+        await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
+        var signedIn = manualTimeProvider.GetUtcNow();
+        manualTimeProvider.Advance(TimeSpan.FromHours(1));
+
+        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserDto>("/api/me");
+
+        Assert.Equal(1000, currentUser!.QuotaBytes);
+        Assert.Equal(0, currentUser.Storage.TotalBytes);
+        Assert.Equal(signedIn, currentUser.SignedIn);
+        Assert.Equal(new Uri("https://id.example.org/account"), currentUser.AccountPageUrl);
+        Assert.NotNull(currentUser.Groups);
     }
 
     /// <summary>Signing out ends the session cookie and goes to the provider's sign-out.</summary>

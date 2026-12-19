@@ -10,6 +10,7 @@
     html, body { height: 100%; margin: 0; }
     .fy-shell__main > * { min-width: 0; }
   </style>
+  <script src="/shell/theme.js"></script>
   <script type="module" src="/shell/shell.js"></script>
 </head>
 <body class="fy">
@@ -23,14 +24,14 @@
         <span class="fy-shell__shortcut" aria-hidden="true"><kbd class="fy-kbd" id="search-shortcut">Ctrl</kbd><kbd class="fy-kbd">K</kbd></span>
         <ul class="fy-search__results" id="search-results" role="listbox" aria-label="Search results" hidden></ul>
       </div>
-      <div class="fy-shell__user" id="user">
-        <span class="fy-avatar" id="user-initials" aria-hidden="true"></span>
-        <span id="user-name"></span>
-        <!-- A form, so signing out is a POST that other sites cannot trigger with a link -->
-        <form method="post" action="/auth/sign-out"><button class="fy-btn fy-btn--ghost fy-btn--sm">Sign out</button></form>
+      <div class="fy-shell__actions">
+        <button class="fy-btn fy-btn--ghost fy-btn--icon" id="theme" type="button"></button>
       </div>
     </header>
-    <nav class="fy-shell__nav" id="nav" aria-label="Apps"></nav>
+    <div class="fy-shell__nav">
+      <nav class="fy-shell__links" id="nav" aria-label="Apps"></nav>
+      <div class="fy-account" id="account"></div>
+    </div>
     <main class="fy-shell__main" id="main"></main>
   </div>
 </body>

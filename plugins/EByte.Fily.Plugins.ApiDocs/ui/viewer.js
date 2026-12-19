@@ -3,10 +3,18 @@ import SwaggerUIBundle from "swagger-ui-dist/swagger-ui-es-bundle.js";
 import "swagger-ui-dist/swagger-ui.css";
 import "./viewer.css";
 
-// Follow the system's light or dark setting, like the shell.
+// The shell's theme for this browser (see /shell/theme.js): "light", "dark", or the system's setting.
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
-const applyTheme = () => document.documentElement.classList.toggle("dark", darkQuery.matches);
+const applyTheme = () => {
+  const choice = localStorage.getItem("fily.theme");
+  document.documentElement.classList.toggle("dark", choice === "dark" || (choice !== "light" && darkQuery.matches));
+};
 darkQuery.addEventListener("change", applyTheme);
+addEventListener("storage", e => {
+  if (e.key === "fily.theme") {
+    applyTheme();
+  }
+});
 applyTheme();
 
 SwaggerUIBundle({

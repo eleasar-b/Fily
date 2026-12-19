@@ -1,8 +1,11 @@
 // The Fily shell. It owns the frame (brand, navigation, main area) and the look; plug-in frontends
 // register into it through window.fily and render inside the main area. See README "Web UI".
 
+import { refreshAccount, showAccount } from "./account.js";
 import { icon } from "./icon.js";
+import "./my-account.js";
 import "./search.js";
+import "./theme-switch.js";
 
 const navigationEntries = [];
 // The plug-in frontends whose plug-in is loaded now; only their navigation entries show.
@@ -18,12 +21,6 @@ const checkPath = "M5 12.5l4.5 4.5L19 7.5";
 const copiedButtons = new WeakMap();
 const main = document.getElementById("main");
 
-// Follow the system's light or dark setting; tokens.css has both.
-const darkQuery = matchMedia("(prefers-color-scheme: dark)");
-const applyTheme = () => document.documentElement.setAttribute("data-theme", darkQuery.matches ? "dark" : "light");
-darkQuery.addEventListener("change", applyTheme);
-applyTheme();
-
 // The design system's classes as a stylesheet that plug-ins adopt in their shadow roots.
 const styles = new CSSStyleSheet();
 const [css, meResponse] = await Promise.all([
@@ -38,8 +35,9 @@ if (!meResponse.ok) {
 }
 const user = await meResponse.json();
 
-document.getElementById("user-name").textContent = user.name;
-document.getElementById("user-initials").textContent = user.name.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
+showAccount(user);
+// My account belongs to the shell; it opens from the account menu, not from the navigation.
+navigationEntries.push({ path: "/account", label: "My account", element: "fily-my-account", app: null, hidden: true });
 
 // The Clipboard API exists only on HTTPS and localhost; Fily also runs on plain HTTP in a home network.
 // The helper field goes next to the button: outside an open modal dialog it could not be selected.
@@ -59,7 +57,7 @@ window.fily = Object.freeze({
   /** The design system's fy-* classes; add it to a shadow root's adoptedStyleSheets. */
   styles,
 
-  /** The signed-in person: { id, name, email, isAdmin }. */
+  /** The signed-in person as the page loaded: { id, name, email, isAdmin, groups, ... }, see GET /api/me. */
   user: Object.freeze(user),
 
   /**
@@ -122,8 +120,9 @@ function render() {
   const visibleEntries = navigationEntries.filter(e => e.app === null || activeApps.has(e.app));
   const current = visibleEntries.find(e => path === e.path || path.startsWith(e.path + "/"));
   if (!current) {
-    if (visibleEntries.length > 0) {
-      history.replaceState(null, "", visibleEntries[0].path);
+    const first = visibleEntries.find(e => !e.hidden);
+    if (first) {
+      history.replaceState(null, "", first.path);
       render();
     }
     return;
@@ -138,12 +137,13 @@ function render() {
     }
     return a;
   };
-  const admin = visibleEntries.filter(e => e.section === "Administration");
+  const listed = visibleEntries.filter(e => !e.hidden);
+  const admin = listed.filter(e => e.section === "Administration");
   const label = document.createElement("div");
   label.className = "fy-shell__navlabel";
   label.textContent = "Administration";
   nav.replaceChildren(
-    ...visibleEntries.filter(e => !admin.includes(e)).map(link),
+    ...listed.filter(e => !admin.includes(e)).map(link),
     ...(admin.length > 0 ? [label, ...admin.map(link)] : []));
 
   let element = main.firstElementChild;
@@ -152,6 +152,8 @@ function render() {
     main.replaceChildren(element);
   }
   element.route = path.slice(current.path.length);
+  // shortcut: the storage in the sidebar updates when the page changes, not the moment an upload ends.
+  refreshAccount();
 }
 
 // Links inside the shell and inside plug-ins (also in shadow roots) stay in the page.

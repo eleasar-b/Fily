@@ -29,12 +29,19 @@ internal static class SessionRevalidation
 
     private const string CheckedKey = "fily.checked";
 
-    /// <summary>Notes the time of sign-in as the last check, and which sign-in plug-in started the session.</summary>
+    private const string SignedInKey = "fily.signed_in";
+
+    /// <summary>
+    /// Notes the time of sign-in, also as the last check, and which sign-in plug-in started the session.
+    /// Renewing the cookie does not sign in again, so the time stays that of the sign-in.
+    /// </summary>
     /// <param name="cookieSigningInContext">The sign-in.</param>
     /// <returns>A completed task.</returns>
     public static Task OnSigningIn(CookieSigningInContext cookieSigningInContext)
     {
-        cookieSigningInContext.Properties.Items[CheckedKey] = Now(cookieSigningInContext.HttpContext).ToString("O", CultureInfo.InvariantCulture);
+        var now = Now(cookieSigningInContext.HttpContext).ToString("O", CultureInfo.InvariantCulture);
+        cookieSigningInContext.Properties.Items[CheckedKey] = now;
+        cookieSigningInContext.Properties.Items[SignedInKey] = now;
 
         // shortcut: the one sign-in provider started the session; with a sign-in picker the picked one does.
         var signInProvider = cookieSigningInContext.HttpContext.RequestServices.GetRequiredService<FilyStores>().FindSignInProvider();
@@ -82,6 +89,17 @@ internal static class SessionRevalidation
 
         cookieValidatePrincipalContext.Properties.Items[CheckedKey] = now.ToString("O", CultureInfo.InvariantCulture);
         cookieValidatePrincipalContext.ShouldRenew = true;
+    }
+
+    /// <summary>Gets when a session started, as <see cref="OnSigningIn"/> noted it.</summary>
+    /// <param name="authenticationProperties">The session's properties, if there is a session cookie.</param>
+    /// <returns>The time of sign-in, or <see langword="null"/> for a session without one.</returns>
+    public static DateTimeOffset? GetSignedIn(AuthenticationProperties? authenticationProperties)
+    {
+        return authenticationProperties?.Items.TryGetValue(SignedInKey, out var value) == true
+            && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var signedIn)
+                ? signedIn
+                : null;
     }
 
     private static DateTimeOffset Now(HttpContext httpContext)
