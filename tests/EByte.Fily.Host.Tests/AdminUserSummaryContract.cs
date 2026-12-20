@@ -9,4 +9,4 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="UsedBytes">The storage all accounts use.</param>
 /// <param name="DefaultQuotaBytes">The default quota.</param>
 /// <param name="OnDefaultQuota">The accounts on the default quota.</param>
-internal sealed record AdminUserSummaryDto(int Users, int Admins, int Disabled, int NearQuota, int Groups, long UsedBytes, long? DefaultQuotaBytes, int OnDefaultQuota);
+internal sealed record AdminUserSummaryContract(int Users, int Admins, int Disabled, int NearQuota, int Groups, long UsedBytes, long? DefaultQuotaBytes, int OnDefaultQuota);

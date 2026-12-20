@@ -6,4 +6,4 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="MemberCount">The number of members.</param>
 /// <param name="FirstMembers">The first members by name.</param>
 /// <param name="UsedBytes">The storage the members use.</param>
-internal sealed record AdminGroupDto(string Name, bool IsAdminGroup, int MemberCount, System.Text.Json.JsonElement[] FirstMembers, long UsedBytes);
+internal sealed record AdminGroupContract(string Name, bool IsAdminGroup, int MemberCount, System.Text.Json.JsonElement[] FirstMembers, long UsedBytes);

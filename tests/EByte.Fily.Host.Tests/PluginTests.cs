@@ -100,7 +100,7 @@ public sealed class PluginTests : IDisposable
         using var notFitting = await owner.SendAsync(TusTestClient.CreateUploadRequest("b.bin", 500, null));
         var shared = Assert.Single((await member.GetFromJsonAsync<NodeDto[]>("/api/files/shared"))!);
         var path = (await member.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{subfolder.Id}/path"))!;
-        var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserPageDto>("/api/admin/users"))!.Users, u => u.Id == ownerId);
+        var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserPageContract>("/api/admin/users"))!.Users, u => u.Id == ownerId);
 
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, notFitting.StatusCode);
         Assert.Equal((folder.Id, "Write"), (shared.Id, shared.Access));
