@@ -38,7 +38,7 @@ internal sealed class FakeSignInProvider : ISignInProvider
         var claimsIdentity = new ClaimsIdentity([new Claim("sub", "fake-subject"), new Claim("name", "Grace Hopper")], "Fake", "name", "role");
         var authenticationProperties = new AuthenticationProperties();
         authenticationProperties.StoreTokens([new AuthenticationToken { Name = "refresh_token", Value = RefreshToken }]);
-        await httpContext.SignInAsync(IdentityDefaults.SessionScheme, new ClaimsPrincipal(claimsIdentity), authenticationProperties);
+        await httpContext.SignInAsync(ISignInProvider.SessionScheme, new ClaimsPrincipal(claimsIdentity), authenticationProperties);
         await httpContext.Response.WriteAsync("callback");
         return true;
     }
@@ -69,4 +69,7 @@ internal sealed class FakeSignInProvider : ISignInProvider
         httpContext.Response.Redirect(SignOutUrl);
         return Task.CompletedTask;
     }
+
+    /// <inheritdoc />
+    public Uri? AccountPageUrl { get; set; }
 }

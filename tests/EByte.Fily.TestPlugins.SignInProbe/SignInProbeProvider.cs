@@ -31,4 +31,7 @@ internal sealed class SignInProbeProvider : ISignInProvider
     {
         return Task.FromResult(true);
     }
+
+    /// <inheritdoc />
+    public Uri? AccountPageUrl => null;
 }

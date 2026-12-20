@@ -59,7 +59,7 @@ window.fily = Object.freeze({
   /** The design system's fy-* classes; add it to a shadow root's adoptedStyleSheets. */
   styles,
 
-  /** The signed-in person: { id, subject, name, email, isAdmin }. */
+  /** The signed-in person: { id, name, email, isAdmin }. */
   user: Object.freeze(user),
 
   /**

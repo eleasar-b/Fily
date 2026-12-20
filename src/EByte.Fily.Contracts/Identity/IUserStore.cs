@@ -10,7 +10,7 @@ namespace EByte.Fily.Contracts.Identity;
 public interface IUserStore
 {
     /// <summary>
-    /// Returns the account with the same <see cref="UserAccount.Issuer"/> and <see cref="UserAccount.Subject"/>,
+    /// Returns the account with the same <see cref="UserAccount.SignInPluginKey"/> and <see cref="UserAccount.ExternalId"/>,
     /// or adds <paramref name="userAccount"/> if there is none. Two pods that add the same person at
     /// once get the same account.
     /// </summary>
@@ -67,4 +67,31 @@ public interface IUserStore
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the account is saved.</returns>
     Task UpdateSettingsAsync(UserAccount userAccount, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Adds the session, or moves its <see cref="UserSession.LastActive"/> forward and updates its client.
+    /// Moves the account's <see cref="UserAccount.LastActive"/> forward too, so it stays the latest of its sessions.
+    /// </summary>
+    /// <param name="userSession">The session; <see cref="UserSession.Created"/> counts only when it is added.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the session is saved.</returns>
+    Task TouchSessionAsync(UserSession userSession, CancellationToken cancellationToken);
+
+    /// <summary>Returns a person's sessions, the most recently used first.</summary>
+    /// <param name="userId">The account's id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The sessions.</returns>
+    Task<IReadOnlyList<UserSession>> GetSessionsAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Removes a session, for example when the person signs out; does nothing if it is gone already.</summary>
+    /// <param name="sessionId">The session's id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the session is removed.</returns>
+    Task RemoveSessionAsync(Guid sessionId, CancellationToken cancellationToken);
+
+    /// <summary>Removes the sessions last used before a time, whose cookies have expired.</summary>
+    /// <param name="lastActiveBefore">The time.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>How many sessions were removed.</returns>
+    Task<int> RemoveIdleSessionsAsync(DateTimeOffset lastActiveBefore, CancellationToken cancellationToken);
 }

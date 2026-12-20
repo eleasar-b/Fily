@@ -1,8 +1,10 @@
 using System.Net;
+using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Host.Tests.Fakes;
 using EByte.Splicer;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
@@ -71,6 +73,24 @@ public sealed class OidcPluginTests : IDisposable
         Assert.Equal(refreshToken == FakeOidcServer.ValidRefreshToken ? FakeOidcServer.NewIdToken : "old-id", authenticationProperties.GetTokenValue("id_token"));
     }
 
+    /// <summary>The account page comes from the setting; only an absolute http or https address counts.</summary>
+    /// <param name="setting">The setting's value.</param>
+    /// <param name="expected">The account page the provider reports.</param>
+    [Theory]
+    [InlineData("https://login.example.com/realms/main/account", "https://login.example.com/realms/main/account")]
+    [InlineData("", null)]
+    [InlineData("account", null)]
+    [InlineData("javascript:alert(1)", null)]
+    public async Task ReportsTheAccountPage(string setting, string? expected)
+    {
+        await using var fakeOidcServer = await FakeOidcServer.StartAsync();
+        await using var filyTestServer = Server(fakeOidcServer, new Dictionary<string, string> { ["Fily:Oidc:AccountPageUrl"] = setting });
+        filyTestServer.CreateClient().Dispose();
+        var signInProvider = filyTestServer.Services.GetRequiredService<PluginHost>().GetService<ISignInProvider>()!;
+
+        Assert.Equal(expected, signInProvider.AccountPageUrl?.ToString());
+    }
+
     /// <summary>
     /// Signing out revokes the refresh token, which ends the offline session at the identity
     /// provider, and goes on to the identity provider's sign-out page.
@@ -94,6 +114,43 @@ public sealed class OidcPluginTests : IDisposable
         Assert.Equal(["to-revoke"], fakeOidcServer.RevokedTokens);
         Assert.Equal(StatusCodes.Status302Found, httpContext.Response.StatusCode);
         Assert.StartsWith(fakeOidcServer.Authority + "/logout", httpContext.Response.Headers.Location.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A sign-in without a <c>name</c> claim takes the name from <c>preferred_username</c>; one with a
+    /// <c>name</c> keeps it.
+    /// </summary>
+    /// <param name="name">The identity provider's <c>name</c> claim, if any.</param>
+    /// <param name="expected">The session's name afterwards.</param>
+    [Theory]
+    [InlineData(null, "ada.l")]
+    [InlineData("Ada Lovelace", "Ada Lovelace")]
+    public async Task TakesTheNameFromThePreferredUsername(string? name, string expected)
+    {
+        await using var fakeOidcServer = await FakeOidcServer.StartAsync();
+        await using var filyTestServer = Server(fakeOidcServer);
+        filyTestServer.CreateClient().Dispose();
+        // The plug-in brings its own OpenID Connect assembly, so its options type comes from the provider's constructor.
+        var pluginHost = filyTestServer.Services.GetRequiredService<PluginHost>();
+        var optionsMonitorType = pluginHost.GetService<ISignInProvider>()!.GetType().GetConstructors().Single().GetParameters()[0].ParameterType;
+        var optionsMonitor = pluginHost.GetPluginServices("Fily.Oidc").GetRequiredService(optionsMonitorType);
+        var openIdConnectOptions = (RemoteAuthenticationOptions)optionsMonitorType.GetMethod("Get")!.Invoke(optionsMonitor, ["Fily.Oidc"])!;
+        List<Claim> claims = [new Claim("sub", "ada"), new Claim("preferred_username", "ada.l")];
+        if (name is not null)
+        {
+            claims.Add(new Claim(FilyClaimTypes.Name, name));
+        }
+
+        var claimsPrincipal = new ClaimsPrincipal(new ClaimsIdentity(claims, "oidc"));
+        var ticketReceivedContext = new TicketReceivedContext(
+            new DefaultHttpContext(),
+            new AuthenticationScheme("Fily.Oidc", null, typeof(CookieAuthenticationHandler)),
+            openIdConnectOptions,
+            new AuthenticationTicket(claimsPrincipal, new AuthenticationProperties(), "Fily.Oidc"));
+
+        await openIdConnectOptions.Events.OnTicketReceived(ticketReceivedContext);
+
+        Assert.Equal([expected], claimsPrincipal.FindAll(FilyClaimTypes.Name).Select(c => c.Value));
     }
 
     /// <summary>The plug-in stops the pod at start when the identity provider is not configured.</summary>
@@ -144,9 +201,9 @@ public sealed class OidcPluginTests : IDisposable
         return httpClient;
     }
 
-    private FilyTestServer Server(FakeOidcServer fakeOidcServer)
+    private FilyTestServer Server(FakeOidcServer fakeOidcServer, Dictionary<string, string>? extraSettings = null)
     {
-        var settings = new Dictionary<string, string>
+        var settings = new Dictionary<string, string>(extraSettings ?? [])
         {
             ["Fily:Oidc:Authority"] = fakeOidcServer.Authority,
             ["Fily:Oidc:ClientId"] = "fily",

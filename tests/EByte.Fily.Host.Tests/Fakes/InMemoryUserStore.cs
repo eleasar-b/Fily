@@ -7,12 +7,13 @@ internal sealed class InMemoryUserStore : IUserStore
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, UserAccount> _userAccounts = [];
+    private readonly Dictionary<Guid, UserSession> _userSessions = [];
 
     public Task<UserAccount> GetOrAddUserAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
-            var stored = _userAccounts.Values.FirstOrDefault(u => u.Issuer == userAccount.Issuer && u.Subject == userAccount.Subject);
+            var stored = _userAccounts.Values.FirstOrDefault(u => u.SignInPluginKey == userAccount.SignInPluginKey && u.ExternalId == userAccount.ExternalId);
             if (stored is null)
             {
                 stored = userAccount;
@@ -96,6 +97,56 @@ internal sealed class InMemoryUserStore : IUserStore
                 IsDisabled = userAccount.IsDisabled,
             };
             return Task.CompletedTask;
+        }
+    }
+
+    public Task TouchSessionAsync(UserSession userSession, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (!_userSessions.TryGetValue(userSession.Id, out var stored))
+            {
+                _userSessions.Add(userSession.Id, userSession);
+            }
+            else if (stored.LastActive < userSession.LastActive)
+            {
+                _userSessions[userSession.Id] = stored with { LastActive = userSession.LastActive, Client = userSession.Client };
+            }
+
+            var userAccount = _userAccounts[userSession.UserId];
+            if (userAccount.LastActive < userSession.LastActive)
+            {
+                _userAccounts[userSession.UserId] = userAccount with { LastActive = userSession.LastActive };
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<IReadOnlyList<UserSession>> GetSessionsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<UserSession>>([.. _userSessions.Values.Where(s => s.UserId == userId).OrderByDescending(s => s.LastActive)]);
+        }
+    }
+
+    public Task RemoveSessionAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _userSessions.Remove(sessionId);
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<int> RemoveIdleSessionsAsync(DateTimeOffset lastActiveBefore, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var idle = _userSessions.Values.Where(s => s.LastActive < lastActiveBefore).ToList();
+            idle.ForEach(s => _userSessions.Remove(s.Id));
+            return Task.FromResult(idle.Count);
         }
     }
 }

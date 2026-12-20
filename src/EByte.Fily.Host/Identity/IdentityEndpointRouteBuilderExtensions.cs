@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Host.Hosting;
 using Microsoft.AspNetCore.Authentication;
 
 namespace EByte.Fily.Host.Identity;
@@ -17,7 +19,7 @@ internal static class IdentityEndpointRouteBuilderExtensions
         endpoints.MapGet("/api/me", (HttpContext httpContext) =>
         {
             var userAccount = httpContext.GetUserAccount();
-            return new CurrentUser(userAccount.Id, userAccount.Subject, userAccount.Name, userAccount.Email, userAccount.IsAdmin);
+            return new CurrentUser(userAccount.Id, userAccount.Name, userAccount.Email, userAccount.IsAdmin);
         });
 
         // The shell calls it every few minutes, so the session check runs here and not in a request the person waits for.
@@ -30,14 +32,16 @@ internal static class IdentityEndpointRouteBuilderExtensions
         {
             // The provider first, with the session's tokens: it may revoke them, and the cookie holds them.
             var authenticationProperties = new AuthenticationProperties { RedirectUri = "/" };
-            var authenticateResult = await httpContext.AuthenticateAsync(IdentityDefaults.SessionScheme);
+            var authenticateResult = await httpContext.AuthenticateAsync(ISignInProvider.SessionScheme);
             if (authenticateResult.Properties is not null)
             {
                 authenticationProperties.StoreTokens(authenticateResult.Properties.GetTokens());
             }
 
             await httpContext.SignOutAsync(SignInProviderAuthenticationHandler.SchemeName, authenticationProperties);
-            await httpContext.SignOutAsync(IdentityDefaults.SessionScheme);
+            await httpContext.SignOutAsync(ISignInProvider.SessionScheme);
+            // After the cookie, so signing out works while the database is down.
+            await SessionRevalidation.RemoveRecordAsync(httpContext, authenticateResult.Principal);
         }).AllowAnonymous(); // A session that ended while the page was open must not send the browser through sign-in to a GET here.
     }
 }

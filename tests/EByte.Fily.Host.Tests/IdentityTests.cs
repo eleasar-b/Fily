@@ -75,7 +75,7 @@ public sealed class IdentityTests
         var currentUser = await httpClient.GetFromJsonAsync<CurrentUserDto>("/api/me");
 
         Assert.NotEqual(Guid.Empty, currentUser!.Id);
-        Assert.Equal(new CurrentUserDto(currentUser.Id, TestAuthenticationHandler.Subject, "Ada Lovelace", "ada@example.com", false), currentUser);
+        Assert.Equal(new CurrentUserDto(currentUser.Id, "Ada Lovelace", "ada@example.com", false), currentUser);
     }
 
     /// <summary>Signing out ends the session cookie and goes to the provider's sign-out.</summary>
@@ -184,6 +184,41 @@ public sealed class IdentityTests
 
         Assert.Equal(HttpStatusCode.Unauthorized, firstResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, secondResponse.StatusCode);
+    }
+
+    /// <summary>Signing out removes the session's record, so My account no longer lists it.</summary>
+    [Fact]
+    public async Task SignOutRemovesTheSessionRecord()
+    {
+        await using var filyTestServer = new FilyTestServer();
+        using var httpClient = AnonymousClient(filyTestServer);
+        await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
+        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserDto>("/api/me");
+        Assert.Single(await filyTestServer.UserStore.GetSessionsAsync(currentUser!.Id, CancellationToken.None));
+
+        using var httpResponseMessage = await httpClient.PostAsync("/auth/sign-out", null);
+
+        Assert.Equal(FakeSignInProvider.SignOutUrl, httpResponseMessage.Headers.Location!.ToString());
+        Assert.Empty(await filyTestServer.UserStore.GetSessionsAsync(currentUser.Id, CancellationToken.None));
+    }
+
+    /// <summary>A session the identity provider has ended loses its record at the check.</summary>
+    [Fact]
+    public async Task SessionEndedByTheIdentityProviderLosesItsRecord()
+    {
+        var manualTimeProvider = new ManualTimeProvider();
+        await using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider };
+        using var httpClient = AnonymousClient(filyTestServer);
+        await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
+        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserDto>("/api/me");
+        Assert.Single(await filyTestServer.UserStore.GetSessionsAsync(currentUser!.Id, CancellationToken.None));
+
+        filyTestServer.SignInProvider.SessionsValid = false;
+        manualTimeProvider.Advance(TimeSpan.FromMinutes(16));
+        using var httpResponseMessage = await httpClient.GetAsync("/api/me");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, httpResponseMessage.StatusCode);
+        Assert.Empty(await filyTestServer.UserStore.GetSessionsAsync(currentUser.Id, CancellationToken.None));
     }
 
     /// <summary>

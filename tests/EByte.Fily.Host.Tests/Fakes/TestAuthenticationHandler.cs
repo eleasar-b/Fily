@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Encodings.Web;
 using EByte.Fily.Contracts.Identity;
 using Microsoft.AspNetCore.Authentication;
@@ -30,6 +32,9 @@ internal sealed class TestAuthenticationHandler : AuthenticationHandler<Authenti
     /// <summary>The test user's subject.</summary>
     public const string Subject = "test-subject";
 
+    /// <summary>The sign-in plug-in key that the test sessions carry.</summary>
+    public const string SignInPluginKey = "Fily.Test";
+
     /// <summary>Creates the handler.</summary>
     /// <param name="optionsMonitor">The scheme's options.</param>
     /// <param name="loggerFactory">The logger factory.</param>
@@ -44,13 +49,15 @@ internal sealed class TestAuthenticationHandler : AuthenticationHandler<Authenti
     {
         if (Request.Headers.ContainsKey(AnonymousHeader))
         {
-            return Context.AuthenticateAsync(IdentityDefaults.SessionScheme);
+            return Context.AuthenticateAsync(ISignInProvider.SessionScheme);
         }
 
         var subject = Request.Headers[UserHeader].FirstOrDefault();
         List<Claim> claims = subject is null
             ? [new Claim("sub", Subject), new Claim("name", "Ada Lovelace"), new Claim("email", "ada@example.com")]
             : [new Claim("sub", subject), new Claim("name", subject)];
+        claims.Add(new Claim(FilyClaimTypes.SignInPlugin, SignInPluginKey));
+        claims.Add(new Claim(FilyClaimTypes.SessionId, SessionIdOf(subject ?? Subject).ToString()));
         foreach (var group in Request.Headers[GroupsHeader].FirstOrDefault()?.Split(',') ?? [])
         {
             claims.Add(new Claim("groups", group));
@@ -58,5 +65,13 @@ internal sealed class TestAuthenticationHandler : AuthenticationHandler<Authenti
 
         var claimsIdentity = new ClaimsIdentity(claims, SchemeName, "name", "role");
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(claimsIdentity), SchemeName)));
+    }
+
+    /// <summary>Returns the id of the one session each test user has.</summary>
+    /// <param name="subject">The user's id at the sign-in plug-in.</param>
+    /// <returns>The session's id.</returns>
+    public static Guid SessionIdOf(string subject)
+    {
+        return new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(subject))[..16]);
     }
 }

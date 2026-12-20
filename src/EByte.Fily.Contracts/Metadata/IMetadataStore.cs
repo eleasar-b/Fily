@@ -232,10 +232,15 @@ public interface IMetadataStore
     /// <returns><see langword="false"/> if there is no such file any more; then nothing changes.</returns>
     Task<bool> TryCompleteReplacementAsync(Guid uploadSessionId, Guid fileId, string blobId, long size, DateTimeOffset modified, CancellationToken cancellationToken);
 
-    /// <summary>Returns the bytes each account's files use.</summary>
+    /// <summary>
+    /// Returns the storage accounts use, split into files, the trash and unfinished uploads, counted
+    /// as the quota counts them.
+    /// </summary>
+    /// <param name="ownerIds">The accounts' ids, or <see langword="null"/> for every account.</param>
+    /// <param name="now">The current time; uploads idle for longer than the upload lifetime no longer count.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The used bytes by account id; accounts without files are left out.</returns>
-    Task<IReadOnlyDictionary<Guid, long>> GetUsedBytesAsync(CancellationToken cancellationToken);
+    /// <returns>The usage by account id; accounts that use nothing are left out.</returns>
+    Task<IReadOnlyDictionary<Guid, StorageUsage>> GetStorageUsageAsync(IReadOnlyCollection<Guid>? ownerIds, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>Returns the grants on nodes.</summary>
     /// <param name="nodeIds">The nodes' ids.</param>

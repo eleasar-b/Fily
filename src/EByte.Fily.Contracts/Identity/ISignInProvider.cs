@@ -6,13 +6,16 @@ namespace EByte.Fily.Contracts.Identity;
 
 /// <summary>
 /// Signs people in with an identity provider, such as an OpenID Connect server. The host owns the
-/// session: it keeps it in a cookie of the scheme <see cref="IdentityDefaults.SessionScheme"/>, sends
+/// session: it keeps it in a cookie of the scheme <see cref="SessionScheme"/>, sends
 /// people who are not signed in here, and asks here to sign them out. A provider signs a person in
-/// by calling <c>HttpContext.SignInAsync(IdentityDefaults.SessionScheme, principal)</c>.
+/// by calling <c>HttpContext.SignInAsync(SessionScheme, principal)</c>.
 /// </summary>
 [FilyRole("Fily.SignIn", "Sign-in", RoleCardinality.AtLeastOne, Description = "Signs people in.")]
 public interface ISignInProvider
 {
+    /// <summary>The authentication scheme of the host's session cookie, which sign-in providers sign in to.</summary>
+    const string SessionScheme = "Fily.Session";
+
     /// <summary>Starts a sign-in, usually by redirecting the browser to the identity provider.</summary>
     /// <param name="httpContext">The request of a person who is not signed in.</param>
     /// <param name="authenticationProperties">Where to return afterwards (<see cref="AuthenticationProperties.RedirectUri"/>).</param>
@@ -48,4 +51,10 @@ public interface ISignInProvider
     /// <see langword="true"/> if it is valid or the provider cannot tell, such as when it is unreachable.
     /// </returns>
     Task<bool> RevalidateAsync(HttpContext httpContext, AuthenticationProperties authenticationProperties);
+
+    /// <summary>
+    /// Gets the page where people change their name, email or password at the identity provider,
+    /// or <see langword="null"/> if there is none or it is not configured. My account links to it.
+    /// </summary>
+    Uri? AccountPageUrl { get; }
 }

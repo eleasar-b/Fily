@@ -3,6 +3,7 @@ using EByte.Fily.Contracts.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -22,14 +23,27 @@ internal sealed class OidcSignInProvider : ISignInProvider
 
     private readonly IOptionsMonitor<OpenIdConnectOptions> _optionsMonitor;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly IConfiguration _configuration;
 
     /// <summary>Creates the provider.</summary>
     /// <param name="optionsMonitor">The handler's options.</param>
     /// <param name="loggerFactory">The host's logger factory.</param>
-    public OidcSignInProvider(IOptionsMonitor<OpenIdConnectOptions> optionsMonitor, ILoggerFactory loggerFactory)
+    /// <param name="configuration">The application's configuration, read for settings that may change at run time.</param>
+    public OidcSignInProvider(IOptionsMonitor<OpenIdConnectOptions> optionsMonitor, ILoggerFactory loggerFactory, IConfiguration configuration)
     {
         _optionsMonitor = optionsMonitor;
+        _configuration = configuration;
         _loggerFactory = loggerFactory;
+    }
+
+    /// <inheritdoc />
+    public Uri? AccountPageUrl
+    {
+        get
+        {
+            var value = _configuration[$"{OidcOptions.Section}:{nameof(OidcOptions.AccountPageUrl)}"];
+            return Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? uri : null;
+        }
     }
 
     /// <inheritdoc />

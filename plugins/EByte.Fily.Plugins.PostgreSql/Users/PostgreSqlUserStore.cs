@@ -6,7 +6,7 @@ using Npgsql;
 namespace EByte.Fily.Plugins.PostgreSql.Users;
 
 /// <summary>
-/// The accounts in PostgreSQL. A unique index on issuer and subject keeps one account per person,
+/// The accounts in PostgreSQL. A unique index on sign-in plug-in and external id keeps one account per person,
 /// even when two pods see a new person at once.
 /// </summary>
 internal sealed class PostgreSqlUserStore : IUserStore
@@ -118,9 +118,55 @@ internal sealed class PostgreSqlUserStore : IUserStore
                 cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task TouchSessionAsync(UserSession userSession, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var updated = await filyDbContext.UserSessions
+            .Where(s => s.Id == userSession.Id && s.LastActive < userSession.LastActive)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastActive, userSession.LastActive).SetProperty(u => u.Client, userSession.Client), cancellationToken);
+        if (updated == 0)
+        {
+            filyDbContext.UserSessions.Add(userSession);
+            try
+            {
+                await filyDbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // It exists already with a later time, or another pod added it at the same time.
+            }
+        }
+
+        await filyDbContext.Users
+            .Where(u => u.Id == userSession.UserId && u.LastActive < userSession.LastActive)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastActive, userSession.LastActive), cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<UserSession>> GetSessionsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.UserSessions.AsNoTracking().Where(s => s.UserId == userId).OrderByDescending(s => s.LastActive).ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task RemoveSessionAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await filyDbContext.UserSessions.Where(s => s.Id == sessionId).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<int> RemoveIdleSessionsAsync(DateTimeOffset lastActiveBefore, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.UserSessions.Where(s => s.LastActive < lastActiveBefore).ExecuteDeleteAsync(cancellationToken);
+    }
+
     private static Task<UserAccount?> FindAsync(FilyDbContext filyDbContext, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        return filyDbContext.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Issuer == userAccount.Issuer && u.Subject == userAccount.Subject, cancellationToken);
+        return filyDbContext.Users.AsNoTracking().SingleOrDefaultAsync(u => u.SignInPluginKey == userAccount.SignInPluginKey && u.ExternalId == userAccount.ExternalId, cancellationToken);
     }
 
     private static string ContainsPattern(string query)

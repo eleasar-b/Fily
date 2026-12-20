@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Claims;
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Host.Hosting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -27,12 +29,28 @@ internal static class SessionRevalidation
 
     private const string CheckedKey = "fily.checked";
 
-    /// <summary>Notes the time of sign-in as the last check.</summary>
+    /// <summary>
+    /// Notes the time of sign-in as the last check, which sign-in plug-in started the session, and a
+    /// new session id (<see cref="FilyClaimTypes.SessionId"/>).
+    /// </summary>
     /// <param name="cookieSigningInContext">The sign-in.</param>
     /// <returns>A completed task.</returns>
     public static Task OnSigningIn(CookieSigningInContext cookieSigningInContext)
     {
         cookieSigningInContext.Properties.Items[CheckedKey] = Now(cookieSigningInContext.HttpContext).ToString("O", CultureInfo.InvariantCulture);
+
+        if (cookieSigningInContext.Principal?.Identity is ClaimsIdentity sessionIdentity)
+        {
+            Replace(sessionIdentity, FilyClaimTypes.SessionId, Guid.NewGuid().ToString());
+        }
+
+        // shortcut: the one sign-in provider started the session; with a sign-in picker the picked one does.
+        var signInProvider = cookieSigningInContext.HttpContext.RequestServices.GetRequiredService<FilyStores>().FindSignInProvider();
+        if (signInProvider is not null && cookieSigningInContext.Principal?.Identity is ClaimsIdentity claimsIdentity)
+        {
+            Replace(claimsIdentity, FilyClaimTypes.SignInPlugin, FilyStores.SignInPluginKeyOf(signInProvider));
+        }
+
         return Task.CompletedTask;
     }
 
@@ -60,13 +78,50 @@ internal static class SessionRevalidation
         var signInProvider = httpContext.RequestServices.GetRequiredService<FilyStores>().FindSignInProvider();
         if (signInProvider is not null && !await signInProvider.RevalidateAsync(httpContext, cookieValidatePrincipalContext.Properties))
         {
+            var endedPrincipal = cookieValidatePrincipalContext.Principal; // RejectPrincipal clears it.
             cookieValidatePrincipalContext.RejectPrincipal();
             await httpContext.SignOutAsync(cookieValidatePrincipalContext.Scheme.Name);
+            await RemoveRecordAsync(httpContext, endedPrincipal);
             return;
         }
 
         cookieValidatePrincipalContext.Properties.Items[CheckedKey] = now.ToString("O", CultureInfo.InvariantCulture);
         cookieValidatePrincipalContext.ShouldRenew = true;
+    }
+
+    /// <summary>
+    /// Removes the record (<see cref="UserSession"/>) of a session that ended. A failure is only
+    /// logged: the session has ended anyway, and <see cref="SessionCleanup"/> removes the record later.
+    /// </summary>
+    /// <param name="httpContext">The request that ended the session.</param>
+    /// <param name="claimsPrincipal">The session's principal; one without a session id has no record.</param>
+    /// <returns>A task that completes when the record is removed.</returns>
+    public static async Task RemoveRecordAsync(HttpContext httpContext, ClaimsPrincipal? claimsPrincipal)
+    {
+        if (!Guid.TryParse(claimsPrincipal?.FindFirstValue(FilyClaimTypes.SessionId), out var sessionId))
+        {
+            return;
+        }
+
+        try
+        {
+            await httpContext.RequestServices.GetRequiredService<FilyStores>().Users.RemoveSessionAsync(sessionId, httpContext.RequestAborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            SessionLog.RemoveFailed(httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(SessionRevalidation)), ex);
+        }
+    }
+
+    private static void Replace(ClaimsIdentity claimsIdentity, string claimType, string value)
+    {
+        // A sign-in plug-in may not set the host's claims.
+        foreach (var claim in claimsIdentity.FindAll(claimType).ToList())
+        {
+            claimsIdentity.RemoveClaim(claim);
+        }
+
+        claimsIdentity.AddClaim(new Claim(claimType, value));
     }
 
     private static DateTimeOffset Now(HttpContext httpContext)
