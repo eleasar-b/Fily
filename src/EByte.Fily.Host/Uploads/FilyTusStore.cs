@@ -22,7 +22,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
     private readonly IMetadataStore _metadataStore;
     private readonly IUserStore _userStore;
     private readonly IBlobStore _blobStore;
-    private readonly FeatureRoles _featureRoles;
+    private readonly FeatureRoleLookup _featureRoleLookup;
     private readonly TimeProvider _timeProvider;
     private readonly QuotaPolicy _quotaPolicy;
     private readonly UserAccount _userAccount;
@@ -31,16 +31,16 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
     /// <param name="metadataStore">The metadata store.</param>
     /// <param name="userStore">The user store.</param>
     /// <param name="blobStore">The blob store.</param>
-    /// <param name="featureRoles">Finds the upload handler.</param>
+    /// <param name="featureRoleLookup">Finds the upload handler.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
     /// <param name="quotaPolicy">Decides how much storage the uploads' owners may use.</param>
     /// <param name="userAccount">The person who sent the request.</param>
-    public FilyTusStore(IMetadataStore metadataStore, IUserStore userStore, IBlobStore blobStore, FeatureRoles featureRoles, TimeProvider timeProvider, QuotaPolicy quotaPolicy, UserAccount userAccount)
+    public FilyTusStore(IMetadataStore metadataStore, IUserStore userStore, IBlobStore blobStore, FeatureRoleLookup featureRoleLookup, TimeProvider timeProvider, QuotaPolicy quotaPolicy, UserAccount userAccount)
     {
         _metadataStore = metadataStore;
         _userStore = userStore;
         _blobStore = blobStore;
-        _featureRoles = featureRoles;
+        _featureRoleLookup = featureRoleLookup;
         _timeProvider = timeProvider;
         _quotaPolicy = quotaPolicy;
         _userAccount = userAccount;
@@ -49,7 +49,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
     /// <inheritdoc />
     public async Task<string> CreateFileAsync(long uploadLength, string metadata, CancellationToken cancellationToken)
     {
-        var uploadValidation = await _featureRoles.Require<IUploadHandler>().ValidateAsync(Decode(metadata), _userAccount, cancellationToken);
+        var uploadValidation = await _featureRoleLookup.Require<IUploadHandler>().ValidateAsync(Decode(metadata), _userAccount, cancellationToken);
         if (uploadValidation.Problem is not null)
         {
             throw new TusStoreException(uploadValidation.Problem);
@@ -155,7 +155,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
         }
 
         var blobId = await _blobStore.CompleteUploadAsync(uploadSession.BlobUploadId, cancellationToken);
-        await _featureRoles.Require<IUploadHandler>().CompleteAsync(uploadSession, Decode(uploadSession.Metadata), blobId, cancellationToken);
+        await _featureRoleLookup.Require<IUploadHandler>().CompleteAsync(uploadSession, Decode(uploadSession.Metadata), blobId, cancellationToken);
     }
 
     private static Dictionary<string, string> Decode(string metadata)

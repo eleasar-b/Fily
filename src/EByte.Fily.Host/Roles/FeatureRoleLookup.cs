@@ -9,7 +9,7 @@ namespace EByte.Fily.Host.Roles;
 /// host. Feature plug-ins can be unloaded, so it looks them up on every call and never keeps them; call
 /// it where the service is used, not in a constructor.
 /// </summary>
-internal sealed class FeatureRoles
+internal sealed class FeatureRoleLookup
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly PluginHost _pluginHost;
@@ -17,7 +17,7 @@ internal sealed class FeatureRoles
     /// <summary>Creates the lookup.</summary>
     /// <param name="serviceProvider">The host's services; one registered there wins, as tests do.</param>
     /// <param name="pluginHost">The plug-in host.</param>
-    public FeatureRoles(IServiceProvider serviceProvider, PluginHost pluginHost)
+    public FeatureRoleLookup(IServiceProvider serviceProvider, PluginHost pluginHost)
     {
         _serviceProvider = serviceProvider;
         _pluginHost = pluginHost;

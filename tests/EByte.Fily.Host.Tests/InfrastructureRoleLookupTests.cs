@@ -14,7 +14,7 @@ using Xunit;
 namespace EByte.Fily.Host.Tests;
 
 /// <summary>Tests of the binding of the infrastructure roles, which the host reads from the roles' interfaces.</summary>
-public sealed class InfrastructureBindingTests
+public sealed class InfrastructureRoleLookupTests
 {
     /// <summary>Every interface of a role that exactly one plug-in fills is bound, except those the host provides itself.</summary>
     [Fact]
@@ -26,8 +26,8 @@ public sealed class InfrastructureBindingTests
             typeof(IMetadataStore), typeof(IPluginDataProvider), typeof(IPluginStateStore), typeof(IUserStore),
         ];
 
-        Assert.Equal(expected.OrderBy(t => t.FullName, StringComparer.Ordinal), InfrastructureBinding.RoleTypes);
-        Assert.DoesNotContain(typeof(IPluginDataStore), InfrastructureBinding.RoleTypes);
+        Assert.Equal(expected.OrderBy(t => t.FullName, StringComparer.Ordinal), InfrastructureRoleLookup.RoleTypes);
+        Assert.DoesNotContain(typeof(IPluginDataStore), InfrastructureRoleLookup.RoleTypes);
     }
 
     /// <summary>
@@ -43,10 +43,10 @@ public sealed class InfrastructureBindingTests
         Assert.Null(serviceProvider.GetService<IPluginStateStore>());
         Assert.Null(serviceProvider.GetService<IPluginDataProvider>());
         Assert.Null(serviceProvider.GetService<IDataProtectionKeyStore>());
-        var infrastructureBinding = serviceProvider.GetRequiredService<InfrastructureBinding>();
-        Assert.Same(filyTestServer.PluginStateStore, infrastructureBinding.Get<IPluginStateStore>());
+        var infrastructureRoleLookup = serviceProvider.GetRequiredService<InfrastructureRoleLookup>();
+        Assert.Same(filyTestServer.PluginStateStore, infrastructureRoleLookup.Get<IPluginStateStore>());
         var metadataStore = serviceProvider.GetRequiredService<IMetadataStore>();
         Assert.IsAssignableFrom<LazyRoleProxy>(metadataStore);
-        Assert.Same(filyTestServer.MetadataStore, infrastructureBinding.Get<IMetadataStore>());
+        Assert.Same(filyTestServer.MetadataStore, infrastructureRoleLookup.Get<IMetadataStore>());
     }
 }

@@ -22,7 +22,7 @@ internal sealed class UserAccountMiddleware
 
     private readonly RequestDelegate _next;
     private readonly IUserStore _userStore;
-    private readonly FeatureRoles _featureRoles;
+    private readonly FeatureRoleLookup _featureRoleLookup;
     private readonly TimeProvider _timeProvider;
     private readonly IMemoryCache _memoryCache;
     private readonly string _adminGroup;
@@ -30,16 +30,16 @@ internal sealed class UserAccountMiddleware
     /// <summary>Creates the middleware.</summary>
     /// <param name="next">The rest of the pipeline.</param>
     /// <param name="userStore">The user store.</param>
-    /// <param name="featureRoles">Finds the sign-in provider.</param>
+    /// <param name="featureRoleLookup">Finds the sign-in provider.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
     /// <param name="memoryCache">Remembers which sessions this pod has recorded lately, so most requests write nothing.</param>
     /// <param name="configuration">The application's configuration, for the admin group.</param>
-    public UserAccountMiddleware(RequestDelegate next, IUserStore userStore, FeatureRoles featureRoles, TimeProvider timeProvider, IMemoryCache memoryCache, IConfiguration configuration)
+    public UserAccountMiddleware(RequestDelegate next, IUserStore userStore, FeatureRoleLookup featureRoleLookup, TimeProvider timeProvider, IMemoryCache memoryCache, IConfiguration configuration)
     {
         _memoryCache = memoryCache;
         _next = next;
         _userStore = userStore;
-        _featureRoles = featureRoles;
+        _featureRoleLookup = featureRoleLookup;
         _timeProvider = timeProvider;
         _adminGroup = configuration[UserSettings.AdminGroup] is { Length: > 0 } adminGroup ? adminGroup : UserSettings.DefaultAdminGroup;
     }
@@ -74,7 +74,7 @@ internal sealed class UserAccountMiddleware
 
         // Sessions from before the claim existed came from the one sign-in provider there is.
         var signInPluginKey = claimsPrincipal.FindFirstValue(FilyClaimTypes.SignInPlugin)
-            ?? (_featureRoles.Find<ISignInProvider>() is { } signInProvider ? FeatureRoles.PluginKeyOf(signInProvider) : null)
+            ?? (_featureRoleLookup.Find<ISignInProvider>() is { } signInProvider ? FeatureRoleLookup.PluginKeyOf(signInProvider) : null)
             ?? throw new InvalidOperationException($"The session has no '{FilyClaimTypes.SignInPlugin}' claim.");
         var name = claimsPrincipal.FindFirstValue(FilyClaimTypes.Name) ?? claimsPrincipal.Identity?.Name ?? externalId;
         var email = claimsPrincipal.FindFirstValue(FilyClaimTypes.Email);

@@ -29,9 +29,9 @@ internal sealed class PluginManager : BackgroundService
     private static readonly TimeSpan _collectionTimeout = TimeSpan.FromSeconds(10);
 
     private readonly PluginHost _pluginHost;
-    private readonly InfrastructureBinding _infrastructureBinding;
+    private readonly InfrastructureRoleLookup _infrastructureRoleLookup;
     private readonly IEventBus _eventBus;
-    private readonly FeatureRoles _featureRoles;
+    private readonly FeatureRoleLookup _featureRoleLookup;
     private readonly IConfiguration _configuration;
     private readonly ILogger<PluginManager> _logger;
     private readonly SemaphoreSlim _signal = new(0);
@@ -42,18 +42,18 @@ internal sealed class PluginManager : BackgroundService
 
     /// <summary>Creates the manager.</summary>
     /// <param name="pluginHost">The plug-in host.</param>
-    /// <param name="infrastructureBinding">Gives the store of the plug-in states.</param>
+    /// <param name="infrastructureRoleLookup">Gives the store of the plug-in states.</param>
     /// <param name="eventBus">The event bus, for changes made on other pods.</param>
-    /// <param name="featureRoles">Finds the sign-in provider, for the start check.</param>
+    /// <param name="featureRoleLookup">Finds the sign-in provider, for the start check.</param>
     /// <param name="configuration">The configuration, for the plug-in folder and the plug-ins the deployment switches off.</param>
     /// <param name="hostEnvironment">The host environment, for the plug-in folder.</param>
     /// <param name="logger">The logger.</param>
-    public PluginManager(PluginHost pluginHost, InfrastructureBinding infrastructureBinding, IEventBus eventBus, FeatureRoles featureRoles, IConfiguration configuration, IHostEnvironment hostEnvironment, ILogger<PluginManager> logger)
+    public PluginManager(PluginHost pluginHost, InfrastructureRoleLookup infrastructureRoleLookup, IEventBus eventBus, FeatureRoleLookup featureRoleLookup, IConfiguration configuration, IHostEnvironment hostEnvironment, ILogger<PluginManager> logger)
     {
         _pluginHost = pluginHost;
-        _infrastructureBinding = infrastructureBinding;
+        _infrastructureRoleLookup = infrastructureRoleLookup;
         _eventBus = eventBus;
-        _featureRoles = featureRoles;
+        _featureRoleLookup = featureRoleLookup;
         _configuration = configuration;
         _logger = logger;
         PluginDirectory = Hosting.PluginDirectory.Resolve(configuration, hostEnvironment);
@@ -68,7 +68,7 @@ internal sealed class PluginManager : BackgroundService
     public string InstanceName { get; }
 
     /// <summary>Gets the store of the plug-ins page's states, which only the host may use.</summary>
-    public IPluginStateStore PluginStates => _infrastructureBinding.Get<IPluginStateStore>();
+    public IPluginStateStore PluginStates => _infrastructureRoleLookup.Get<IPluginStateStore>();
 
     /// <summary>Reads every installed plug-in, loaded or not; contract packages and unreadable folders are left out.</summary>
     /// <returns>The plug-ins.</returns>
@@ -179,7 +179,7 @@ internal sealed class PluginManager : BackgroundService
             }
         }
 
-        if (ApplyAsync(CancellationToken.None).GetAwaiter().GetResult() is { } pluginException && _featureRoles.Find<ISignInProvider>() is null)
+        if (ApplyAsync(CancellationToken.None).GetAwaiter().GetResult() is { } pluginException && _featureRoleLookup.Find<ISignInProvider>() is null)
         {
             throw pluginException;
         }

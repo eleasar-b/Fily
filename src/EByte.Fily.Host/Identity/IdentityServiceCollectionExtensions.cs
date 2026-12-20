@@ -23,10 +23,10 @@ internal static class IdentityServiceCollectionExtensions
     {
         services.AddDataProtection().SetApplicationName("Fily");
         services.AddSingleton(serviceProvider => KeyEncryptionKeyRing.Load(serviceProvider.GetRequiredService<IConfiguration>()));
-        services.AddOptions<KeyManagementOptions>().Configure<InfrastructureBinding, KeyEncryptionKeyRing>((keyManagementOptions, infrastructureBinding, keyEncryptionKeyRing) =>
+        services.AddOptions<KeyManagementOptions>().Configure<InfrastructureRoleLookup, KeyEncryptionKeyRing>((keyManagementOptions, infrastructureRoleLookup, keyEncryptionKeyRing) =>
         {
             // Every pod uses the same keys from the database plug-in's store, so each accepts every pod's cookies.
-            keyManagementOptions.XmlRepository = (IDataProtectionKeyStore)infrastructureBinding.Proxy(typeof(IDataProtectionKeyStore));
+            keyManagementOptions.XmlRepository = (IDataProtectionKeyStore)infrastructureRoleLookup.Proxy(typeof(IDataProtectionKeyStore));
             keyManagementOptions.XmlEncryptor = new AesGcmXmlEncryptor(keyEncryptionKeyRing.Current);
         });
         // First of all hosted services: Data Protection's own one loads the key ring at start, and a ring

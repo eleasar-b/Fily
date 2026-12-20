@@ -22,7 +22,7 @@ internal sealed class DataProtectionKeyMaintenance : BackgroundService
     private readonly IKeyManager _keyManager;
     private readonly KeyEncryptionKeyRing _keyEncryptionKeyRing;
     private readonly ILeaseProvider _leaseProvider;
-    private readonly InfrastructureBinding _infrastructureBinding;
+    private readonly InfrastructureRoleLookup _infrastructureRoleLookup;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<DataProtectionKeyMaintenance> _logger;
 
@@ -30,21 +30,21 @@ internal sealed class DataProtectionKeyMaintenance : BackgroundService
     /// <param name="keyManager">The Data Protection key manager.</param>
     /// <param name="keyEncryptionKeyRing">The configured key encryption keys.</param>
     /// <param name="leaseProvider">The lease provider.</param>
-    /// <param name="infrastructureBinding">Gives the store of the keys.</param>
+    /// <param name="infrastructureRoleLookup">Gives the store of the keys.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="logger">Logs what changed.</param>
     public DataProtectionKeyMaintenance(
         IKeyManager keyManager,
         KeyEncryptionKeyRing keyEncryptionKeyRing,
         ILeaseProvider leaseProvider,
-        InfrastructureBinding infrastructureBinding,
+        InfrastructureRoleLookup infrastructureRoleLookup,
         TimeProvider timeProvider,
         ILogger<DataProtectionKeyMaintenance> logger)
     {
         _keyManager = keyManager;
         _keyEncryptionKeyRing = keyEncryptionKeyRing;
         _leaseProvider = leaseProvider;
-        _infrastructureBinding = infrastructureBinding;
+        _infrastructureRoleLookup = infrastructureRoleLookup;
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -172,7 +172,7 @@ internal sealed class DataProtectionKeyMaintenance : BackgroundService
     /// <summary>Maps every stored key's id to the id of the KEK that encrypts it, or <see langword="null"/> if it is unencrypted.</summary>
     private Dictionary<Guid, string?> ReadKeyEncryptionKeyIds()
     {
-        return _infrastructureBinding.Get<IDataProtectionKeyStore>().GetAllElements()
+        return _infrastructureRoleLookup.Get<IDataProtectionKeyStore>().GetAllElements()
             .Where(e => e.Name == "key" && e.Attribute("id") is not null)
             .GroupBy(e => (Guid)e.Attribute("id")!)
             .ToDictionary(

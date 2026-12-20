@@ -9,19 +9,19 @@ namespace EByte.Fily.Host.Roles;
 /// plug-in fills, such as the metadata store or the blob store), for every interface of those roles.
 /// They are checked and bound once, after the infrastructure plug-ins have loaded; those plug-ins are
 /// never unloaded, so keeping them is safe. Until then, and for host and plug-ins alike, the host's
-/// container holds proxies that forward to this binding. <see cref="InfrastructureOverrides"/> in the
+/// container holds proxies that forward to this lookup. <see cref="InfrastructureOverrides"/> in the
 /// host's container win, which tests use to put in fakes.
 /// </summary>
-internal sealed class InfrastructureBinding
+internal sealed class InfrastructureRoleLookup
 {
     private readonly PluginHost _pluginHost;
     private readonly InfrastructureOverrides _infrastructureOverrides;
     private Dictionary<Type, object>? _services;
 
-    /// <summary>Creates the binding; it is usable once <see cref="Bind"/> has run.</summary>
+    /// <summary>Creates the lookup; it is usable once <see cref="Bind"/> has run.</summary>
     /// <param name="pluginHost">The plug-in host.</param>
     /// <param name="infrastructureOverrides">Services that tests put in place of the plug-ins' ones.</param>
-    public InfrastructureBinding(PluginHost pluginHost, InfrastructureOverrides? infrastructureOverrides = null)
+    public InfrastructureRoleLookup(PluginHost pluginHost, InfrastructureOverrides? infrastructureOverrides = null)
     {
         _pluginHost = pluginHost;
         _infrastructureOverrides = infrastructureOverrides ?? new InfrastructureOverrides();

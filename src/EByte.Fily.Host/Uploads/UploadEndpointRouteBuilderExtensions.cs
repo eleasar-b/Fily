@@ -27,7 +27,7 @@ internal static class UploadEndpointRouteBuilderExtensions
                 serviceProvider.GetRequiredService<IMetadataStore>(),
                 serviceProvider.GetRequiredService<IUserStore>(),
                 serviceProvider.GetRequiredService<IBlobStore>(),
-                serviceProvider.GetRequiredService<FeatureRoles>(),
+                serviceProvider.GetRequiredService<FeatureRoleLookup>(),
                 serviceProvider.GetRequiredService<TimeProvider>(),
                 serviceProvider.GetRequiredService<QuotaPolicy>(),
                 httpContext.GetUserAccount());

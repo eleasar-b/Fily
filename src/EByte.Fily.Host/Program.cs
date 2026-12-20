@@ -67,7 +67,7 @@ pluginHost.LoadPluginsFrom(
     webApplication.Logger,
     () =>
     {
-        webApplication.Services.GetRequiredService<InfrastructureBinding>().Bind(roleSelection);
+        webApplication.Services.GetRequiredService<InfrastructureRoleLookup>().Bind(roleSelection);
         // Such as loading the saved settings, which the feature plug-ins read while they load.
         pluginHost.RunInfrastructureInitializers();
     },

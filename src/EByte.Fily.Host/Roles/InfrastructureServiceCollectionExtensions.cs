@@ -14,27 +14,27 @@ namespace EByte.Fily.Host.Roles;
 internal static class InfrastructureServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the binding, a proxy for every interface of an infrastructure role that plug-ins may
+    /// Registers the lookup of infrastructure roles, a proxy for every interface of an infrastructure role that plug-ins may
     /// see (Fily's contracts are shared, so Splicer hands them to every plug-in), and the lookup of
     /// feature roles. Interfaces with <see cref="HostOnlyAttribute"/> get no registration; the host
-    /// takes them from <see cref="InfrastructureBinding"/>.
+    /// takes them from <see cref="InfrastructureRoleLookup"/>.
     /// </summary>
     /// <param name="services">The host's services.</param>
     public static void AddFilyRoles(this IServiceCollection services)
     {
-        services.AddSingleton<InfrastructureBinding>();
+        services.AddSingleton<InfrastructureRoleLookup>();
         // Ends a plug-in's subscriptions when it is unloaded, so it takes the place of the plain proxy.
         services.AddSingleton<IEventBus>(serviceProvider =>
         {
-            var infrastructureBinding = serviceProvider.GetRequiredService<InfrastructureBinding>();
-            return new PluginEventBus(() => infrastructureBinding.Get<IEventBus>());
+            var infrastructureRoleLookup = serviceProvider.GetRequiredService<InfrastructureRoleLookup>();
+            return new PluginEventBus(() => infrastructureRoleLookup.Get<IEventBus>());
         });
-        foreach (var roleType in InfrastructureBinding.RoleTypes.Where(t => t.GetCustomAttribute<HostOnlyAttribute>() is null))
+        foreach (var roleType in InfrastructureRoleLookup.RoleTypes.Where(t => t.GetCustomAttribute<HostOnlyAttribute>() is null))
         {
-            services.TryAddSingleton(roleType, serviceProvider => serviceProvider.GetRequiredService<InfrastructureBinding>().Proxy(roleType));
+            services.TryAddSingleton(roleType, serviceProvider => serviceProvider.GetRequiredService<InfrastructureRoleLookup>().Proxy(roleType));
         }
 
-        services.AddSingleton<FeatureRoles>();
+        services.AddSingleton<FeatureRoleLookup>();
     }
 
     /// <summary>Gives each plug-in a data store of its own, bound to its key, on the database plug-in's store of all plug-ins' data.</summary>
@@ -54,7 +54,7 @@ internal static class InfrastructureServiceCollectionExtensions
     /// <returns>The store; it keeps nothing of the plug-in.</returns>
     public static IPluginDataStore CreatePluginDataStore(IServiceProvider hostServiceProvider, string pluginKey)
     {
-        var infrastructureBinding = hostServiceProvider.GetRequiredService<InfrastructureBinding>();
-        return new PluginDataStore(pluginKey, () => infrastructureBinding.Get<IPluginDataProvider>());
+        var infrastructureRoleLookup = hostServiceProvider.GetRequiredService<InfrastructureRoleLookup>();
+        return new PluginDataStore(pluginKey, () => infrastructureRoleLookup.Get<IPluginDataProvider>());
     }
 }
