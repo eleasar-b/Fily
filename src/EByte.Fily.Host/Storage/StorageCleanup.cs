@@ -1,6 +1,7 @@
 using System.Globalization;
+using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Metadata;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Contracts.Storage;
 
 namespace EByte.Fily.Host.Storage;
 
@@ -17,19 +18,25 @@ internal sealed class StorageCleanup : BackgroundService
     // A copy that read its source just before the source was removed still finds the blob.
     private static readonly TimeSpan _orphanGracePeriod = TimeSpan.FromHours(1);
 
-    private readonly FilyStores _filyStores;
+    private readonly ILeaseProvider _leaseProvider;
+    private readonly IMetadataStore _metadataStore;
+    private readonly IBlobStore _blobStore;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<StorageCleanup> _logger;
     private readonly TimeSpan _trashRetention;
 
     /// <summary>Creates the cleanup.</summary>
-    /// <param name="filyStores">The stores.</param>
+    /// <param name="leaseProvider">The lease provider.</param>
+    /// <param name="metadataStore">The metadata store.</param>
+    /// <param name="blobStore">The blob store.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="configuration">The application's configuration, for the trash retention.</param>
     /// <param name="logger">Logs runs.</param>
-    public StorageCleanup(FilyStores filyStores, TimeProvider timeProvider, IConfiguration configuration, ILogger<StorageCleanup> logger)
+    public StorageCleanup(ILeaseProvider leaseProvider, IMetadataStore metadataStore, IBlobStore blobStore, TimeProvider timeProvider, IConfiguration configuration, ILogger<StorageCleanup> logger)
     {
-        _filyStores = filyStores;
+        _leaseProvider = leaseProvider;
+        _metadataStore = metadataStore;
+        _blobStore = blobStore;
         _timeProvider = timeProvider;
         _logger = logger;
         var value = configuration[StorageSettings.TrashRetentionDays];
@@ -44,22 +51,21 @@ internal sealed class StorageCleanup : BackgroundService
     /// <returns>How many trashed nodes were removed and how many blobs were deleted.</returns>
     public async Task<(int NodeCount, int BlobCount)> RunOnceAsync(CancellationToken cancellationToken)
     {
-        await using var lease = await _filyStores.Leases.TryAcquireAsync("storage:cleanup", cancellationToken);
+        await using var lease = await _leaseProvider.TryAcquireAsync("storage:cleanup", cancellationToken);
         if (lease is null)
         {
             return (0, 0);
         }
 
-        var metadata = _filyStores.Metadata;
         var now = _timeProvider.GetUtcNow();
         var nodeCount = 0;
         IReadOnlyList<Node> nodes;
         do
         {
-            nodes = await metadata.GetExpiredTrashAsync(now - _trashRetention, BatchSize, cancellationToken);
+            nodes = await _metadataStore.GetExpiredTrashAsync(now - _trashRetention, BatchSize, cancellationToken);
             foreach (var node in nodes)
             {
-                await metadata.RemoveNodeAsync(node.Id, now, cancellationToken);
+                await _metadataStore.RemoveNodeAsync(node.Id, now, cancellationToken);
                 nodeCount++;
             }
         }
@@ -69,12 +75,12 @@ internal sealed class StorageCleanup : BackgroundService
         IReadOnlyList<string> blobIds;
         do
         {
-            blobIds = await metadata.GetOrphanedBlobsAsync(now - _orphanGracePeriod, BatchSize, cancellationToken);
+            blobIds = await _metadataStore.GetOrphanedBlobsAsync(now - _orphanGracePeriod, BatchSize, cancellationToken);
             foreach (var blobId in blobIds)
             {
                 // Blob first: if the pod dies in between, the next run finds the entry again.
-                await _filyStores.Blobs.DeleteAsync(blobId, cancellationToken);
-                await metadata.RemoveOrphanedBlobAsync(blobId, cancellationToken);
+                await _blobStore.DeleteAsync(blobId, cancellationToken);
+                await _metadataStore.RemoveOrphanedBlobAsync(blobId, cancellationToken);
                 blobCount++;
             }
         }

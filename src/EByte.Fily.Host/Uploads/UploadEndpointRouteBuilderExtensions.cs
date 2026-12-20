@@ -1,5 +1,7 @@
 using EByte.Fily.Contracts.Identity;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Storage;
+using EByte.Fily.Host.Roles;
 using EByte.Fily.Host.Users;
 using tusdotnet;
 using tusdotnet.Models;
@@ -22,7 +24,10 @@ internal static class UploadEndpointRouteBuilderExtensions
         {
             var serviceProvider = httpContext.RequestServices;
             var filyTusStore = new FilyTusStore(
-                serviceProvider.GetRequiredService<FilyStores>(),
+                serviceProvider.GetRequiredService<IMetadataStore>(),
+                serviceProvider.GetRequiredService<IUserStore>(),
+                serviceProvider.GetRequiredService<IBlobStore>(),
+                serviceProvider.GetRequiredService<FeatureRoleLookup>(),
                 serviceProvider.GetRequiredService<TimeProvider>(),
                 serviceProvider.GetRequiredService<QuotaPolicy>(),
                 httpContext.GetUserAccount());

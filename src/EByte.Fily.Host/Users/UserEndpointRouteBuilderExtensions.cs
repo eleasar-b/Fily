@@ -1,5 +1,5 @@
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
-using EByte.Fily.Host.Hosting;
 
 namespace EByte.Fily.Host.Users;
 
@@ -12,7 +12,7 @@ internal static class UserEndpointRouteBuilderExtensions
     /// <param name="endpoints">The application's endpoint route builder.</param>
     public static void MapUsers(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/directory", async (string? query, FilyStores filyStores, CancellationToken cancellationToken) =>
+        endpoints.MapGet("/api/directory", async (string? query, IUserStore userStore, CancellationToken cancellationToken) =>
         {
             query = query?.Trim() ?? "";
             if (query.Length < 2)
@@ -20,7 +20,6 @@ internal static class UserEndpointRouteBuilderExtensions
                 return Array.Empty<DirectoryEntry>();
             }
 
-            var userStore = filyStores.Users;
             var userAccounts = await userStore.SearchUsersAsync(query, DirectoryLimit, cancellationToken);
             var groups = await userStore.SearchGroupsAsync(query, DirectoryLimit, cancellationToken);
             return groups.Select(g => new DirectoryEntry(nameof(PrincipalKind.Group), g, g, null))

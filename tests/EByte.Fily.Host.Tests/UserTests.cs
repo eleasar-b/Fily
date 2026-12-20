@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Host.Identity;
 using EByte.Fily.Host.Tests.Fakes;
 using EByte.Fily.Host.Uploads;
@@ -43,7 +44,7 @@ public sealed class UserTests
     {
         using var filyTestServer = new FilyTestServer();
 
-        await StorageUsageScenario.AssertSplitsStorageAsync(filyTestServer.Services.GetRequiredService<FilyStores>().Metadata);
+        await StorageUsageScenario.AssertSplitsStorageAsync(filyTestServer.Services.GetRequiredService<IMetadataStore>());
     }
 
     /// <summary>The fake user store records sessions as the PostgreSQL plug-in does.</summary>
@@ -65,7 +66,7 @@ public sealed class UserTests
         using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider };
         using var httpClient = filyTestServer.CreateClient();
         httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("TestBrowser/1.0");
-        var userStore = filyTestServer.Services.GetRequiredService<FilyStores>().Users;
+        var userStore = filyTestServer.Services.GetRequiredService<IUserStore>();
 
         (await httpClient.GetAsync("/api/me")).Dispose();
         var userAccount = Assert.Single(await userStore.GetAllUsersAsync(CancellationToken.None));

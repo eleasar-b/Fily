@@ -1,5 +1,7 @@
 using System.Xml.Linq;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.DataProtection;
+using EByte.Fily.Host.Roles;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 
 namespace EByte.Fily.Host.DataProtection;
@@ -19,26 +21,30 @@ internal sealed class DataProtectionKeyMaintenance : BackgroundService
 
     private readonly IKeyManager _keyManager;
     private readonly KeyEncryptionKeyRing _keyEncryptionKeyRing;
-    private readonly FilyStores _filyStores;
+    private readonly ILeaseProvider _leaseProvider;
+    private readonly InfrastructureRoleLookup _infrastructureRoleLookup;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<DataProtectionKeyMaintenance> _logger;
 
     /// <summary>Creates the maintenance.</summary>
     /// <param name="keyManager">The Data Protection key manager.</param>
     /// <param name="keyEncryptionKeyRing">The configured key encryption keys.</param>
-    /// <param name="filyStores">The stores, for the lease and the stored keys.</param>
+    /// <param name="leaseProvider">The lease provider.</param>
+    /// <param name="infrastructureRoleLookup">Gives the store of the keys.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="logger">Logs what changed.</param>
     public DataProtectionKeyMaintenance(
         IKeyManager keyManager,
         KeyEncryptionKeyRing keyEncryptionKeyRing,
-        FilyStores filyStores,
+        ILeaseProvider leaseProvider,
+        InfrastructureRoleLookup infrastructureRoleLookup,
         TimeProvider timeProvider,
         ILogger<DataProtectionKeyMaintenance> logger)
     {
         _keyManager = keyManager;
         _keyEncryptionKeyRing = keyEncryptionKeyRing;
-        _filyStores = filyStores;
+        _leaseProvider = leaseProvider;
+        _infrastructureRoleLookup = infrastructureRoleLookup;
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -64,12 +70,12 @@ internal sealed class DataProtectionKeyMaintenance : BackgroundService
     {
         ThrowIfKeyEncryptionKeyMissing();
 
-        var lease = await _filyStores.Leases.TryAcquireAsync(LeaseName, cancellationToken);
+        var lease = await _leaseProvider.TryAcquireAsync(LeaseName, cancellationToken);
         while (lease is null && waitForLease)
         {
             // Another pod is at it; wait, so this pod sees its new default key before the first request.
             await Task.Delay(TimeSpan.FromSeconds(1), _timeProvider, cancellationToken);
-            lease = await _filyStores.Leases.TryAcquireAsync(LeaseName, cancellationToken);
+            lease = await _leaseProvider.TryAcquireAsync(LeaseName, cancellationToken);
         }
 
         if (lease is null)
@@ -166,7 +172,7 @@ internal sealed class DataProtectionKeyMaintenance : BackgroundService
     /// <summary>Maps every stored key's id to the id of the KEK that encrypts it, or <see langword="null"/> if it is unencrypted.</summary>
     private Dictionary<Guid, string?> ReadKeyEncryptionKeyIds()
     {
-        return _filyStores.DataProtectionKeys.GetAllElements()
+        return _infrastructureRoleLookup.Get<IDataProtectionKeyStore>().GetAllElements()
             .Where(e => e.Name == "key" && e.Attribute("id") is not null)
             .GroupBy(e => (Guid)e.Attribute("id")!)
             .ToDictionary(

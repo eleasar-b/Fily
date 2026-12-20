@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Roles;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
@@ -22,22 +22,25 @@ internal sealed class UserAccountMiddleware
     private const int MaxClientLength = 512;
 
     private readonly RequestDelegate _next;
-    private readonly FilyStores _filyStores;
+    private readonly IUserStore _userStore;
+    private readonly FeatureRoleLookup _featureRoleLookup;
     private readonly TimeProvider _timeProvider;
     private readonly IMemoryCache _memoryCache;
     private readonly string _adminGroup;
 
     /// <summary>Creates the middleware.</summary>
     /// <param name="next">The rest of the pipeline.</param>
-    /// <param name="filyStores">Finds the user store.</param>
+    /// <param name="userStore">The user store.</param>
+    /// <param name="featureRoleLookup">Finds the sign-in provider.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
     /// <param name="memoryCache">Remembers which sessions this pod has recorded lately, so most requests write nothing.</param>
     /// <param name="userSettings">The settings of accounts, for the admin group.</param>
-    public UserAccountMiddleware(RequestDelegate next, FilyStores filyStores, TimeProvider timeProvider, IMemoryCache memoryCache, IOptions<UserSettings> userSettings)
+    public UserAccountMiddleware(RequestDelegate next, IUserStore userStore, FeatureRoleLookup featureRoleLookup, TimeProvider timeProvider, IMemoryCache memoryCache, IOptions<UserSettings> userSettings)
     {
         _memoryCache = memoryCache;
         _next = next;
-        _filyStores = filyStores;
+        _userStore = userStore;
+        _featureRoleLookup = featureRoleLookup;
         _timeProvider = timeProvider;
         _adminGroup = userSettings.Value.AdminGroup is { Length: > 0 } adminGroup ? adminGroup : UserSettings.DefaultAdminGroup;
     }
@@ -72,21 +75,20 @@ internal sealed class UserAccountMiddleware
 
         // Sessions from before the claim existed came from the one sign-in provider there is.
         var signInPluginKey = claimsPrincipal.FindFirstValue(FilyClaimTypes.SignInPlugin)
-            ?? (_filyStores.FindSignInProvider() is { } signInProvider ? FilyStores.SignInPluginKeyOf(signInProvider) : null)
+            ?? (_featureRoleLookup.Find<ISignInProvider>() is { } signInProvider ? FeatureRoleLookup.PluginKeyOf(signInProvider) : null)
             ?? throw new InvalidOperationException($"The session has no '{FilyClaimTypes.SignInPlugin}' claim.");
         var name = claimsPrincipal.FindFirstValue(FilyClaimTypes.Name) ?? claimsPrincipal.Identity?.Name ?? externalId;
         var email = claimsPrincipal.FindFirstValue(FilyClaimTypes.Email);
         string[] groups = [.. claimsPrincipal.FindAll(FilyClaimTypes.Groups).Select(c => c.Value).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         var isAdmin = groups.Contains(_adminGroup, StringComparer.Ordinal);
 
-        var userStore = _filyStores.Users;
         var now = _timeProvider.GetUtcNow();
         var candidate = new UserAccount(Guid.NewGuid(), signInPluginKey, externalId, name, email, groups, isAdmin, false, null, now, now);
-        var userAccount = await userStore.GetOrAddUserAsync(candidate, cancellationToken);
+        var userAccount = await _userStore.GetOrAddUserAsync(candidate, cancellationToken);
         if (userAccount.Name != name || userAccount.Email != email || userAccount.IsAdmin != isAdmin || !userAccount.Groups.SequenceEqual(groups))
         {
             userAccount = userAccount with { Name = name, Email = email, Groups = groups, IsAdmin = isAdmin };
-            await userStore.UpdateProfileAsync(userAccount, cancellationToken);
+            await _userStore.UpdateProfileAsync(userAccount, cancellationToken);
         }
 
         return userAccount;
@@ -104,7 +106,7 @@ internal sealed class UserAccountMiddleware
 
         // Pods race harmlessly here: each writes a time within the precision.
         var client = httpContext.Request.Headers[HeaderNames.UserAgent].ToString() is { Length: > 0 } userAgent ? userAgent[..Math.Min(userAgent.Length, MaxClientLength)] : null;
-        await _filyStores.Users.TouchSessionAsync(new UserSession(sessionId, userAccount.Id, now, now, client), cancellationToken);
+        await _userStore.TouchSessionAsync(new UserSession(sessionId, userAccount.Id, now, now, client), cancellationToken);
         // The entry's own expiry only bounds the cache; the comparison above goes by TimeProvider.
         _memoryCache.Set(sessionId, now, LastActivePrecision);
     }

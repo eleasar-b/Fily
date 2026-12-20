@@ -1,6 +1,5 @@
 using System.Globalization;
 using EByte.Fily.Contracts.Identity;
-using EByte.Fily.Host.Hosting;
 
 namespace EByte.Fily.Host.Users;
 
@@ -61,7 +60,7 @@ internal static class AdminUserEndpointRouteBuilderExtensions
             return await adminUsers.GetAsync(userId, cancellationToken) is { } adminUser ? Results.Ok(adminUser) : Results.NotFound();
         });
 
-        admin.MapPut("/users/{userId:guid}/quota", async (Guid userId, SetQuotaRequest setQuotaRequest, FilyStores filyStores, AdminUsers adminUsers, CancellationToken cancellationToken) =>
+        admin.MapPut("/users/{userId:guid}/quota", async (Guid userId, SetQuotaRequest setQuotaRequest, IUserStore userStore, AdminUsers adminUsers, CancellationToken cancellationToken) =>
         {
             long? quotaBytes = setQuotaRequest.Kind switch
             {
@@ -74,22 +73,22 @@ internal static class AdminUserEndpointRouteBuilderExtensions
                 return Results.Problem("A custom quota needs a number of bytes, zero or more.", statusCode: StatusCodes.Status400BadRequest);
             }
 
-            return await UpdateAsync(userId, u => u with { QuotaBytes = quotaBytes }, filyStores, adminUsers, cancellationToken);
+            return await UpdateAsync(userId, u => u with { QuotaBytes = quotaBytes }, userStore, adminUsers, cancellationToken);
         });
 
-        admin.MapPost("/users/{userId:guid}/disable", async (Guid userId, HttpContext httpContext, FilyStores filyStores, AdminUsers adminUsers, CancellationToken cancellationToken) =>
+        admin.MapPost("/users/{userId:guid}/disable", async (Guid userId, HttpContext httpContext, IUserStore userStore, AdminUsers adminUsers, CancellationToken cancellationToken) =>
         {
             if (userId == httpContext.GetUserAccount().Id)
             {
                 return Results.Problem("You cannot disable your own account.", statusCode: StatusCodes.Status400BadRequest);
             }
 
-            return await UpdateAsync(userId, u => u with { IsDisabled = true }, filyStores, adminUsers, cancellationToken);
+            return await UpdateAsync(userId, u => u with { IsDisabled = true }, userStore, adminUsers, cancellationToken);
         });
 
-        admin.MapPost("/users/{userId:guid}/enable", async (Guid userId, FilyStores filyStores, AdminUsers adminUsers, CancellationToken cancellationToken) =>
+        admin.MapPost("/users/{userId:guid}/enable", async (Guid userId, IUserStore userStore, AdminUsers adminUsers, CancellationToken cancellationToken) =>
         {
-            return await UpdateAsync(userId, u => u with { IsDisabled = false }, filyStores, adminUsers, cancellationToken);
+            return await UpdateAsync(userId, u => u with { IsDisabled = false }, userStore, adminUsers, cancellationToken);
         });
 
         admin.MapGet("/groups", async (AdminUsers adminUsers, CancellationToken cancellationToken) =>
@@ -105,9 +104,8 @@ internal static class AdminUserEndpointRouteBuilderExtensions
         });
     }
 
-    private static async Task<IResult> UpdateAsync(Guid userId, Func<UserAccount, UserAccount> change, FilyStores filyStores, AdminUsers adminUsers, CancellationToken cancellationToken)
+    private static async Task<IResult> UpdateAsync(Guid userId, Func<UserAccount, UserAccount> change, IUserStore userStore, AdminUsers adminUsers, CancellationToken cancellationToken)
     {
-        var userStore = filyStores.Users;
         if (await userStore.GetUserAsync(userId, cancellationToken) is not { } userAccount)
         {
             return Results.NotFound();

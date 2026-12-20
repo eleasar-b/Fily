@@ -1,5 +1,5 @@
 using EByte.Fily.Contracts.Identity;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Roles;
 using Microsoft.AspNetCore.Authentication;
 
 namespace EByte.Fily.Host.Identity;
@@ -14,14 +14,14 @@ internal sealed class SignInProviderAuthenticationHandler : IAuthenticationReque
     /// <summary>The scheme's name.</summary>
     public const string SchemeName = "Fily.SignInProvider";
 
-    private readonly FilyStores _filyStores;
+    private readonly FeatureRoleLookup _featureRoleLookup;
     private HttpContext? _httpContext;
 
     /// <summary>Creates the handler.</summary>
-    /// <param name="filyStores">Finds the sign-in provider.</param>
-    public SignInProviderAuthenticationHandler(FilyStores filyStores)
+    /// <param name="featureRoleLookup">Finds the sign-in provider.</param>
+    public SignInProviderAuthenticationHandler(FeatureRoleLookup featureRoleLookup)
     {
-        _filyStores = filyStores;
+        _featureRoleLookup = featureRoleLookup;
     }
 
     private HttpContext HttpContext => _httpContext ?? throw new InvalidOperationException("The handler is not initialized.");
@@ -37,7 +37,7 @@ internal sealed class SignInProviderAuthenticationHandler : IAuthenticationReque
     public Task<bool> HandleRequestAsync()
     {
         // Without a provider no request can be a sign-in callback; the probes must work without one.
-        return _filyStores.FindSignInProvider()?.HandleRequestAsync(HttpContext) ?? Task.FromResult(false);
+        return _featureRoleLookup.Find<ISignInProvider>()?.HandleRequestAsync(HttpContext) ?? Task.FromResult(false);
     }
 
     /// <inheritdoc />
@@ -58,7 +58,7 @@ internal sealed class SignInProviderAuthenticationHandler : IAuthenticationReque
 
         properties ??= new AuthenticationProperties();
         properties.RedirectUri ??= HttpContext.Request.PathBase + HttpContext.Request.Path + HttpContext.Request.QueryString;
-        return _filyStores.SignInProvider.ChallengeAsync(HttpContext, properties);
+        return _featureRoleLookup.Require<ISignInProvider>().ChallengeAsync(HttpContext, properties);
     }
 
     /// <inheritdoc />
@@ -71,7 +71,7 @@ internal sealed class SignInProviderAuthenticationHandler : IAuthenticationReque
     /// <inheritdoc />
     public Task SignOutAsync(AuthenticationProperties? properties)
     {
-        return _filyStores.SignInProvider.SignOutAsync(HttpContext, properties ?? new AuthenticationProperties());
+        return _featureRoleLookup.Require<ISignInProvider>().SignOutAsync(HttpContext, properties ?? new AuthenticationProperties());
     }
 
     private static bool IsApiRequest(HttpRequest httpRequest)

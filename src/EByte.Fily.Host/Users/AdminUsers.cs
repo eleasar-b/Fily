@@ -1,6 +1,5 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
-using EByte.Fily.Host.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace EByte.Fily.Host.Users;
@@ -17,19 +16,22 @@ internal sealed class AdminUsers
 
     private const int FirstMemberCount = 4;
 
-    private readonly FilyStores _filyStores;
+    private readonly IUserStore _userStore;
+    private readonly IMetadataStore _metadataStore;
     private readonly QuotaPolicy _quotaPolicy;
     private readonly TimeProvider _timeProvider;
     private readonly IOptionsMonitor<UserSettings> _userSettings;
 
     /// <summary>Creates the reader.</summary>
-    /// <param name="filyStores">Finds the user and metadata stores.</param>
+    /// <param name="userStore">The user store.</param>
+    /// <param name="metadataStore">The metadata store, for storage usage.</param>
     /// <param name="quotaPolicy">Decides each account's quota.</param>
     /// <param name="timeProvider">The clock, for which unfinished uploads still count.</param>
     /// <param name="userSettings">The settings of accounts, for the admin group.</param>
-    public AdminUsers(FilyStores filyStores, QuotaPolicy quotaPolicy, TimeProvider timeProvider, IOptionsMonitor<UserSettings> userSettings)
+    public AdminUsers(IUserStore userStore, IMetadataStore metadataStore, QuotaPolicy quotaPolicy, TimeProvider timeProvider, IOptionsMonitor<UserSettings> userSettings)
     {
-        _filyStores = filyStores;
+        _userStore = userStore;
+        _metadataStore = metadataStore;
         _quotaPolicy = quotaPolicy;
         _timeProvider = timeProvider;
         _userSettings = userSettings;
@@ -40,8 +42,8 @@ internal sealed class AdminUsers
     /// <returns>The accounts.</returns>
     public async Task<IReadOnlyList<AdminUser>> GetAllAsync(CancellationToken cancellationToken)
     {
-        var userAccounts = await _filyStores.Users.GetAllUsersAsync(cancellationToken);
-        var storageUsage = await _filyStores.Metadata.GetStorageUsageAsync(null, _timeProvider.GetUtcNow(), cancellationToken);
+        var userAccounts = await _userStore.GetAllUsersAsync(cancellationToken);
+        var storageUsage = await _metadataStore.GetStorageUsageAsync(null, _timeProvider.GetUtcNow(), cancellationToken);
         return [.. userAccounts.Select(u => ToAdminUser(u, storageUsage.GetValueOrDefault(u.Id)))];
     }
 
@@ -51,7 +53,7 @@ internal sealed class AdminUsers
     /// <returns>The account, or <see langword="null"/> if there is none with that id.</returns>
     public async Task<AdminUser?> GetAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var userAccount = await _filyStores.Users.GetUserAsync(userId, cancellationToken);
+        var userAccount = await _userStore.GetUserAsync(userId, cancellationToken);
         return userAccount is null ? null : await ToAdminUserAsync(userAccount, cancellationToken);
     }
 
@@ -61,7 +63,7 @@ internal sealed class AdminUsers
     /// <returns>The account.</returns>
     public async Task<AdminUser> ToAdminUserAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var storageUsage = await _filyStores.Metadata.GetStorageUsageAsync([userAccount.Id], _timeProvider.GetUtcNow(), cancellationToken);
+        var storageUsage = await _metadataStore.GetStorageUsageAsync([userAccount.Id], _timeProvider.GetUtcNow(), cancellationToken);
         return ToAdminUser(userAccount, storageUsage.GetValueOrDefault(userAccount.Id));
     }
 
