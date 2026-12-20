@@ -32,6 +32,7 @@ public sealed class ByteSizeTests
     [InlineData("-1G")]
     [InlineData("")]
     [InlineData("10000Pi")]
+    [InlineData("99999999999999999999999999Pi")]
     public void RefusesOtherText(string text)
     {
         Assert.False(ByteSize.TryParse(text, out _));

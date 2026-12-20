@@ -35,6 +35,11 @@ internal static partial class ByteSize
             }
         }
 
+        if (number > long.MaxValue / factor)
+        {
+            return false;
+        }
+
         var exact = Math.Round(number * factor);
         if (exact > long.MaxValue)
         {
