@@ -10,6 +10,16 @@ namespace EByte.Fily.Plugins.PostgreSql.Metadata;
 /// The file tree with its trash, grants and share links, the unfinished uploads and the orphaned blobs in PostgreSQL. Unique names are kept by unique
 /// indexes, so two pods that add the same name at once cannot both succeed.
 /// </summary>
+/// <remarks>
+/// The queries that walk the tree up or down (descendants, path, ancestors, recent files, search,
+/// copy, remove, trash bytes) are recursive common table expressions in raw SQL, because EF Core
+/// cannot express recursive CTEs in LINQ yet. Rewrite them in LINQ once it can: that is tracked in
+/// https://github.com/dotnet/efcore/issues/26486 (CTEs via a LINQ operator, recursive ones included;
+/// backlog). https://github.com/dotnet/efcore/pull/39803 (open) translates only non-recursive CTEs.
+/// linq2db was tried and rejected: it picks the first Npgsql assembly in the process, not the one
+/// in this plug-in's load context, which breaks with several copies loaded (several pods in one
+/// test process, a reload). Materialized paths or trash marks per node were rejected too.
+/// </remarks>
 internal sealed class PostgreSqlMetadataStore : IMetadataStore
 {
     private readonly IDbContextFactory<FilyDbContext> _dbContextFactory;
@@ -415,11 +425,13 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
         var nodes = filyDbContext.Nodes.AsQueryable();
         var uploadSessions = filyDbContext.UploadSessions.Where(u => u.LastActivity > since);
 
-        // Only the top node of a trashed folder is marked; its contents belong to the same owner.
+        // Only the top node of a trashed folder is marked; its contents belong to the same owner, so the
+        // owner filter goes into the start rows, where PostgreSQL can use it (outside the CTE it cannot).
         // UNION, not UNION ALL: a node trashed before its folder is counted once.
+        var ids = ownerIds?.ToArray();
         var trashed = filyDbContext.Database.SqlQuery<OwnerBytes>($"""
             with recursive trashed as (
-                select id, owner_id, size from fily_nodes where trashed is not null
+                select id, owner_id, size from fily_nodes where trashed is not null and ({ids}::uuid[] is null or owner_id = any({ids}::uuid[]))
                 union
                 select c.id, c.owner_id, c.size from fily_nodes c join trashed t on c.parent_id = t.id)
             select owner_id as "OwnerId", coalesce(sum(size), 0)::bigint as "Bytes" from trashed group by owner_id
@@ -428,7 +440,6 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
         {
             nodes = nodes.Where(n => ownerIds.Contains(n.OwnerId));
             uploadSessions = uploadSessions.Where(u => ownerIds.Contains(u.OwnerId));
-            trashed = trashed.Where(o => ownerIds.Contains(o.OwnerId));
         }
 
         var allBytes = await nodes.GroupBy(n => n.OwnerId).Select(g => new { OwnerId = g.Key, Bytes = g.Sum(n => n.Size) }).ToDictionaryAsync(o => o.OwnerId, o => o.Bytes, cancellationToken);
