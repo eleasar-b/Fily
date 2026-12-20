@@ -87,16 +87,31 @@ internal sealed class InMemoryUserStore : IUserStore
         }
     }
 
-    public Task UpdateSettingsAsync(UserAccount userAccount, CancellationToken cancellationToken)
+    public Task<bool> SetQuotaAsync(Guid userId, long? quotaBytes, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
-            _userAccounts[userAccount.Id] = _userAccounts[userAccount.Id] with
+            if (!_userAccounts.TryGetValue(userId, out var userAccount))
             {
-                QuotaBytes = userAccount.QuotaBytes,
-                IsDisabled = userAccount.IsDisabled,
-            };
-            return Task.CompletedTask;
+                return Task.FromResult(false);
+            }
+
+            _userAccounts[userId] = userAccount with { QuotaBytes = quotaBytes };
+            return Task.FromResult(true);
+        }
+    }
+
+    public Task<bool> SetDisabledAsync(Guid userId, bool isDisabled, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (!_userAccounts.TryGetValue(userId, out var userAccount))
+            {
+                return Task.FromResult(false);
+            }
+
+            _userAccounts[userId] = userAccount with { IsDisabled = isDisabled };
+            return Task.FromResult(true);
         }
     }
 

@@ -211,7 +211,8 @@ public sealed class PluginTests : IDisposable
             new UserAccount(Guid.NewGuid(), "test", "ada-" + Guid.NewGuid().ToString("N"), "Ada", null, [], false, false, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow),
             CancellationToken.None);
 
-        await userStore.UpdateSettingsAsync(userAccount with { IsDisabled = true, QuotaBytes = 5000 }, CancellationToken.None);
+        await userStore.SetDisabledAsync(userAccount.Id, true, CancellationToken.None);
+        await userStore.SetQuotaAsync(userAccount.Id, 5000, CancellationToken.None);
         await userStore.UpdateProfileAsync(userAccount with { Name = "Ada L.", Groups = ["staff"] }, CancellationToken.None);
 
         var stored = (await userStore.GetUserAsync(userAccount.Id, CancellationToken.None))!;

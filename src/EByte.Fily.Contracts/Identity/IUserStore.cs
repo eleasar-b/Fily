@@ -59,14 +59,19 @@ public interface IUserStore
     /// <returns>A task that completes when the account is saved.</returns>
     Task UpdateProfileAsync(UserAccount userAccount, CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Saves what an administrator sets on an account: <see cref="UserAccount.QuotaBytes"/> and
-    /// <see cref="UserAccount.IsDisabled"/>. Leaves everything else as stored.
-    /// </summary>
-    /// <param name="userAccount">The account, with the id of a stored one.</param>
+    /// <summary>Sets an account's <see cref="UserAccount.QuotaBytes"/> and leaves everything else as stored.</summary>
+    /// <param name="userId">The account's id.</param>
+    /// <param name="quotaBytes">The quota, <see cref="UserAccount.NoQuotaLimit"/>, or <see langword="null"/> for the default.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>A task that completes when the account is saved.</returns>
-    Task UpdateSettingsAsync(UserAccount userAccount, CancellationToken cancellationToken);
+    /// <returns>Whether there is an account with that id.</returns>
+    Task<bool> SetQuotaAsync(Guid userId, long? quotaBytes, CancellationToken cancellationToken);
+
+    /// <summary>Sets an account's <see cref="UserAccount.IsDisabled"/> and leaves everything else as stored.</summary>
+    /// <param name="userId">The account's id.</param>
+    /// <param name="isDisabled">Whether the account is disabled.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>Whether there is an account with that id.</returns>
+    Task<bool> SetDisabledAsync(Guid userId, bool isDisabled, CancellationToken cancellationToken);
 
     /// <summary>
     /// Adds the session, or moves its <see cref="UserSession.LastActive"/> forward and updates its client.
