@@ -1,4 +1,5 @@
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Identity;
 
 namespace EByte.Fily.Host.Identity;
 
@@ -13,17 +14,20 @@ internal sealed class SessionCleanup : BackgroundService
 
     private static readonly TimeSpan _interval = TimeSpan.FromHours(1);
 
-    private readonly FilyStores _filyStores;
+    private readonly ILeaseProvider _leaseProvider;
+    private readonly IUserStore _userStore;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<SessionCleanup> _logger;
 
     /// <summary>Creates the cleanup.</summary>
-    /// <param name="filyStores">The stores.</param>
+    /// <param name="leaseProvider">The lease provider.</param>
+    /// <param name="userStore">The user store.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="logger">Logs failed runs.</param>
-    public SessionCleanup(FilyStores filyStores, TimeProvider timeProvider, ILogger<SessionCleanup> logger)
+    public SessionCleanup(ILeaseProvider leaseProvider, IUserStore userStore, TimeProvider timeProvider, ILogger<SessionCleanup> logger)
     {
-        _filyStores = filyStores;
+        _leaseProvider = leaseProvider;
+        _userStore = userStore;
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -33,13 +37,13 @@ internal sealed class SessionCleanup : BackgroundService
     /// <returns>How many sessions were removed.</returns>
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {
-        await using var lease = await _filyStores.Leases.TryAcquireAsync("sessions:cleanup", cancellationToken);
+        await using var lease = await _leaseProvider.TryAcquireAsync("sessions:cleanup", cancellationToken);
         if (lease is null)
         {
             return 0;
         }
 
-        return await _filyStores.Users.RemoveIdleSessionsAsync(_timeProvider.GetUtcNow() - IdleTimeout, cancellationToken);
+        return await _userStore.RemoveIdleSessionsAsync(_timeProvider.GetUtcNow() - IdleTimeout, cancellationToken);
     }
 
     /// <inheritdoc />

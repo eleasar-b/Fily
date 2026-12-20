@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Roles;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
@@ -45,10 +45,10 @@ internal static class SessionRevalidation
         }
 
         // shortcut: the one sign-in provider started the session; with a sign-in picker the picked one does.
-        var signInProvider = cookieSigningInContext.HttpContext.RequestServices.GetRequiredService<FilyStores>().FindSignInProvider();
+        var signInProvider = cookieSigningInContext.HttpContext.RequestServices.GetRequiredService<FeatureRoles>().Find<ISignInProvider>();
         if (signInProvider is not null && cookieSigningInContext.Principal?.Identity is ClaimsIdentity claimsIdentity)
         {
-            Replace(claimsIdentity, FilyClaimTypes.SignInPlugin, FilyStores.SignInPluginKeyOf(signInProvider));
+            Replace(claimsIdentity, FilyClaimTypes.SignInPlugin, FeatureRoles.PluginKeyOf(signInProvider));
         }
 
         return Task.CompletedTask;
@@ -75,7 +75,7 @@ internal static class SessionRevalidation
         }
 
         // Without a provider nobody can sign in either; keep the session rather than end every one.
-        var signInProvider = httpContext.RequestServices.GetRequiredService<FilyStores>().FindSignInProvider();
+        var signInProvider = httpContext.RequestServices.GetRequiredService<FeatureRoles>().Find<ISignInProvider>();
         if (signInProvider is not null && !await signInProvider.RevalidateAsync(httpContext, cookieValidatePrincipalContext.Properties))
         {
             cookieValidatePrincipalContext.RejectPrincipal();

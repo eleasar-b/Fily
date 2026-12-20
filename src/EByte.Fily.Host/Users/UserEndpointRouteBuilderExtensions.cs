@@ -1,6 +1,5 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
-using EByte.Fily.Host.Hosting;
 
 namespace EByte.Fily.Host.Users;
 
@@ -17,7 +16,7 @@ internal static class UserEndpointRouteBuilderExtensions
     /// <param name="endpoints">The application's endpoint route builder.</param>
     public static void MapUsers(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/directory", async (string? query, FilyStores filyStores, CancellationToken cancellationToken) =>
+        endpoints.MapGet("/api/directory", async (string? query, IUserStore userStore, CancellationToken cancellationToken) =>
         {
             query = query?.Trim() ?? "";
             if (query.Length < 2)
@@ -25,7 +24,6 @@ internal static class UserEndpointRouteBuilderExtensions
                 return Array.Empty<DirectoryEntry>();
             }
 
-            var userStore = filyStores.Users;
             var userAccounts = await userStore.SearchUsersAsync(query, DirectoryLimit, cancellationToken);
             var groups = await userStore.SearchGroupsAsync(query, DirectoryLimit, cancellationToken);
             return groups.Select(g => new DirectoryEntry(nameof(PrincipalKind.Group), g, g, null))
@@ -40,14 +38,14 @@ internal static class UserEndpointRouteBuilderExtensions
                 : Results.StatusCode(StatusCodes.Status403Forbidden);
         });
 
-        admin.MapGet("", async (FilyStores filyStores, QuotaPolicy quotaPolicy, TimeProvider timeProvider, CancellationToken cancellationToken) =>
+        admin.MapGet("", async (IUserStore userStore, IMetadataStore metadataStore, QuotaPolicy quotaPolicy, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         {
-            var userAccounts = await filyStores.Users.GetAllUsersAsync(cancellationToken);
-            var storageUsage = await filyStores.Metadata.GetStorageUsageAsync(null, timeProvider.GetUtcNow(), cancellationToken);
+            var userAccounts = await userStore.GetAllUsersAsync(cancellationToken);
+            var storageUsage = await metadataStore.GetStorageUsageAsync(null, timeProvider.GetUtcNow(), cancellationToken);
             return new AdminUserList(quotaPolicy.DefaultQuotaBytes, [.. userAccounts.Select(u => ToAdminUser(u, quotaPolicy, storageUsage.GetValueOrDefault(u.Id)?.TotalBytes ?? 0))]);
         });
 
-        admin.MapPut("/{userId:guid}", async (Guid userId, UpdateUserRequest updateUserRequest, HttpContext httpContext, FilyStores filyStores, QuotaPolicy quotaPolicy, TimeProvider timeProvider, CancellationToken cancellationToken) =>
+        admin.MapPut("/{userId:guid}", async (Guid userId, UpdateUserRequest updateUserRequest, HttpContext httpContext, IUserStore userStore, IMetadataStore metadataStore, QuotaPolicy quotaPolicy, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         {
             if (updateUserRequest.QuotaBytes < 0)
             {
@@ -59,7 +57,6 @@ internal static class UserEndpointRouteBuilderExtensions
                 return Results.Problem("You cannot disable your own account.", statusCode: StatusCodes.Status400BadRequest);
             }
 
-            var userStore = filyStores.Users;
             var userAccount = await userStore.GetUserAsync(userId, cancellationToken);
             if (userAccount is null)
             {
@@ -68,7 +65,7 @@ internal static class UserEndpointRouteBuilderExtensions
 
             userAccount = userAccount with { QuotaBytes = updateUserRequest.QuotaBytes, IsDisabled = updateUserRequest.IsDisabled };
             await userStore.UpdateSettingsAsync(userAccount, cancellationToken);
-            var storageUsage = await filyStores.Metadata.GetStorageUsageAsync([userId], timeProvider.GetUtcNow(), cancellationToken);
+            var storageUsage = await metadataStore.GetStorageUsageAsync([userId], timeProvider.GetUtcNow(), cancellationToken);
             return Results.Ok(ToAdminUser(userAccount, quotaPolicy, storageUsage.GetValueOrDefault(userId)?.TotalBytes ?? 0));
         });
     }

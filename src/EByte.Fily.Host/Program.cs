@@ -27,11 +27,7 @@ services.AddSplicer(splicerOptions => splicerOptions
         .ExposeHostService<TimeProvider>()
         .ExposeHostService<IDataProtectionProvider>()
         .ExposeHostService<ISettingsLayer>()
-        // Each plug-in gets a data store of its own, bound to its key.
-        .AddPluginService<IPluginDataStore>((hostServiceProvider, pluginInfo) =>
-        {
-            return hostServiceProvider.GetRequiredService<FilyStores>().GetPluginData(pluginInfo.Key);
-        })
+        .AddPluginDataStore()
         .SharedAssemblies.Add("EByte.Fily.Contracts"))
     .AddPluginControllers();
 // For the API documentation plug-in: describes the host's own endpoints too, not only controllers.
@@ -42,14 +38,7 @@ services.ConfigureHttpJsonOptions(jsonOptions => jsonOptions.SerializerOptions.C
 services.AddSingleton(TimeProvider.System);
 // The shell's file names carry no version, so browsers must ask again (ETag) and get a new release at once.
 services.Configure<StaticFileOptions>(staticFileOptions => staticFileOptions.OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache");
-services.AddSingleton<FilyStores>();
-// The infrastructure roles' services, which plug-ins take in their constructors (Fily's contracts are
-// shared, so plug-ins see them). Proxies, since infrastructure plug-ins load before the roles are bound.
-services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvider.GetRequiredService<FilyStores>().Metadata));
-services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvider.GetRequiredService<FilyStores>().Users));
-services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvider.GetRequiredService<FilyStores>().Leases));
-services.AddSingleton(serviceProvider => LazyRoleProxy.Create(() => serviceProvider.GetRequiredService<FilyStores>().Blobs));
-services.AddSingleton(serviceProvider => serviceProvider.GetRequiredService<FilyStores>().Events);
+services.AddFilyRoles();
 services.AddSingleton<QuotaPolicy>();
 services.AddSingleton<IQuotaPolicy>(serviceProvider => serviceProvider.GetRequiredService<QuotaPolicy>());
 services.AddSingleton<LeaseFileLockProvider>();
@@ -78,7 +67,7 @@ pluginHost.LoadPluginsFrom(
     webApplication.Logger,
     () =>
     {
-        webApplication.Services.GetRequiredService<FilyStores>().BindInfrastructure(roleSelection);
+        webApplication.Services.GetRequiredService<InfrastructureBinding>().Bind(roleSelection);
         // Such as loading the saved settings, which the feature plug-ins read while they load.
         pluginHost.RunInfrastructureInitializers();
     },

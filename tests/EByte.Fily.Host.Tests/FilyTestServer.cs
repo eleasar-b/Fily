@@ -1,12 +1,13 @@
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Data.Provider;
+using EByte.Fily.Contracts.DataProtection;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Plugins;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Contracts.Storage;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Roles;
 using EByte.Fily.Host.Tests.Fakes;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection.Repositories;
@@ -130,17 +131,15 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton(new InfrastructureOverrides
-            {
-                MetadataStore = _fakeMetadataAndLeases ? MetadataStore : null,
-                UserStore = _fakeMetadataAndLeases ? UserStore : null,
-                LeaseProvider = _fakeMetadataAndLeases ? LeaseProvider : null,
-                DataProtectionKeys = _fakeMetadataAndLeases ? XmlRepository : null,
-                EventBus = _fakeMetadataAndLeases ? EventBus : null,
-                PluginStateStore = _fakeMetadataAndLeases ? PluginStateStore : null,
-                PluginDataProvider = _fakeMetadataAndLeases ? PluginDataProvider : null,
-                BlobStore = _fakeBlobs ? BlobStore : null,
-            });
+            services.AddSingleton(new InfrastructureOverrides()
+                .Set<IMetadataStore>(_fakeMetadataAndLeases ? MetadataStore : null)
+                .Set<IUserStore>(_fakeMetadataAndLeases ? UserStore : null)
+                .Set<ILeaseProvider>(_fakeMetadataAndLeases ? LeaseProvider : null)
+                .Set<IDataProtectionKeyStore>(_fakeMetadataAndLeases ? XmlRepository : null)
+                .Set<IEventBus>(_fakeMetadataAndLeases ? EventBus : null)
+                .Set<IPluginStateStore>(_fakeMetadataAndLeases ? PluginStateStore : null)
+                .Set<IPluginDataProvider>(_fakeMetadataAndLeases ? PluginDataProvider : null)
+                .Set<IBlobStore>(_fakeBlobs ? BlobStore : null));
 
             if (FakeSignIn)
             {

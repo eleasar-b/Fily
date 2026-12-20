@@ -1,10 +1,11 @@
 using System.Xml.Linq;
+using EByte.Fily.Contracts.DataProtection;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 
 namespace EByte.Fily.Host.Tests.Fakes;
 
 /// <summary>Keeps the Data Protection keys in memory, in place of the PostgreSQL plug-in.</summary>
-internal sealed class InMemoryXmlRepository : IDeletableXmlRepository
+internal sealed class InMemoryXmlRepository : IDataProtectionKeyStore
 {
     private readonly Lock _lock = new();
     private readonly List<XElement> _elements = [];

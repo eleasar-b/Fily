@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using EByte.Fily.Contracts.DataProtection;
 using EByte.Fily.Plugins.PostgreSql.Data;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,7 @@ namespace EByte.Fily.Plugins.PostgreSql.DataProtection;
 /// Keeps the Data Protection keys in PostgreSQL, so every pod protects and reads session cookies
 /// with the same keys. The key manager calls it rarely (at start, on a new key, about once a day).
 /// </summary>
-internal sealed class PostgreSqlXmlRepository : IDeletableXmlRepository
+internal sealed class PostgreSqlXmlRepository : IDataProtectionKeyStore
 {
     private readonly IDbContextFactory<FilyDbContext> _dbContextFactory;
 

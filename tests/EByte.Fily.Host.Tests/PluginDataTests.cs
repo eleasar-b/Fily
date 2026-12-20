@@ -1,5 +1,5 @@
 using EByte.Fily.Contracts.Data;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Roles;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -243,7 +243,7 @@ public sealed class PluginDataTests : IDisposable
     private static IPluginDataStore OpenStore(FilyTestServer filyTestServer)
     {
         // A key of its own per call, so runs against the same database never meet.
-        return filyTestServer.Services.GetRequiredService<FilyStores>().GetPluginData("Fily.Test" + Guid.NewGuid().ToString("N"));
+        return InfrastructureServiceCollectionExtensions.CreatePluginDataStore(filyTestServer.Services, "Fily.Test" + Guid.NewGuid().ToString("N"));
     }
 
     private FilyTestServer PostgreSqlPod()
