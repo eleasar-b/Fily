@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Plugins;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Roles;
@@ -28,15 +29,15 @@ internal static class PluginEndpointRouteBuilderExtensions
                 : Results.StatusCode(StatusCodes.Status403Forbidden);
         });
 
-        admin.MapGet("", async (PluginManager pluginManager, PluginHost pluginHost, FilyStores filyStores, SettingsLayer settingsLayer, TimeProvider timeProvider, CancellationToken cancellationToken) =>
+        admin.MapGet("", async (PluginManager pluginManager, PluginHost pluginHost, SettingsLayer settingsLayer, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         {
             var allPlugins = pluginManager.InspectWithContracts();
             var plugins = allPlugins.Where(p => !p.IsContractPackage).ToList();
             var (roleCatalog, roleSelection) = pluginManager.ReadRoles();
             var hostServices = endpoints.ServiceProvider;
             var loadedPlugins = plugins.Where(p => pluginHost.IsLoaded(p.Key)).ToList();
-            var desiredStates = (await filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
-            var reports = await filyStores.PluginStates.GetReportsAsync(timeProvider.GetUtcNow() - PluginManager.ReportLifetime, cancellationToken);
+            var desiredStates = (await pluginManager.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
+            var reports = await pluginManager.PluginStates.GetReportsAsync(timeProvider.GetUtcNow() - PluginManager.ReportLifetime, cancellationToken);
             var features = plugins.Where(p => !PluginHostExtensions.IsInfrastructure(p)).ToList();
             var blocked = pluginManager.Blocked(features, desiredStates, roleSelection);
             var lockedBy = settingsLayer.Describe(PluginManager.DisabledKey).LockedBy ?? PluginManager.DisabledKey.Replace(":", "__", StringComparison.Ordinal);
@@ -86,12 +87,12 @@ internal static class PluginEndpointRouteBuilderExtensions
             return AdminRoleView.Roles(roleCatalog, roleSelection, pluginManager.Inspect(), pluginHost.IsLoaded, endpoints.ServiceProvider);
         });
 
-        admin.MapPost("/{id:guid}/unload", async (Guid id, HttpContext httpContext, PluginManager pluginManager, PluginHost pluginHost, FilyStores filyStores, CancellationToken cancellationToken) =>
+        admin.MapPost("/{id:guid}/unload", async (Guid id, HttpContext httpContext, PluginManager pluginManager, PluginHost pluginHost, IEventBus eventBus, CancellationToken cancellationToken) =>
         {
-            var unloading = await UnloadingAsync(pluginManager, filyStores, cancellationToken);
+            var unloading = await UnloadingAsync(pluginManager, cancellationToken);
             var (roleCatalog, _) = pluginManager.ReadRoles();
             var loadedPlugins = pluginManager.Inspect().Where(p => pluginHost.IsLoaded(p.Key)).ToList();
-            return await ChangeAsync(id, loaded: false, reload: false, httpContext, pluginManager, filyStores, pluginDescriptor =>
+            return await ChangeAsync(id, loaded: false, reload: false, httpContext, pluginManager, eventBus, pluginDescriptor =>
             {
                 return pluginHost.IsLoaded(pluginDescriptor.Key)
                     ? RoleGuard.UnloadBlockedReason(roleCatalog, loadedPlugins, [pluginDescriptor.Key, .. pluginHost.GetDependents(pluginDescriptor.Key), .. unloading], endpoints.ServiceProvider)
@@ -99,14 +100,14 @@ internal static class PluginEndpointRouteBuilderExtensions
             }, cancellationToken);
         });
 
-        admin.MapPost("/{id:guid}/load", (Guid id, HttpContext httpContext, PluginManager pluginManager, FilyStores filyStores, CancellationToken cancellationToken) =>
+        admin.MapPost("/{id:guid}/load", (Guid id, HttpContext httpContext, PluginManager pluginManager, IEventBus eventBus, CancellationToken cancellationToken) =>
         {
-            return ChangeAsync(id, loaded: true, reload: false, httpContext, pluginManager, filyStores, null, cancellationToken);
+            return ChangeAsync(id, loaded: true, reload: false, httpContext, pluginManager, eventBus, null, cancellationToken);
         });
 
-        admin.MapPost("/{id:guid}/reload", (Guid id, HttpContext httpContext, PluginManager pluginManager, FilyStores filyStores, CancellationToken cancellationToken) =>
+        admin.MapPost("/{id:guid}/reload", (Guid id, HttpContext httpContext, PluginManager pluginManager, IEventBus eventBus, CancellationToken cancellationToken) =>
         {
-            return ChangeAsync(id, loaded: true, reload: true, httpContext, pluginManager, filyStores, null, cancellationToken);
+            return ChangeAsync(id, loaded: true, reload: true, httpContext, pluginManager, eventBus, null, cancellationToken);
         });
     }
 
@@ -116,7 +117,7 @@ internal static class PluginEndpointRouteBuilderExtensions
         bool reload,
         HttpContext httpContext,
         PluginManager pluginManager,
-        FilyStores filyStores,
+        IEventBus eventBus,
         Func<PluginDescriptor, string?>? check,
         CancellationToken cancellationToken)
     {
@@ -145,7 +146,7 @@ internal static class PluginEndpointRouteBuilderExtensions
 
         if (loaded)
         {
-            var desiredStates = (await filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
+            var desiredStates = (await pluginManager.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
             if (reload && desiredStates.TryGetValue(id, out var desiredState) && !desiredState.Loaded)
             {
                 return Conflict("The plug-in is unloaded; load it instead.");
@@ -165,10 +166,10 @@ internal static class PluginEndpointRouteBuilderExtensions
             return Conflict(reason);
         }
 
-        await filyStores.PluginStates.SetDesiredStateAsync(id, loaded, reload, httpContext.GetUserAccount().Name, cancellationToken);
+        await pluginManager.PluginStates.SetDesiredStateAsync(id, loaded, reload, httpContext.GetUserAccount().Name, cancellationToken);
         try
         {
-            await filyStores.Events.PublishAsync(PluginManager.ChangedTopic, "{}", cancellationToken);
+            await eventBus.PublishAsync(PluginManager.ChangedTopic, "{}", cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -181,9 +182,9 @@ internal static class PluginEndpointRouteBuilderExtensions
 
     // Plug-ins already switched off but maybe not yet unloaded here: a second unload right after the
     // first must not take the last sign-in plug-in with it.
-    private static async Task<List<string>> UnloadingAsync(PluginManager pluginManager, FilyStores filyStores, CancellationToken cancellationToken)
+    private static async Task<List<string>> UnloadingAsync(PluginManager pluginManager, CancellationToken cancellationToken)
     {
-        var switchedOff = (await filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).Where(d => !d.Loaded).Select(d => d.PluginId).ToHashSet();
+        var switchedOff = (await pluginManager.PluginStates.GetDesiredStatesAsync(cancellationToken)).Where(d => !d.Loaded).Select(d => d.PluginId).ToHashSet();
         return pluginManager.Inspect().Where(p => switchedOff.Contains(p.Id)).Select(p => p.Key).ToList();
     }
 

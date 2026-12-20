@@ -1,6 +1,7 @@
+using EByte.Fily.Contracts.DataProtection;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Host.DataProtection;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Roles;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -22,9 +23,10 @@ internal static class IdentityServiceCollectionExtensions
     {
         services.AddDataProtection().SetApplicationName("Fily");
         services.AddSingleton(serviceProvider => KeyEncryptionKeyRing.Load(serviceProvider.GetRequiredService<IConfiguration>()));
-        services.AddOptions<KeyManagementOptions>().Configure<FilyStores, KeyEncryptionKeyRing>((keyManagementOptions, filyStores, keyEncryptionKeyRing) =>
+        services.AddOptions<KeyManagementOptions>().Configure<InfrastructureRoleLookup, KeyEncryptionKeyRing>((keyManagementOptions, infrastructureRoleLookup, keyEncryptionKeyRing) =>
         {
-            keyManagementOptions.XmlRepository = new PluginXmlRepository(filyStores);
+            // Every pod uses the same keys from the database plug-in's store, so each accepts every pod's cookies.
+            keyManagementOptions.XmlRepository = (IDataProtectionKeyStore)infrastructureRoleLookup.Proxy(typeof(IDataProtectionKeyStore));
             keyManagementOptions.XmlEncryptor = new AesGcmXmlEncryptor(keyEncryptionKeyRing.Current);
         });
         // First of all hosted services: Data Protection's own one loads the key ring at start, and a ring

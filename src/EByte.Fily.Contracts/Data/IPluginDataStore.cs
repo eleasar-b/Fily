@@ -12,6 +12,7 @@ namespace EByte.Fily.Contracts.Data;
 /// that it upgrades when it reads an item.
 /// </remarks>
 [FilyRole("Fily.PluginData", "Plug-in data", RoleCardinality.ExactlyOne, Description = "Keeps the data of each plug-in apart from the others.")]
+[ProvidedByHost]
 public interface IPluginDataStore
 {
     /// <summary>Gets a collection of the plug-in; its table and indexes are created on first use.</summary>

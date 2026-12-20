@@ -14,6 +14,7 @@ namespace EByte.Fily.Contracts.Data.Provider;
 /// tables, columns and indexes on first use; several pods may do so at the same time.
 /// </remarks>
 [FilyRole("Fily.PluginData", "Plug-in data", RoleCardinality.ExactlyOne)]
+[HostOnly]
 public interface IPluginDataProvider
 {
     /// <summary>Reads one item.</summary>

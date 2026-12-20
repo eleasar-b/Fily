@@ -1,3 +1,5 @@
+using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Plugins;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Roles;
@@ -27,7 +29,9 @@ internal sealed class PluginManager : BackgroundService
     private static readonly TimeSpan _collectionTimeout = TimeSpan.FromSeconds(10);
 
     private readonly PluginHost _pluginHost;
-    private readonly FilyStores _filyStores;
+    private readonly InfrastructureRoleLookup _infrastructureRoleLookup;
+    private readonly IEventBus _eventBus;
+    private readonly FeatureRoleLookup _featureRoleLookup;
     private readonly IConfiguration _configuration;
     private readonly ILogger<PluginManager> _logger;
     private readonly SemaphoreSlim _signal = new(0);
@@ -38,14 +42,18 @@ internal sealed class PluginManager : BackgroundService
 
     /// <summary>Creates the manager.</summary>
     /// <param name="pluginHost">The plug-in host.</param>
-    /// <param name="filyStores">The stores, for the plug-in states and the event bus.</param>
+    /// <param name="infrastructureRoleLookup">Gives the store of the plug-in states.</param>
+    /// <param name="eventBus">The event bus, for changes made on other pods.</param>
+    /// <param name="featureRoleLookup">Finds the sign-in provider, for the start check.</param>
     /// <param name="configuration">The configuration, for the plug-in folder and the plug-ins the deployment switches off.</param>
     /// <param name="hostEnvironment">The host environment, for the plug-in folder.</param>
     /// <param name="logger">The logger.</param>
-    public PluginManager(PluginHost pluginHost, FilyStores filyStores, IConfiguration configuration, IHostEnvironment hostEnvironment, ILogger<PluginManager> logger)
+    public PluginManager(PluginHost pluginHost, InfrastructureRoleLookup infrastructureRoleLookup, IEventBus eventBus, FeatureRoleLookup featureRoleLookup, IConfiguration configuration, IHostEnvironment hostEnvironment, ILogger<PluginManager> logger)
     {
         _pluginHost = pluginHost;
-        _filyStores = filyStores;
+        _infrastructureRoleLookup = infrastructureRoleLookup;
+        _eventBus = eventBus;
+        _featureRoleLookup = featureRoleLookup;
         _configuration = configuration;
         _logger = logger;
         PluginDirectory = Hosting.PluginDirectory.Resolve(configuration, hostEnvironment);
@@ -58,6 +66,9 @@ internal sealed class PluginManager : BackgroundService
 
     /// <summary>Gets this instance's name, as its reports carry it.</summary>
     public string InstanceName { get; }
+
+    /// <summary>Gets the store of the plug-ins page's states, which only the host may use.</summary>
+    public IPluginStateStore PluginStates => _infrastructureRoleLookup.Get<IPluginStateStore>();
 
     /// <summary>Reads every installed plug-in, loaded or not; contract packages and unreadable folders are left out.</summary>
     /// <returns>The plug-ins.</returns>
@@ -168,7 +179,7 @@ internal sealed class PluginManager : BackgroundService
             }
         }
 
-        if (ApplyAsync(CancellationToken.None).GetAwaiter().GetResult() is { } pluginException && _filyStores.FindSignInProvider() is null)
+        if (ApplyAsync(CancellationToken.None).GetAwaiter().GetResult() is { } pluginException && _featureRoleLookup.Find<ISignInProvider>() is null)
         {
             throw pluginException;
         }
@@ -190,7 +201,7 @@ internal sealed class PluginManager : BackgroundService
     /// <returns>The error of plug-ins that failed to load, or <see langword="null"/>.</returns>
     public async Task<PluginException?> ApplyAsync(CancellationToken cancellationToken)
     {
-        var desiredStates = (await _filyStores.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
+        var desiredStates = (await PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
         var features = Inspect().Where(d => !PluginHostExtensions.IsInfrastructure(d)).ToList();
         var (roleCatalog, roleSelection) = ReadRoles();
         var blocked = Blocked(features, desiredStates, roleSelection);
@@ -261,7 +272,7 @@ internal sealed class PluginManager : BackgroundService
             _gate.Release();
         }
 
-        await _filyStores.PluginStates.ReportAsync(InstanceName, states, cancellationToken);
+        await PluginStates.ReportAsync(InstanceName, states, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -270,7 +281,7 @@ internal sealed class PluginManager : BackgroundService
         await base.StopAsync(cancellationToken);
         try
         {
-            await _filyStores.PluginStates.RemoveReportAsync(InstanceName, cancellationToken);
+            await PluginStates.RemoveReportAsync(InstanceName, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -282,13 +293,13 @@ internal sealed class PluginManager : BackgroundService
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var changedSubscription = _filyStores.Events.Subscribe(ChangedTopic, (_, _) =>
+        using var changedSubscription = _eventBus.Subscribe(ChangedTopic, (_, _) =>
         {
             RequestApply();
             return Task.CompletedTask;
         });
         // Events missed while the bus was away are caught up by applying again.
-        using var connectedSubscription = _filyStores.Events.SubscribeConnected(_ =>
+        using var connectedSubscription = _eventBus.SubscribeConnected(_ =>
         {
             RequestApply();
             return Task.CompletedTask;
