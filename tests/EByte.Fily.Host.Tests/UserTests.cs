@@ -78,8 +78,11 @@ public sealed class UserTests
         (await httpClient.GetAsync("/api/me")).Dispose();
         var later = (await userStore.GetUserAsync(userAccount.Id, CancellationToken.None))!.LastActive;
         var userSession = Assert.Single(await userStore.GetSessionsAsync(userAccount.Id, CancellationToken.None));
-        manualTimeProvider.Advance(TimeSpan.FromHours(9));
-        var removed = await filyTestServer.Services.GetRequiredService<SessionCleanup>().RunOnceAsync(CancellationToken.None);
+        var sessionCleanup = filyTestServer.Services.GetRequiredService<SessionCleanup>();
+        manualTimeProvider.Advance(SessionCleanup.IdleTimeout + TimeSpan.FromMinutes(1));
+        var keptWhileTheCookieMayLast = await sessionCleanup.RunOnceAsync(CancellationToken.None);
+        manualTimeProvider.Advance(TimeSpan.FromHours(1));
+        var removed = await sessionCleanup.RunOnceAsync(CancellationToken.None);
 
         Assert.Equal((TestAuthenticationHandler.SignInPluginKey, TestAuthenticationHandler.Subject), (userAccount.SignInPluginKey, userAccount.ExternalId));
         Assert.Equal((signedIn, signedIn), (userAccount.LastActive, soonAfter));
@@ -87,7 +90,7 @@ public sealed class UserTests
         Assert.Equal(
             (TestAuthenticationHandler.SessionIdOf(TestAuthenticationHandler.Subject), signedIn, later, "TestBrowser/1.0"),
             (userSession.Id, userSession.Created, userSession.LastActive, userSession.Client));
-        Assert.Equal(1, removed);
+        Assert.Equal((0, 1), (keptWhileTheCookieMayLast, removed));
     }
 
     /// <summary>An upload that keeps receiving bytes stays alive past a day and keeps counting.</summary>

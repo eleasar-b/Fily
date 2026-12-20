@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Host.Users;
 
 namespace EByte.Fily.Host.Identity;
 
@@ -43,7 +44,8 @@ internal sealed class SessionCleanup : BackgroundService
             return 0;
         }
 
-        return await _userStore.RemoveIdleSessionsAsync(_timeProvider.GetUtcNow() - IdleTimeout, cancellationToken);
+        // A record's last-active time lags its cookie by up to the precision, so a session still in use keeps its record.
+        return await _userStore.RemoveIdleSessionsAsync(_timeProvider.GetUtcNow() - IdleTimeout - UserAccountMiddleware.LastActivePrecision, cancellationToken);
     }
 
     /// <inheritdoc />
