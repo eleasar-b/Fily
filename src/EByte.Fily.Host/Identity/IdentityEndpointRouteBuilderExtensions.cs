@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Host.Hosting;
 using Microsoft.AspNetCore.Authentication;
 
 namespace EByte.Fily.Host.Identity;
@@ -27,7 +28,7 @@ internal static class IdentityEndpointRouteBuilderExtensions
             return Results.NoContent();
         });
 
-        endpoints.MapPost("/auth/sign-out", async (HttpContext httpContext, IUserStore userStore) =>
+        endpoints.MapPost("/auth/sign-out", async (HttpContext httpContext) =>
         {
             // The provider first, with the session's tokens: it may revoke them, and the cookie holds them.
             var authenticationProperties = new AuthenticationProperties { RedirectUri = "/" };
@@ -37,13 +38,10 @@ internal static class IdentityEndpointRouteBuilderExtensions
                 authenticationProperties.StoreTokens(authenticateResult.Properties.GetTokens());
             }
 
-            if (Guid.TryParse(authenticateResult.Principal?.FindFirstValue(FilyClaimTypes.SessionId), out var sessionId))
-            {
-                await userStore.RemoveSessionAsync(sessionId, httpContext.RequestAborted);
-            }
-
             await httpContext.SignOutAsync(SignInProviderAuthenticationHandler.SchemeName, authenticationProperties);
             await httpContext.SignOutAsync(ISignInProvider.SessionScheme);
+            // After the cookie, so signing out works while the database is down.
+            await SessionRevalidation.RemoveRecordAsync(httpContext, authenticateResult.Principal);
         }).AllowAnonymous(); // A session that ended while the page was open must not send the browser through sign-in to a GET here.
     }
 }
