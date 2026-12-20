@@ -125,7 +125,7 @@ internal sealed class PostgreSqlUserStore : IUserStore
         var updated = await filyDbContext.UserSessions
             .Where(s => s.Id == userSession.Id && s.LastActive < userSession.LastActive)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastActive, userSession.LastActive).SetProperty(u => u.Client, userSession.Client), cancellationToken);
-        if (updated == 0 && !await filyDbContext.UserSessions.AnyAsync(s => s.Id == userSession.Id, cancellationToken))
+        if (updated == 0)
         {
             filyDbContext.UserSessions.Add(userSession);
             try
@@ -134,7 +134,7 @@ internal sealed class PostgreSqlUserStore : IUserStore
             }
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
-                // Another pod added it at the same time, with a time within the precision.
+                // It exists already with a later time, or another pod added it at the same time.
             }
         }
 

@@ -425,11 +425,13 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
         var nodes = filyDbContext.Nodes.AsQueryable();
         var uploadSessions = filyDbContext.UploadSessions.Where(u => u.LastActivity > since);
 
-        // Only the top node of a trashed folder is marked; its contents belong to the same owner.
+        // Only the top node of a trashed folder is marked; its contents belong to the same owner, so the
+        // owner filter goes into the start rows, where PostgreSQL can use it (outside the CTE it cannot).
         // UNION, not UNION ALL: a node trashed before its folder is counted once.
+        var ids = ownerIds?.ToArray();
         var trashed = filyDbContext.Database.SqlQuery<OwnerBytes>($"""
             with recursive trashed as (
-                select id, owner_id, size from fily_nodes where trashed is not null
+                select id, owner_id, size from fily_nodes where trashed is not null and ({ids}::uuid[] is null or owner_id = any({ids}::uuid[]))
                 union
                 select c.id, c.owner_id, c.size from fily_nodes c join trashed t on c.parent_id = t.id)
             select owner_id as "OwnerId", coalesce(sum(size), 0)::bigint as "Bytes" from trashed group by owner_id
@@ -438,7 +440,6 @@ internal sealed class PostgreSqlMetadataStore : IMetadataStore
         {
             nodes = nodes.Where(n => ownerIds.Contains(n.OwnerId));
             uploadSessions = uploadSessions.Where(u => ownerIds.Contains(u.OwnerId));
-            trashed = trashed.Where(o => ownerIds.Contains(o.OwnerId));
         }
 
         var allBytes = await nodes.GroupBy(n => n.OwnerId).Select(g => new { OwnerId = g.Key, Bytes = g.Sum(n => n.Size) }).ToDictionaryAsync(o => o.OwnerId, o => o.Bytes, cancellationToken);
