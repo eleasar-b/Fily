@@ -287,8 +287,8 @@ public sealed class IdentityTests
         using var phone = AnonymousClient(filyTestServer);
         await laptop.GetStringAsync(FakeSignInProvider.CallbackPath);
         await phone.GetStringAsync(FakeSignInProvider.CallbackPath);
-        var phoneSession = Assert.Single((await phone.GetFromJsonAsync<CurrentUserDto>("/api/me"))!.Sessions, s => s.IsCurrent);
-        var sessions = (await laptop.GetFromJsonAsync<CurrentUserDto>("/api/me"))!.Sessions;
+        var phoneSession = Assert.Single((await phone.GetFromJsonAsync<CurrentUserContract>("/api/me"))!.Sessions, s => s.IsCurrent);
+        var sessions = (await laptop.GetFromJsonAsync<CurrentUserContract>("/api/me"))!.Sessions;
 
         using var deleteResponse = await laptop.DeleteAsync($"/api/me/sessions/{phoneSession.Id}");
         using var phoneResponse = await phone.GetAsync("/api/me");
