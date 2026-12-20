@@ -512,7 +512,8 @@ It leaves out the tus endpoint below.
 
 | Method and path | What |
 | --- | --- |
-| `GET /api/me` | The signed-in person: `id`, `name`, `email`, `isAdmin`, `groups`, `created`, `quotaBytes` (null for no limit), `storage` (`filesBytes`, `trashBytes`, `uploadBytes`, `totalBytes`), `sessions` (`created`, `lastActive`, `client`, `isCurrent`; this browser first), `accountPageUrl` |
+| `GET /api/me` | The signed-in person: `id`, `name`, `email`, `isAdmin`, `groups`, `created`, `quotaBytes` (null for no limit), `storage` (`filesBytes`, `trashBytes`, `uploadBytes`, `totalBytes`), `sessions` (`id`, `created`, `lastActive`, `client`, `isCurrent`; this browser first), `accountPageUrl` |
+| `DELETE /api/me/sessions/{id}` | Ends one of the person's sessions (404 if it is not theirs); that browser is signed out at its next request |
 | `POST /auth/sign-out` | Ends the session here and at the identity provider |
 | `GET /api/session/heartbeat` | Keeps the session alive and checks it at the identity provider (204) |
 | `GET /api/directory?query=` | People and groups whose name (or email) contains the query, to give access to |

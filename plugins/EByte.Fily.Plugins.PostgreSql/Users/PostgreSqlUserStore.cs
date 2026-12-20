@@ -151,6 +151,13 @@ internal sealed class PostgreSqlUserStore : IUserStore
     }
 
     /// <inheritdoc />
+    public async Task<bool> SessionExistsAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await filyDbContext.UserSessions.AnyAsync(s => s.Id == sessionId, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task RemoveSessionAsync(Guid sessionId, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);

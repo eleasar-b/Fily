@@ -11,7 +11,8 @@ namespace EByte.Fily.Host.Identity;
 internal static class IdentityEndpointRouteBuilderExtensions
 {
     /// <summary>
-    /// Maps <c>GET /api/me</c>, the signed-in person, the shell's heartbeat, and <c>POST /auth/sign-out</c>, which ends the
+    /// Maps <c>GET /api/me</c>, the signed-in person, <c>DELETE /api/me/sessions/{id}</c>, which ends one of
+    /// their sessions, the shell's heartbeat, and <c>POST /auth/sign-out</c>, which ends the
     /// session here and at the identity provider. Sign-out is a POST, so another site cannot sign
     /// people out with a link; the session cookie is SameSite=Lax and not sent with cross-site posts.
     /// </summary>
@@ -37,8 +38,21 @@ internal static class IdentityEndpointRouteBuilderExtensions
                 [.. userSessions
                     .OrderByDescending(s => s.Id == currentSessionId)
                     .ThenByDescending(s => s.LastActive)
-                    .Select(s => new CurrentUserSession(s.Created, s.LastActive, s.Client, s.Id == currentSessionId))],
+                    .Select(s => new CurrentUserSession(s.Id, s.Created, s.LastActive, s.Client, s.Id == currentSessionId))],
                 featureRoleLookup.Find<ISignInProvider>()?.AccountPageUrl);
+        });
+
+        // Ends one of the person's sessions, such as a browser left signed in elsewhere: its next request is signed out.
+        endpoints.MapDelete("/api/me/sessions/{sessionId:guid}", async (Guid sessionId, HttpContext httpContext, IUserStore userStore, CancellationToken cancellationToken) =>
+        {
+            var userSessions = await userStore.GetSessionsAsync(httpContext.GetUserAccount().Id, cancellationToken);
+            if (!userSessions.Any(s => s.Id == sessionId))
+            {
+                return Results.NotFound();
+            }
+
+            await userStore.RemoveSessionAsync(sessionId, cancellationToken);
+            return Results.NoContent();
         });
 
         // The shell calls it every few minutes, so the session check runs here and not in a request the person waits for.

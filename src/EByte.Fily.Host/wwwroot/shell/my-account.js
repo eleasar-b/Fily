@@ -135,8 +135,27 @@ function storage(user) {
     quota === null ? null : element("p", { className: "fy-help", style: "margin: 0", textContent: "Need more space? Ask an administrator." }));
 }
 
-// This browser first, with Sign out; then the person's other signed-in browsers and clients.
-function sessions(user) {
+function signOutOther(session, client, myAccount) {
+  const button = element("button", { type: "button", className: "fy-btn fy-btn--secondary", ariaLabel: `Sign out ${client ?? "this session"}` }, icon(icons.signOut), "Sign out");
+  button.onclick = () => endSession(session, button, myAccount);
+  return element("span", { className: "fy-row", style: "gap: 8px; flex-direction: row-reverse" }, button);
+}
+
+// Ends another session; its browser is signed out at its next request.
+async function endSession(session, button, myAccount) {
+  button.disabled = true;
+  const response = await fetch(`/api/me/sessions/${session.id}`, { method: "DELETE" }).catch(() => null);
+  // Gone already (404) is what was wanted too.
+  if (response?.ok || response?.status === 404) {
+    myAccount._load();
+    return;
+  }
+  button.disabled = false;
+  button.after(element("span", { className: "fy-help", style: "color: var(--danger)", role: "alert", textContent: "Could not sign out this session. Try again." }));
+}
+
+// This browser first, with Sign out; then the person's other signed-in browsers and clients, each with Sign out too.
+function sessions(user, myAccount) {
   const rows = user.sessions.map(session => {
     const client = session.client ? describeBrowser(session.client) : null;
     const details = session.isCurrent
@@ -150,7 +169,7 @@ function sessions(user) {
       session.isCurrent
         ? element("form", { method: "post", action: "/auth/sign-out", style: "margin: 0" },
           element("button", { className: "fy-btn fy-btn--secondary" }, icon(icons.signOut), "Sign out"))
-        : null);
+        : signOutOther(session, client, myAccount));
   });
   return card("Sessions", ...(rows.length > 0 ? rows : [element("p", { className: "fy-help", style: "margin: 0", textContent: "No sessions recorded yet." })]));
 }
@@ -171,7 +190,7 @@ class MyAccount extends HTMLElement {
         throw new Error(`${response.status} ${response.statusText}`);
       }
       const user = await response.json();
-      page.append(profile(user), storage(user), sessions(user));
+      page.append(profile(user), storage(user), sessions(user, this));
     } catch (error) {
       page.append(element("p", { className: "fy-help", style: "color: var(--danger)", role: "alert", textContent: `Fily could not load your account: ${error.message}` }));
     }

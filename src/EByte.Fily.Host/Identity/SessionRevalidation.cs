@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Host.Roles;
+using EByte.Fily.Host.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
@@ -31,11 +32,12 @@ internal static class SessionRevalidation
 
     /// <summary>
     /// Notes the time of sign-in as the last check, which sign-in plug-in started the session, and a
-    /// new session id (<see cref="FilyClaimTypes.SessionId"/>).
+    /// new session id (<see cref="FilyClaimTypes.SessionId"/>), and records the session: from now on
+    /// it lasts only while its record does (<see cref="OnValidatePrincipal"/>).
     /// </summary>
     /// <param name="cookieSigningInContext">The sign-in.</param>
-    /// <returns>A completed task.</returns>
-    public static Task OnSigningIn(CookieSigningInContext cookieSigningInContext)
+    /// <returns>A task that completes when the session is recorded.</returns>
+    public static async Task OnSigningIn(CookieSigningInContext cookieSigningInContext)
     {
         cookieSigningInContext.Properties.Items[CheckedKey] = Now(cookieSigningInContext.HttpContext).ToString("O", CultureInfo.InvariantCulture);
 
@@ -51,18 +53,38 @@ internal static class SessionRevalidation
             Replace(claimsIdentity, FilyClaimTypes.SignInPlugin, FeatureRoleLookup.PluginKeyOf(signInProvider));
         }
 
-        return Task.CompletedTask;
+        if (cookieSigningInContext.Principal is { } principal && Guid.TryParse(principal.FindFirstValue(FilyClaimTypes.SessionId), out var sessionId))
+        {
+            var httpContext = cookieSigningInContext.HttpContext;
+            var userAccount = await httpContext.RequestServices.GetRequiredService<UserAccountResolver>().GetUserAccountAsync(principal, httpContext.RequestAborted);
+            var now = Now(httpContext);
+            await httpContext.RequestServices.GetRequiredService<IUserStore>().TouchSessionAsync(
+                new UserSession(sessionId, userAccount.Id, now, now, UserAccountMiddleware.ClientOf(httpContext)),
+                httpContext.RequestAborted);
+        }
     }
 
     /// <summary>
-    /// Asks the sign-in provider about a session whose last check is older than <see cref="Interval"/>,
-    /// and ends it if the identity provider has ended it.
+    /// Ends a session whose record is gone, and asks the sign-in provider about a session whose last
+    /// check is older than <see cref="Interval"/>, and ends it if the identity provider has ended it.
     /// </summary>
     /// <param name="cookieValidatePrincipalContext">The session to check.</param>
     /// <returns>A task that completes when the session is checked.</returns>
     public static async Task OnValidatePrincipal(CookieValidatePrincipalContext cookieValidatePrincipalContext)
     {
         var httpContext = cookieValidatePrincipalContext.HttpContext;
+
+        // A session without a record has ended, such as one the person signed out from another browser.
+        // Sessions from before the claim existed have no record; they end within the cookie's lifetime.
+        // shortcut: one indexed query per request, so ending a session works at once on every pod; cache per pod if it shows in profiles.
+        if (Guid.TryParse(cookieValidatePrincipalContext.Principal?.FindFirstValue(FilyClaimTypes.SessionId), out var sessionId)
+            && !await httpContext.RequestServices.GetRequiredService<IUserStore>().SessionExistsAsync(sessionId, httpContext.RequestAborted))
+        {
+            cookieValidatePrincipalContext.RejectPrincipal();
+            await httpContext.SignOutAsync(cookieValidatePrincipalContext.Scheme.Name);
+            return;
+        }
+
         var now = Now(httpContext);
         var lastChecked = cookieValidatePrincipalContext.Properties.Items.TryGetValue(CheckedKey, out var value)
             && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)

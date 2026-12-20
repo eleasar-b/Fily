@@ -40,6 +40,7 @@ services.AddSingleton(TimeProvider.System);
 services.Configure<StaticFileOptions>(staticFileOptions => staticFileOptions.OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache");
 services.AddFilyRoles();
 services.AddSingleton<QuotaPolicy>();
+services.AddSingleton<UserAccountResolver>();
 services.AddSingleton<IQuotaPolicy>(serviceProvider => serviceProvider.GetRequiredService<QuotaPolicy>());
 services.AddSingleton<LeaseFileLockProvider>();
 services.AddSingleton<ExpiredUploadCleanup>();

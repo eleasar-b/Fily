@@ -83,6 +83,15 @@ public interface IUserStore
     /// <returns>The sessions.</returns>
     Task<IReadOnlyList<UserSession>> GetSessionsAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Tells whether a session is still recorded. The host asks at every request of a session cookie:
+    /// a removed session, such as one the person signed out from another browser, has ended.
+    /// </summary>
+    /// <param name="sessionId">The session's id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns><see langword="true"/> if the session is recorded.</returns>
+    Task<bool> SessionExistsAsync(Guid sessionId, CancellationToken cancellationToken);
+
     /// <summary>Removes a session, for example when the person signs out; does nothing if it is gone already.</summary>
     /// <param name="sessionId">The session's id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
