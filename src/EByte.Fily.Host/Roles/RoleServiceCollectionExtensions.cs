@@ -11,12 +11,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace EByte.Fily.Host.Roles;
 
 /// <summary>Registers the services of the roles in the host's container.</summary>
-internal static class InfrastructureServiceCollectionExtensions
+internal static class RoleServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the lookup of infrastructure roles, a proxy for every interface of an infrastructure role that plug-ins may
-    /// see (Fily's contracts are shared, so Splicer hands them to every plug-in), and the lookup of
-    /// feature roles. Interfaces with <see cref="HostOnlyAttribute"/> get no registration; the host
+    /// Registers the lookup of infrastructure roles, a proxy for every interface of an infrastructure
+    /// role that plug-ins may see (Fily's contracts are shared, so Splicer hands them to every plug-in),
+    /// and the lookup of feature roles. Interfaces with <see cref="HostOnlyAttribute"/> get no registration; the host
     /// takes them from <see cref="InfrastructureRoleLookup"/>.
     /// </summary>
     /// <param name="services">The host's services.</param>

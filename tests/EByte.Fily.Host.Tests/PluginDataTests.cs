@@ -243,7 +243,7 @@ public sealed class PluginDataTests : IDisposable
     private static IPluginDataStore OpenStore(FilyTestServer filyTestServer)
     {
         // A key of its own per call, so runs against the same database never meet.
-        return InfrastructureServiceCollectionExtensions.CreatePluginDataStore(filyTestServer.Services, "Fily.Test" + Guid.NewGuid().ToString("N"));
+        return RoleServiceCollectionExtensions.CreatePluginDataStore(filyTestServer.Services, "Fily.Test" + Guid.NewGuid().ToString("N"));
     }
 
     private FilyTestServer PostgreSqlPod()
