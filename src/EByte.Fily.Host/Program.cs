@@ -89,7 +89,6 @@ webApplication.MapFilyHealthChecks();
 webApplication.MapUploads();
 webApplication.MapIdentity();
 webApplication.MapUsers();
-webApplication.MapAdminUsers();
 webApplication.MapPlugins();
 webApplication.MapSearch();
 webApplication.MapShell();

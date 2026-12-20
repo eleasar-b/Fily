@@ -170,6 +170,7 @@ public sealed class UserTests
         using var backToDefault = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "Default" });
         using var negative = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "Custom", bytes = -1 });
         using var noBytes = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "Custom" });
+        using var noKind = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { bytes = 5000 });
         using var unknown = await admin.PutAsJsonAsync($"/api/admin/users/{Guid.NewGuid()}/quota", new { kind = "Default" });
 
         Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), (adaLists.StatusCode, adaSetsQuota.StatusCode));
@@ -179,7 +180,7 @@ public sealed class UserTests
         Assert.Equal(("NoLimit", (long?)null), ReadQuota(await noLimit.Content.ReadFromJsonAsync<AdminUserDto>()));
         Assert.Equal(HttpStatusCode.Created, fitsNow.StatusCode);
         Assert.Equal(("Default", (long?)1000), ReadQuota(await backToDefault.Content.ReadFromJsonAsync<AdminUserDto>()));
-        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.NotFound), (negative.StatusCode, noBytes.StatusCode, unknown.StatusCode));
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.NotFound), (negative.StatusCode, noBytes.StatusCode, noKind.StatusCode, unknown.StatusCode));
     }
 
     /// <summary>The summary counts accounts; the list filters by segment and text and pages by name.</summary>

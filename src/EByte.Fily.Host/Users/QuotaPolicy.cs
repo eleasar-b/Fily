@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 namespace EByte.Fily.Host.Users;
 
 /// <summary>Decides how much storage an account may use. A new default quota applies at once.</summary>
-internal sealed class QuotaPolicy : IQuotaPolicy
+public sealed class QuotaPolicy : IQuotaPolicy
 {
     private readonly IOptionsMonitor<UserSettings> _userSettings;
 

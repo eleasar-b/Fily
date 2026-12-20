@@ -17,7 +17,7 @@ namespace EByte.Fily.Host.Users;
 /// <param name="LastActive">When the person last used Fily.</param>
 /// <param name="SignInPluginKey">The sign-in plug-in that signs the person in.</param>
 /// <param name="ExternalId">The sign-in plug-in's id of the person.</param>
-internal sealed record AdminUser(
+public sealed record AdminUser(
     Guid Id,
     string Name,
     string? Email,

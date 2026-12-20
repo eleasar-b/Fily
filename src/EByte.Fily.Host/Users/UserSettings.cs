@@ -7,7 +7,7 @@ namespace EByte.Fily.Host.Users;
 /// settings page. Only the deployment sets the admin group: a wrong value would lock every administrator out.
 /// </summary>
 [Settings(Section, Title = "Users")]
-internal sealed class UserSettings
+public sealed class UserSettings
 {
     /// <summary>The configuration section.</summary>
     public const string Section = "Fily:Users";
