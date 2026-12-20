@@ -26,6 +26,8 @@ exception messages, test names, commit messages and pull requests.
   expressions only (LINQ, a one-line callback); never as an endpoint handler or a `Func`/`Action`
   variable that stands in for a method.
 - **No top-level statements**: `Program` is a class with a `Main` method.
+- **No "DTO"**: never use the term DTO in names, comments or docs. A type that only carries data over
+  an API is named after what it is, or gets the suffix `Contract` (`AdminUserContract`), not `Dto`.
 - **XML documentation** on at least every public and protected member. The build enforces this.
 - **Deliberate access modifiers.** Default to `internal` or `private`; seal classes not designed for inheritance.
 - **Aim for files under about 300 lines**, split by responsibility, never only to save lines.
