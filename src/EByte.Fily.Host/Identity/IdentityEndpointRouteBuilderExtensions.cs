@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
-using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Roles;
 using EByte.Fily.Host.Users;
 using Microsoft.AspNetCore.Authentication;
 
@@ -18,11 +18,11 @@ internal static class IdentityEndpointRouteBuilderExtensions
     /// <param name="endpoints">The application's endpoint route builder.</param>
     public static void MapIdentity(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/me", async (HttpContext httpContext, FilyStores filyStores, QuotaPolicy quotaPolicy, TimeProvider timeProvider, CancellationToken cancellationToken) =>
+        endpoints.MapGet("/api/me", async (HttpContext httpContext, IMetadataStore metadataStore, IUserStore userStore, FeatureRoleLookup featureRoleLookup, QuotaPolicy quotaPolicy, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         {
             var userAccount = httpContext.GetUserAccount();
-            var storageUsage = await filyStores.Metadata.GetStorageUsageAsync([userAccount.Id], timeProvider.GetUtcNow(), cancellationToken);
-            var userSessions = await filyStores.Users.GetSessionsAsync(userAccount.Id, cancellationToken);
+            var storageUsage = await metadataStore.GetStorageUsageAsync([userAccount.Id], timeProvider.GetUtcNow(), cancellationToken);
+            var userSessions = await userStore.GetSessionsAsync(userAccount.Id, cancellationToken);
             // A session without the claim (signed in before sessions were recorded) marks none as current.
             var currentSessionId = Guid.TryParse(httpContext.User.FindFirstValue(FilyClaimTypes.SessionId), out var sessionId) ? sessionId : Guid.Empty;
             return new CurrentUser(
@@ -38,7 +38,7 @@ internal static class IdentityEndpointRouteBuilderExtensions
                     .OrderByDescending(s => s.Id == currentSessionId)
                     .ThenByDescending(s => s.LastActive)
                     .Select(s => new CurrentUserSession(s.Created, s.LastActive, s.Client, s.Id == currentSessionId))],
-                filyStores.FindSignInProvider()?.AccountPageUrl);
+                featureRoleLookup.Find<ISignInProvider>()?.AccountPageUrl);
         });
 
         // The shell calls it every few minutes, so the session check runs here and not in a request the person waits for.
