@@ -165,7 +165,7 @@ public sealed class AccessTests
     /// <summary>Returns the account id of a client's user.</summary>
     internal static async Task<Guid> GetUserIdAsync(HttpClient httpClient)
     {
-        return (await httpClient.GetFromJsonAsync<CurrentUserDto>("/api/me"))!.Id;
+        return (await httpClient.GetFromJsonAsync<CurrentUserContract>("/api/me"))!.Id;
     }
 
     /// <summary>Gives a person or group access to a node and checks that it worked.</summary>
