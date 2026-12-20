@@ -10,6 +10,16 @@ namespace EByte.Fily.Plugins.PostgreSql.Metadata;
 /// The file tree with its trash, grants and share links, the unfinished uploads and the orphaned blobs in PostgreSQL. Unique names are kept by unique
 /// indexes, so two pods that add the same name at once cannot both succeed.
 /// </summary>
+/// <remarks>
+/// The queries that walk the tree up or down (descendants, path, ancestors, recent files, search,
+/// copy, remove, trash bytes) are recursive common table expressions in raw SQL, because EF Core
+/// cannot express recursive CTEs in LINQ yet. Rewrite them in LINQ once it can: that is tracked in
+/// https://github.com/dotnet/efcore/issues/26486 (CTEs via a LINQ operator, recursive ones included;
+/// backlog). https://github.com/dotnet/efcore/pull/39803 (open) translates only non-recursive CTEs.
+/// linq2db was tried and rejected: it picks the first Npgsql assembly in the process, not the one
+/// in this plug-in's load context, which breaks with several copies loaded (several pods in one
+/// test process, a reload). Materialized paths or trash marks per node were rejected too.
+/// </remarks>
 internal sealed class PostgreSqlMetadataStore : IMetadataStore
 {
     private readonly IDbContextFactory<FilyDbContext> _dbContextFactory;
