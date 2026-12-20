@@ -30,6 +30,7 @@ services.AddSplicer(splicerOptions => splicerOptions
         .AddPluginDataStore()
         .SharedAssemblies.Add("EByte.Fily.Contracts"))
     .AddPluginControllers();
+services.AddControllers().PartManager.FeatureProviders.Add(new HostControllerFeatureProvider());
 // For the API documentation plug-in: describes the host's own endpoints too, not only controllers.
 services.AddEndpointsApiExplorer();
 services.AddHealthChecks();
@@ -87,7 +88,5 @@ webApplication.MapFilyHealthChecks();
 webApplication.MapUploads();
 webApplication.MapIdentity();
 webApplication.MapUsers();
-webApplication.MapPlugins();
-webApplication.MapSearch();
 webApplication.MapShell();
 webApplication.Run();
