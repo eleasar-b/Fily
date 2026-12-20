@@ -151,6 +151,7 @@ async function endSession(session, button, myAccount) {
     return;
   }
   button.disabled = false;
+  button.nextElementSibling?.remove();
   button.after(element("span", { className: "fy-help", style: "color: var(--danger)", role: "alert", textContent: "Could not sign out this session. Try again." }));
 }
 
