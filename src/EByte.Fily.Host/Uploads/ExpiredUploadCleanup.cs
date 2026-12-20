@@ -1,5 +1,7 @@
+using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
-using EByte.Fily.Host.Hosting;
 
 namespace EByte.Fily.Host.Uploads;
 
@@ -13,17 +15,23 @@ internal sealed class ExpiredUploadCleanup : BackgroundService
     private const int BatchSize = 100;
     private static readonly TimeSpan _interval = TimeSpan.FromHours(1);
 
-    private readonly FilyStores _filyStores;
+    private readonly ILeaseProvider _leaseProvider;
+    private readonly IMetadataStore _metadataStore;
+    private readonly IBlobStore _blobStore;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ExpiredUploadCleanup> _logger;
 
     /// <summary>Creates the cleanup.</summary>
-    /// <param name="filyStores">The stores.</param>
+    /// <param name="leaseProvider">The lease provider.</param>
+    /// <param name="metadataStore">The metadata store.</param>
+    /// <param name="blobStore">The blob store.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="logger">Logs failed runs.</param>
-    public ExpiredUploadCleanup(FilyStores filyStores, TimeProvider timeProvider, ILogger<ExpiredUploadCleanup> logger)
+    public ExpiredUploadCleanup(ILeaseProvider leaseProvider, IMetadataStore metadataStore, IBlobStore blobStore, TimeProvider timeProvider, ILogger<ExpiredUploadCleanup> logger)
     {
-        _filyStores = filyStores;
+        _leaseProvider = leaseProvider;
+        _metadataStore = metadataStore;
+        _blobStore = blobStore;
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -33,24 +41,23 @@ internal sealed class ExpiredUploadCleanup : BackgroundService
     /// <returns>How many uploads were discarded.</returns>
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {
-        await using var lease = await _filyStores.Leases.TryAcquireAsync("uploads:cleanup", cancellationToken);
+        await using var lease = await _leaseProvider.TryAcquireAsync("uploads:cleanup", cancellationToken);
         if (lease is null)
         {
             return 0;
         }
 
         var idleSince = _timeProvider.GetUtcNow() - UploadSession.Lifetime;
-        var metadata = _filyStores.Metadata;
         var count = 0;
         IReadOnlyList<UploadSession> uploadSessions;
         do
         {
-            uploadSessions = await metadata.GetIdleUploadSessionsAsync(idleSince, BatchSize, cancellationToken);
+            uploadSessions = await _metadataStore.GetIdleUploadSessionsAsync(idleSince, BatchSize, cancellationToken);
             foreach (var uploadSession in uploadSessions)
             {
                 // Bytes first: if the pod dies in between, the next run finds the session again.
-                await _filyStores.Blobs.AbortUploadAsync(uploadSession.BlobUploadId, cancellationToken);
-                await metadata.RemoveUploadSessionAsync(uploadSession.Id, cancellationToken);
+                await _blobStore.AbortUploadAsync(uploadSession.BlobUploadId, cancellationToken);
+                await _metadataStore.RemoveUploadSessionAsync(uploadSession.Id, cancellationToken);
                 count++;
             }
         }

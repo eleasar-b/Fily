@@ -1,6 +1,7 @@
 using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Coordination;
 using EByte.Fily.Contracts.Data.Provider;
+using EByte.Fily.Contracts.DataProtection;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
@@ -15,7 +16,6 @@ using EByte.Fily.Plugins.PostgreSql.PluginData;
 using EByte.Fily.Plugins.PostgreSql.Plugins;
 using EByte.Fily.Plugins.PostgreSql.Users;
 using EByte.Splicer;
-using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,7 +50,7 @@ public sealed class PostgreSqlPlugin : IPlugin
         });
         services.AddSingleton<IMetadataStore, PostgreSqlMetadataStore>();
         services.AddSingleton<IUserStore, PostgreSqlUserStore>();
-        services.AddSingleton<IXmlRepository, PostgreSqlXmlRepository>();
+        services.AddSingleton<IDataProtectionKeyStore, PostgreSqlXmlRepository>();
         services.AddSingleton<IPluginStateStore, PostgreSqlPluginStateStore>();
         services.AddSingleton<IPluginDataProvider, PostgreSqlPluginDataProvider>();
         services.AddSingleton<ILeaseProvider>(serviceProvider =>

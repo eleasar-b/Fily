@@ -78,6 +78,14 @@ same way on interfaces it exports; if nothing provides such a role, only the plu
 fail. The plug-ins page lists every role, who provides it and who needs it (`GET
 /api/admin/plugins/roles`), and refuses to unload the last plug-in of a role something still needs.
 
+The roles that take exactly one plug-in are Fily's infrastructure roles. Once the infrastructure
+plug-ins have loaded, the host binds every interface of those roles to the chosen plug-in's service;
+nothing lists them by hand, so a new interface with `[FilyRole]` is bound and checked at start like
+the others. Until then the host's container holds a proxy per interface, which host code and plug-ins
+take in their constructors. Two markers change that: `[HostOnly]` keeps an interface away from
+plug-ins (the plug-in states, every plug-in's data, the Data Protection keys), and `[ProvidedByHost]`
+marks one the host builds itself (each plug-in's own `IPluginDataStore`).
+
 Infrastructure plug-ins are never unloaded while Fily runs, so the host keeps their stores; a new
 version needs a restart. Settings they read only at start come from the deployment alone (see
 [Settings](#settings)).
