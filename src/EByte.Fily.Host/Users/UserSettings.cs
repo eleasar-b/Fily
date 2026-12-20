@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using EByte.Fily.Contracts.Settings;
 
 namespace EByte.Fily.Host.Users;
@@ -16,18 +15,16 @@ internal sealed class UserSettings
     /// <summary>The admin group if none is configured.</summary>
     public const string DefaultAdminGroup = "fily-admins";
 
-    private const long BytesPerGigabyte = 1L << 30;
-
     /// <summary>Gets or sets the group at the identity provider whose members administer Fily.</summary>
     [Setting("Admin group", Description = "Members of this group at the identity provider administer Fily.")]
     [Bootstrap]
     public string AdminGroup { get; set; } = DefaultAdminGroup;
 
-    /// <summary>Gets or sets the storage each account may use unless an administrator set its own; <see langword="null"/> for no limit.</summary>
-    [Setting("Default quota (GB)", Description = "Storage each person may use unless an administrator sets their own quota. Empty for no limit.")]
-    [Range(typeof(decimal), "0", "1000000000")]
-    public decimal? DefaultQuotaGigabytes { get; set; }
+    /// <summary>Gets or sets the storage each account may use unless an administrator set its own, such as <c>50Gi</c>; empty for no limit.</summary>
+    [Setting("Default quota", Description = "Storage each person may use unless an administrator sets their own quota, as in Kubernetes: 50Gi (1024-based) or 50G (1000-based). Empty for no limit.")]
+    [ByteSize]
+    public string? DefaultQuota { get; set; }
 
     /// <summary>Gets the default quota in bytes; <see langword="null"/> for no limit.</summary>
-    public long? DefaultQuotaBytes => DefaultQuotaGigabytes is { } gigabytes ? (long)Math.Round(gigabytes * BytesPerGigabyte) : null;
+    public long? DefaultQuotaBytes => ByteSize.TryParse(DefaultQuota ?? "", out var bytes) ? bytes : null;
 }

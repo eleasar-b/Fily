@@ -110,8 +110,8 @@ spec:
             {{- end }}
             - name: Fily__Users__AdminGroup
               value: {{ .Values.users.adminGroup | quote }}
-            {{- with .Values.users.defaultQuotaGigabytes }}
-            - name: Fily__Users__DefaultQuotaGigabytes
+            {{- with .Values.users.defaultQuota }}
+            - name: Fily__Users__DefaultQuota
               value: {{ . | quote }}
             {{- end }}
             - name: Fily__Trash__RetentionDays

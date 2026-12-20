@@ -417,7 +417,7 @@ setting.
   identity provider. For each person or group the grant closest to the node counts; someone in
   several groups gets the highest. Folders and files a person may not read answer 404, missing
   rights 403. Administrators manage accounts, not other people's files.
-- **Quotas.** Per account: the default quota `Fily:Users:DefaultQuotaGigabytes` (empty: no limit;
+- **Quotas.** Per account: the default quota `Fily:Users:DefaultQuota` (such as `50Gi` or `500G`, as in Kubernetes; empty: no limit;
   also on the settings page, where a change applies at once), its own quota, or no limit. A tus
   upload is checked when it starts, against the files and the unfinished uploads (sent bytes in the
   last 24 hours) of the target folder's owner, so an upload into a shared folder counts against the
@@ -463,7 +463,7 @@ setting.
 | Setting | What |
 | --- | --- |
 | `Fily:Users:AdminGroup` | The group whose members administer Fily; default `fily-admins`; deployment only (chart: `users.adminGroup`) |
-| `Fily:Users:DefaultQuotaGigabytes` | The quota of accounts without their own, in GiB; empty for no limit; settings page or chart `users.defaultQuotaGigabytes` |
+| `Fily:Users:DefaultQuota` | The quota of accounts without their own, such as `50Gi` (1024-based) or `500G` (1000-based); empty for no limit; settings page or chart `users.defaultQuota` |
 | `Fily:Trash:RetentionDays` | Days a deleted folder or file stays in the trash before it is removed for good; default 30 (chart: `trash.retentionDays`) |
 
 The bundled Keycloak (chart and `eng/dev`) sends the `groups` claim and puts the demo user into

@@ -81,7 +81,7 @@ public sealed class PluginTests : IDisposable
     {
         var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         var settings = Settings();
-        settings["Fily:Users:DefaultQuotaGigabytes"] = (1000m / (1L << 30)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        settings["Fily:Users:DefaultQuota"] = "1000";
         using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         var unique = Guid.NewGuid().ToString("N");
@@ -143,7 +143,7 @@ public sealed class PluginTests : IDisposable
     {
         var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         var settings = Settings();
-        settings["Fily:Users:DefaultQuotaGigabytes"] = (1000m / (1L << 30)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        settings["Fily:Users:DefaultQuota"] = "1000";
         using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         var subject = "racer-" + Guid.NewGuid().ToString("N");
@@ -338,7 +338,7 @@ public sealed class PluginTests : IDisposable
     {
         var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         var settings = Settings();
-        settings["Fily:Users:DefaultQuotaGigabytes"] = (1500m / (1L << 30)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        settings["Fily:Users:DefaultQuota"] = "1500";
         await using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         await using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         var subject = "copier-" + Guid.NewGuid().ToString("N");

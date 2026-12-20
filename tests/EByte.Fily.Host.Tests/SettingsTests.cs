@@ -225,9 +225,9 @@ public sealed class SettingsTests : IDisposable
         using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
 
         var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
-        using var saved = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuotaGigabytes"] = "2.5" } });
+        using var saved = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuota"] = "2.5Gi" } });
         var summary = await admin.GetFromJsonAsync<AdminUserSummaryDto>("/api/admin/users/summary");
-        using var negative = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuotaGigabytes"] = "-1" } });
+        using var negative = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuota"] = "50 GB" } });
         using var adminGroup = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:AdminGroup"] = "everyone" } });
 
         var users = sections.EnumerateArray().First();

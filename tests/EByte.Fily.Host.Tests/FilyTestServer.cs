@@ -126,8 +126,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
 
         if (DefaultQuotaBytes is not null)
         {
-            // Gigabytes are 2^30 bytes, so any byte count is an exact decimal number of them.
-            builder.UseSetting("Fily:Users:DefaultQuotaGigabytes", (DefaultQuotaBytes.Value / (decimal)(1L << 30)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            builder.UseSetting("Fily:Users:DefaultQuota", DefaultQuotaBytes.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         builder.ConfigureTestServices(services =>
