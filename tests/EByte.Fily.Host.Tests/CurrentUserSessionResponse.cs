@@ -6,4 +6,4 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="LastActive">When the session was last used.</param>
 /// <param name="Client">The client's User-Agent.</param>
 /// <param name="IsCurrent">Whether it is the session of the request.</param>
-internal sealed record CurrentUserSessionContract(Guid Id, DateTimeOffset Created, DateTimeOffset LastActive, string? Client, bool IsCurrent);
+internal sealed record CurrentUserSessionResponse(Guid Id, DateTimeOffset Created, DateTimeOffset LastActive, string? Client, bool IsCurrent);
