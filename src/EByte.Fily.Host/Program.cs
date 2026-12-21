@@ -86,7 +86,6 @@ webApplication.MapPluginControllers();
 webApplication.MapPluginStaticFiles().AllowAnonymous().ExcludeFromDescription();
 webApplication.MapFilyHealthChecks();
 webApplication.MapUploads();
-webApplication.MapIdentity();
 webApplication.MapUsers();
 webApplication.MapShell();
 webApplication.Run();
