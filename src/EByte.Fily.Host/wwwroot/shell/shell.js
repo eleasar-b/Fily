@@ -152,7 +152,8 @@ function render() {
     main.replaceChildren(element);
   }
   element.route = path.slice(current.path.length);
-  // shortcut: the storage in the sidebar updates when the page changes, not the moment an upload ends.
+  // shortcut: storage changed elsewhere (another tab or device, someone uploading into a shared folder)
+  // shows at the next page change after a minute; a push channel from the server would show it at once.
   refreshAccount();
 }
 

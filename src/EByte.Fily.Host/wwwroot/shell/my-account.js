@@ -1,6 +1,7 @@
 // My account: the signed-in person's profile from the identity provider, their storage split as the
 // quota counts it, and this browser's session.
 
+import { element } from "./admin-plugins-parts.js";
 import { icon } from "./icon.js";
 import { formatSize, initials, usageLevel } from "./format.js";
 
@@ -39,12 +40,6 @@ styles.replaceSync(`
   a.fy-btn { text-decoration: none; }
   a.fy-btn .fy-icon, .fy-btn .fy-icon { width: 16px; height: 16px; }
 `);
-
-function element(name, properties = {}, ...children) {
-  const node = Object.assign(document.createElement(name), properties);
-  node.append(...children.filter(child => child !== null));
-  return node;
-}
 
 function card(title, ...children) {
   return element("section", { className: "card" }, element("h2", { textContent: title }), element("div", { className: "card-body" }, ...children));
@@ -102,8 +97,7 @@ function profile(user) {
 }
 
 function storage(user) {
-  const { filesBytes, trashBytes, uploadBytes } = user.storage;
-  const used = filesBytes + trashBytes + uploadBytes;
+  const { filesBytes, trashBytes, uploadBytes, totalBytes: used } = user.storage;
   const quota = user.quotaBytes;
   // Without a quota the bar shows only how the usage splits.
   const scale = quota ?? used;

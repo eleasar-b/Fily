@@ -501,7 +501,11 @@ A plug-in gets a frontend like the Files plug-in does:
 | `fily.registerNavigation({path, label, icon, element, section})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path. `section: "Administration"` puts it under that heading |
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
 | `fily.copy(text, button)` | Copies to the clipboard (also on plain HTTP, where the browser has no Clipboard API) and confirms it on the button (green, its icon becomes a check that pops for 1.5 s) and to screen readers; every copy button uses it |
-| `fily.user` | The signed-in person: `{id, subject, name, email, isAdmin}` |
+| `fily.user` | The signed-in person as the page loaded, see `GET /api/me` |
+
+A plug-in that changes the person's storage (an upload ends, something is deleted) fires
+`dispatchEvent(new Event("fily:storage-changed"))` on `window`; the sidebar then loads the usage again.
+Without it the sidebar catches up at the next page change, at most once a minute.
 
 A plug-in adds results to the search (the field in the top bar, reached with Ctrl+K or Cmd+K, and `GET /api/search`) by registering an
 `ISearchProvider` (`EByte.Fily.Contracts.Search`) in its services. The host asks every provider and lists
