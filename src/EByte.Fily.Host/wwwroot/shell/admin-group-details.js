@@ -38,7 +38,7 @@ export async function showGroup(page, group) {
         element("div", { className: "fy-row", style: "justify-content: flex-end" },
           element("label", { className: "filter" }, icon(icons.filter), input, element("span", {}, element("kbd", { textContent: "Ctrl" }), element("kbd", { textContent: "F" })))),
         list), { muted: false, gap: 10 })),
-    element("div", { className: "fy-dialog__foot" }, element("button", { className: "fy-btn fy-btn--secondary", textContent: "Close", onclick: () => dialog.close() })));
+    element("div", { className: "fy-dialog__foot" }, element("button", { className: "fy-btn fy-btn--primary", textContent: "Done", onclick: () => dialog.close() })));
   dialog.setAttribute("aria-labelledby", titleId);
   page.shadowRoot.append(dialog);
   dialog.showModal();

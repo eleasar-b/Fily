@@ -68,6 +68,8 @@ function quotaPopover(anchor, user, choice, defaultQuotaBytes, onApply) {
   const field = element("span", { className: "qinput" }, warning, number, units);
   const radio = kind => element("input", { type: "radio", name: "quota", value: kind, checked: choice.kind === kind });
   const radios = { Default: radio("Default"), Custom: radio("Custom"), NoLimit: radio("NoLimit") };
+  const failure = element("p", { className: "fy-help", role: "alert", style: "margin: 0; color: var(--danger)" });
+  const apply = element("button", { className: "fy-btn fy-btn--primary fy-btn--sm", textContent: "Apply" });
   const customBytes = () => Math.round(Number(number.value) * quotaUnits[units.value]);
   const update = () => {
     const low = radios.Custom.checked && number.value !== "" && customBytes() < used;
@@ -85,23 +87,32 @@ function quotaPopover(anchor, user, choice, defaultQuotaBytes, onApply) {
   const host = anchor.closest("dialog");
   const anchorBox = anchor.getBoundingClientRect();
   const hostBox = host.getBoundingClientRect();
-  const popover = element("form", { className: "popover", style: `top: ${anchorBox.bottom - hostBox.top + 6}px; left: ${anchorBox.left - hostBox.left}px`, onsubmit: e => {
+  // Apply saves at once; a refused quota keeps the popover open with the reason under the field.
+  const submit = async e => {
     e.preventDefault();
     const kind = Object.keys(radios).find(k => radios[k].checked);
     if (kind === "Custom" && (number.value === "" || customBytes() < 0)) {
       number.focus();
       return;
     }
-    close();
-    onApply(kind === "Custom" ? { kind, bytes: customBytes() } : { kind, bytes: null });
-  } },
+    apply.disabled = true;
+    try {
+      await onApply(kind === "Custom" ? { kind, bytes: customBytes() } : { kind, bytes: null });
+      close();
+    } catch (error) {
+      failure.textContent = error.message;
+      apply.disabled = false;
+    }
+  };
+  const popover = element("form", { className: "popover", style: `top: ${anchorBox.bottom - hostBox.top + 6}px; left: ${anchorBox.left - hostBox.left}px`, onsubmit: submit },
     element("span", { style: "font-weight: 600", textContent: "Quota" }),
     element("label", { className: "opt" }, radios.Default, `Default (${defaultQuotaBytes === null ? "no limit" : formatSize(defaultQuotaBytes)})`),
     element("label", { className: "opt" }, radios.Custom, "Custom", field),
+    failure,
     element("label", { className: "opt" }, radios.NoLimit, "No limit"),
     element("div", { className: "fy-row", style: "justify-content: flex-end; gap: 8px" },
       element("button", { type: "button", className: "fy-btn fy-btn--secondary fy-btn--sm", textContent: "Cancel", onclick: close }),
-      element("button", { className: "fy-btn fy-btn--primary fy-btn--sm", textContent: "Apply" })));
+      apply));
   update();
   host.append(popover);
   (radios.Custom.checked ? number : radios[choice.kind]).focus();
@@ -156,16 +167,17 @@ export async function showUser(page, userId) {
   const titleId = `user-${user.id}`;
   const defaultQuotaBytes = page._summary.defaultQuotaBytes;
   let choice = { kind: user.quota, bytes: user.quota === "Custom" ? user.quotaBytes : null };
-  let changed = false;
   const error = element("p", { className: "fy-help", role: "alert", style: "margin: 0; color: var(--danger)" });
-  const save = element("button", { className: "fy-btn fy-btn--primary", textContent: "Save", disabled: true });
+  const badge = element("span", {}, headBadge(user) ?? "");
   const storage = element("div");
-  const drawStorage = () => storage.replaceChildren(storageSection(user, choice, defaultQuotaBytes, anchor => quotaPopover(anchor, user, choice, defaultQuotaBytes, next => {
+  const applyQuota = async next => {
+    user = await request(`/api/admin/users/${user.id}/quota`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) });
     choice = next;
-    changed = next.kind !== user.quota || (next.kind === "Custom" && next.bytes !== user.quotaBytes);
-    save.disabled = !changed;
     drawStorage();
-  })));
+    badge.replaceChildren(headBadge(user) ?? "");
+    page.reload();
+  };
+  const drawStorage = () => storage.replaceChildren(storageSection(user, choice, defaultQuotaBytes, anchor => quotaPopover(anchor, user, choice, defaultQuotaBytes, applyQuota)));
   drawStorage();
 
   const act = async (path, init) => {
@@ -177,7 +189,6 @@ export async function showUser(page, userId) {
       error.textContent = failure.message;
     }
   };
-  save.onclick = () => act(`/api/admin/users/${user.id}/quota`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(choice) });
 
   const plugin = plugins.find(p => p.key === user.signInPluginKey);
   const self = user.id === window.fily.user.id;
@@ -193,7 +204,7 @@ export async function showUser(page, userId) {
       element("div", { className: "who", style: "flex: 1" }, avatar(user.name, 44),
         element("div", { style: "min-width: 0" },
           element("div", { className: "who-name" }, element("h2", { className: "fy-dialog__title fy-truncate", id: titleId, textContent: user.name }),
-            user.isAdmin ? element("span", { className: "fy-badge fy-badge--admin", textContent: "Admin" }) : null, headBadge(user)),
+            user.isAdmin ? element("span", { className: "fy-badge fy-badge--admin", textContent: "Admin" }) : null, badge),
           element("div", { className: "who-mail fy-truncate", textContent: user.email ?? "" }))),
       element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon", ariaLabel: "Close", title: "Close", onclick: () => dialog.close() }, icon(icons.close)),
     ],
@@ -214,8 +225,7 @@ export async function showUser(page, userId) {
     ].filter(Boolean),
     [
       element("span", { style: "margin-right: auto" }, status),
-      element("button", { className: "fy-btn fy-btn--secondary", textContent: "Cancel", onclick: () => dialog.close() }),
-      save,
+      element("button", { className: "fy-btn fy-btn--primary", textContent: "Done", onclick: () => dialog.close() }),
     ],
     680);
 }
