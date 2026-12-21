@@ -72,7 +72,7 @@ public sealed class IdentityTests
         await using var filyTestServer = new FilyTestServer();
         using var httpClient = filyTestServer.CreateClient();
 
-        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserContract>("/api/me");
+        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserResponse>("/api/me");
 
         Assert.NotEqual(Guid.Empty, currentUser!.Id);
         Assert.Equal(("Ada Lovelace", "ada@example.com", false), (currentUser.Name, currentUser.Email, currentUser.IsAdmin));
@@ -93,7 +93,7 @@ public sealed class IdentityTests
         using var httpClient = AnonymousClient(filyTestServer);
         await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
 
-        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserContract>("/api/me");
+        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserResponse>("/api/me");
 
         Assert.Equal(1000, currentUser!.QuotaBytes);
         Assert.Equal(0, currentUser.Storage.TotalBytes);
@@ -219,7 +219,7 @@ public sealed class IdentityTests
         await using var filyTestServer = new FilyTestServer();
         using var httpClient = AnonymousClient(filyTestServer);
         await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
-        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserContract>("/api/me");
+        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserResponse>("/api/me");
         Assert.Single(await filyTestServer.UserStore.GetSessionsAsync(currentUser!.Id, CancellationToken.None));
 
         using var httpResponseMessage = await httpClient.PostAsync("/auth/sign-out", null);
@@ -236,7 +236,7 @@ public sealed class IdentityTests
         await using var filyTestServer = new FilyTestServer { TimeProvider = manualTimeProvider };
         using var httpClient = AnonymousClient(filyTestServer);
         await httpClient.GetStringAsync(FakeSignInProvider.CallbackPath);
-        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserContract>("/api/me");
+        var currentUser = await httpClient.GetFromJsonAsync<CurrentUserResponse>("/api/me");
         Assert.Single(await filyTestServer.UserStore.GetSessionsAsync(currentUser!.Id, CancellationToken.None));
 
         filyTestServer.SignInProvider.SessionsValid = false;

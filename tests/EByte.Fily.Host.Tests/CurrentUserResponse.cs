@@ -13,7 +13,7 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="Storage">The storage the person uses.</param>
 /// <param name="Sessions">The person's sessions, this one first.</param>
 /// <param name="AccountPageUrl">The identity provider's account page.</param>
-internal sealed record CurrentUserContract(
+internal sealed record CurrentUserResponse(
     Guid Id,
     string Name,
     string? Email,
@@ -22,5 +22,5 @@ internal sealed record CurrentUserContract(
     DateTimeOffset Created,
     long? QuotaBytes,
     StorageUsage Storage,
-    CurrentUserSessionContract[] Sessions,
+    CurrentUserSessionResponse[] Sessions,
     Uri? AccountPageUrl);
