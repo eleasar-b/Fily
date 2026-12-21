@@ -53,16 +53,11 @@ internal sealed class AdminUsers
     /// <returns>The account, or <see langword="null"/> if there is none with that id.</returns>
     public async Task<AdminUser?> GetAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var userAccount = await _userStore.GetUserAsync(userId, cancellationToken);
-        return userAccount is null ? null : await ToAdminUserAsync(userAccount, cancellationToken);
-    }
+        if (await _userStore.GetUserAsync(userId, cancellationToken) is not { } userAccount)
+        {
+            return null;
+        }
 
-    /// <summary>Returns an account as the administration page shows it, with its current storage.</summary>
-    /// <param name="userAccount">The account.</param>
-    /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The account.</returns>
-    public async Task<AdminUser> ToAdminUserAsync(UserAccount userAccount, CancellationToken cancellationToken)
-    {
         var storageUsage = await _metadataStore.GetStorageUsageAsync([userAccount.Id], _timeProvider.GetUtcNow(), cancellationToken);
         return ToAdminUser(userAccount, storageUsage.GetValueOrDefault(userAccount.Id));
     }

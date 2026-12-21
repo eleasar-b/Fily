@@ -45,7 +45,8 @@ public sealed record Quota
         {
             QuotaKind.Default => defaultQuotaBytes,
             QuotaKind.Custom => Bytes,
-            _ => null,
+            QuotaKind.NoLimit => null,
+            _ => throw new InvalidOperationException($"Unknown quota kind {Kind}."),
         };
     }
 }
