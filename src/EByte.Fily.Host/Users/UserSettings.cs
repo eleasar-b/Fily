@@ -21,7 +21,7 @@ internal sealed class UserSettings
     public string AdminGroup { get; set; } = DefaultAdminGroup;
 
     /// <summary>Gets or sets the storage each account may use unless an administrator set its own, such as <c>50Gi</c>; empty for no limit.</summary>
-    [Setting("Default quota", Description = "Storage each person may use unless an administrator sets their own quota, as in Kubernetes: 50Gi (1024-based) or 50G (1000-based). Empty for no limit.")]
+    [Setting("Default quota", Description = "Default storage limit per person, such as 50Gi or 500G. Administrators can set a different quota for each person. Empty: no limit.")]
     [ByteSize]
     public string? DefaultQuota { get; set; }
 
