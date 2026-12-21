@@ -17,6 +17,8 @@ namespace EByte.Fily.Host.Plugins;
 /// <param name="settingsLayer">The settings, for the plug-ins' sections and who switches them off.</param>
 /// <param name="timeProvider">The clock, for which instance reports are recent.</param>
 [ApiController]
+// One section for the host in the API documentation, next to one per plug-in controller.
+[Tags("Fily")]
 [AdminOnly]
 [Route("/api/admin/plugins")]
 internal sealed class AdminPluginController(PluginManager pluginManager, PluginHost pluginHost, IEventBus eventBus, SettingsLayer settingsLayer, TimeProvider timeProvider) : ControllerBase

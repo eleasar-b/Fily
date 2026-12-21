@@ -52,8 +52,6 @@ internal sealed class Program
                 .SharedAssemblies.Add("EByte.Fily.Contracts"))
             .AddPluginControllers();
         services.AddControllers().PartManager.FeatureProviders.Add(new HostControllerFeatureProvider());
-        // For the API documentation plug-in: describes the host's own endpoints too, not only controllers.
-        services.AddEndpointsApiExplorer();
         services.AddHealthChecks();
         services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(jsonOptions => jsonOptions.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.ConfigureHttpJsonOptions(jsonOptions => jsonOptions.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));

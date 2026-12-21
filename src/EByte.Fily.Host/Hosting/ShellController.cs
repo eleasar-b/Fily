@@ -7,6 +7,8 @@ namespace EByte.Fily.Host.Hosting;
 /// <summary>Tells the web UI shell which plug-in frontends to load.</summary>
 /// <param name="pluginHost">The plug-in host.</param>
 [ApiController]
+// One section for the host in the API documentation, next to one per plug-in controller.
+[Tags("Fily")]
 internal sealed class ShellController(PluginHost pluginHost) : ControllerBase
 {
     /// <summary>Returns the frontend entry modules of the loaded plug-ins.</summary>
