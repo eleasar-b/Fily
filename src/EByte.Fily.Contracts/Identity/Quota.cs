@@ -18,6 +18,8 @@ public sealed record Quota
     /// <summary>Gets the quota of an account that may use any amount of storage.</summary>
     public static Quota NoLimit { get; } = new(QuotaKind.NoLimit, null);
 
+    // The private init setters let EF Core fill a stored quota; nothing else can change one.
+
     /// <summary>Gets where the quota comes from.</summary>
     public QuotaKind Kind { get; private init; }
 
