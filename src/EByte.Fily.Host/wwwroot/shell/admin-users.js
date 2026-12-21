@@ -68,6 +68,7 @@ class AdminUsers extends HTMLElement {
       }
       this._users = more ? [...this._users, ...page.users] : page.users;
       this._nextCursor = page.nextCursor;
+      this._error = null;
     } catch (error) {
       this._error = error.message;
     }

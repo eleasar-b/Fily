@@ -115,6 +115,8 @@ function quotaPopover(anchor, user, choice, defaultQuotaBytes, onApply) {
       apply));
   update();
   host.append(popover);
+  // Closing the dialog with the popover open closes the popover too, and drops its Escape handler.
+  host.addEventListener("close", close, { once: true });
   (radios.Custom.checked ? number : radios[choice.kind]).focus();
 }
 
