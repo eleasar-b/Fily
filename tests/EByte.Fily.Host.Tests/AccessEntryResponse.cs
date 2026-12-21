@@ -6,4 +6,4 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="Name">The name to show.</param>
 /// <param name="AccessLevel">The access.</param>
 /// <param name="InheritedFromId">The folder the grant is on, if not on the node itself.</param>
-internal sealed record AccessEntryDto(string PrincipalKind, string PrincipalId, string Name, string AccessLevel, Guid? InheritedFromId);
+internal sealed record AccessEntryResponse(string PrincipalKind, string PrincipalId, string Name, string AccessLevel, Guid? InheritedFromId);

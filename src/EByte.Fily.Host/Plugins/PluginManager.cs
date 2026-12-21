@@ -290,20 +290,24 @@ internal sealed class PluginManager : BackgroundService
         }
     }
 
+    private Task OnChangedAsync(EventMessage eventMessage, CancellationToken cancellationToken)
+    {
+        RequestApply();
+        return Task.CompletedTask;
+    }
+
+    private Task OnConnectedAsync(CancellationToken cancellationToken)
+    {
+        RequestApply();
+        return Task.CompletedTask;
+    }
+
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var changedSubscription = _eventBus.Subscribe(ChangedTopic, (_, _) =>
-        {
-            RequestApply();
-            return Task.CompletedTask;
-        });
+        using var changedSubscription = _eventBus.Subscribe(ChangedTopic, OnChangedAsync);
         // Events missed while the bus was away are caught up by applying again.
-        using var connectedSubscription = _eventBus.SubscribeConnected(_ =>
-        {
-            RequestApply();
-            return Task.CompletedTask;
-        });
+        using var connectedSubscription = _eventBus.SubscribeConnected(OnConnectedAsync);
         while (!stoppingToken.IsCancellationRequested)
         {
             try

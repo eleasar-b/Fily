@@ -39,31 +39,34 @@ internal static class OpenApiDocumentBuilder
         services.AddSingleton<IApiDescriptionGroupCollectionProvider>(new ApiDescriptionGroupCollectionProvider(
             hostServiceProvider.GetRequiredService<IActionDescriptorCollectionProvider>(),
             hostServiceProvider.GetServices<IApiDescriptionProvider>()));
-        services.AddOpenApi(DocumentName, openApiOptions => openApiOptions.AddDocumentTransformer((openApiDocument, _, _) =>
-        {
-            openApiDocument.Info.Title = "Fily API";
-            // ApiExplorer tags the host's own endpoints with the host's assembly name.
-            foreach (var openApiOperation in openApiDocument.Paths.Values.Where(p => p.Operations is not null).SelectMany(p => p.Operations!.Values))
-            {
-                if (openApiOperation.Tags?.FirstOrDefault(t => t.Name == hostEnvironment.ApplicationName) is { } openApiTagReference)
-                {
-                    openApiOperation.Tags.Remove(openApiTagReference);
-                    openApiOperation.Tags.Add(new OpenApiTagReference(HostTag, openApiDocument));
-                }
-            }
-
-            if (openApiDocument.Tags?.FirstOrDefault(t => t.Name == hostEnvironment.ApplicationName) is { } openApiTag)
-            {
-                openApiDocument.Tags.Remove(openApiTag);
-                openApiDocument.Tags.Add(new OpenApiTag { Name = HostTag });
-            }
-            openApiDocument.Info.Description = "The HTTP API of this Fily installation. Requests run as the signed-in person. Uploads use the tus protocol (tus.io) at /api/uploads, which this document does not describe.";
-            return Task.CompletedTask;
-        }));
+        services.AddOpenApi(DocumentName, openApiOptions => openApiOptions.AddDocumentTransformer((openApiDocument, _, _) => TransformDocument(openApiDocument, hostEnvironment.ApplicationName)));
 
         await using var serviceProvider = services.BuildServiceProvider();
         var openApiDocumentProvider = serviceProvider.GetRequiredKeyedService<IOpenApiDocumentProvider>(DocumentName);
         var openApiDocument = await openApiDocumentProvider.GetOpenApiDocumentAsync(cancellationToken);
         return await openApiDocument.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_1, cancellationToken);
+    }
+
+    // Names the document and files the host's own endpoints under HostTag.
+    private static Task TransformDocument(OpenApiDocument openApiDocument, string applicationName)
+    {
+        openApiDocument.Info.Title = "Fily API";
+        // ApiExplorer tags the host's own endpoints with the host's assembly name.
+        foreach (var openApiOperation in openApiDocument.Paths.Values.Where(p => p.Operations is not null).SelectMany(p => p.Operations!.Values))
+        {
+            if (openApiOperation.Tags?.FirstOrDefault(t => t.Name == applicationName) is { } openApiTagReference)
+            {
+                openApiOperation.Tags.Remove(openApiTagReference);
+                openApiOperation.Tags.Add(new OpenApiTagReference(HostTag, openApiDocument));
+            }
+        }
+
+        if (openApiDocument.Tags?.FirstOrDefault(t => t.Name == applicationName) is { } openApiTag)
+        {
+            openApiDocument.Tags.Remove(openApiTag);
+            openApiDocument.Tags.Add(new OpenApiTag { Name = HostTag });
+        }
+        openApiDocument.Info.Description = "The HTTP API of this Fily installation. Requests run as the signed-in person. Uploads use the tus protocol (tus.io) at /api/uploads, which this document does not describe.";
+        return Task.CompletedTask;
     }
 }

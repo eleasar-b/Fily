@@ -5,7 +5,7 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="Path">The link's path, /s/{token}.</param>
 /// <param name="Expires">When the link stops working.</param>
 /// <param name="HasPassword">Whether the link has a password.</param>
-internal sealed record ShareLinkDto(Guid NodeId, string Path, DateTimeOffset? Expires, bool HasPassword)
+internal sealed record ShareLinkResponse(Guid NodeId, string Path, DateTimeOffset? Expires, bool HasPassword)
 {
     /// <summary>Gets the link's token.</summary>
     public string Token => Path["/s/".Length..];

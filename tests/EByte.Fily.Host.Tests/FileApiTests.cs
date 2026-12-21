@@ -13,11 +13,11 @@ public sealed class FileApiTests
     {
         using var filyTestServer = new FilyTestServer();
         using var httpClient = filyTestServer.CreateClient();
-        var root = await httpClient.GetFromJsonAsync<NodeDto>("/api/files/folders/root");
+        var root = await httpClient.GetFromJsonAsync<NodeResponse>("/api/files/folders/root");
 
         using var created = await httpClient.PostAsJsonAsync($"/api/files/folders/{root!.Id}/children", new { name = "Photos" });
         using var duplicate = await httpClient.PostAsJsonAsync($"/api/files/folders/{root.Id}/children", new { name = "photos" });
-        var children = await httpClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{root.Id}/children");
+        var children = await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{root.Id}/children");
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
@@ -31,7 +31,7 @@ public sealed class FileApiTests
     {
         using var filyTestServer = new FilyTestServer();
         using var httpClient = filyTestServer.CreateClient();
-        var root = await httpClient.GetFromJsonAsync<NodeDto>("/api/files/folders/root");
+        var root = await httpClient.GetFromJsonAsync<NodeResponse>("/api/files/folders/root");
 
         using var badName = await httpClient.PostAsJsonAsync($"/api/files/folders/{root!.Id}/children", new { name = "a/b" });
         using var unknown = await httpClient.GetAsync($"/api/files/folders/{Guid.NewGuid()}/children");

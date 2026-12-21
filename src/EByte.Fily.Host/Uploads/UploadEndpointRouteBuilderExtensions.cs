@@ -20,30 +20,33 @@ internal static class UploadEndpointRouteBuilderExtensions
     /// <returns>The mapped endpoint.</returns>
     public static IEndpointConventionBuilder MapUploads(this IEndpointRouteBuilder endpoints)
     {
-        return endpoints.MapTus(UploadPath, httpContext =>
+        return endpoints.MapTus(UploadPath, CreateConfigurationAsync);
+    }
+
+    // tus asks once per request: the store works for the person who sends it.
+    private static Task<DefaultTusConfiguration> CreateConfigurationAsync(HttpContext httpContext)
+    {
+        var serviceProvider = httpContext.RequestServices;
+        var filyTusStore = new FilyTusStore(
+            serviceProvider.GetRequiredService<IMetadataStore>(),
+            serviceProvider.GetRequiredService<IUserStore>(),
+            serviceProvider.GetRequiredService<IBlobStore>(),
+            serviceProvider.GetRequiredService<FeatureRoleLookup>(),
+            serviceProvider.GetRequiredService<TimeProvider>(),
+            serviceProvider.GetRequiredService<QuotaPolicy>(),
+            httpContext.GetUserAccount());
+        return Task.FromResult(new DefaultTusConfiguration
         {
-            var serviceProvider = httpContext.RequestServices;
-            var filyTusStore = new FilyTusStore(
-                serviceProvider.GetRequiredService<IMetadataStore>(),
-                serviceProvider.GetRequiredService<IUserStore>(),
-                serviceProvider.GetRequiredService<IBlobStore>(),
-                serviceProvider.GetRequiredService<FeatureRoleLookup>(),
-                serviceProvider.GetRequiredService<TimeProvider>(),
-                serviceProvider.GetRequiredService<QuotaPolicy>(),
-                httpContext.GetUserAccount());
-            return Task.FromResult(new DefaultTusConfiguration
+            Store = filyTusStore,
+            FileLockProvider = serviceProvider.GetRequiredService<LeaseFileLockProvider>(),
+            Events = new Events
             {
-                Store = filyTusStore,
-                FileLockProvider = serviceProvider.GetRequiredService<LeaseFileLockProvider>(),
-                Events = new Events
+                OnFileCompleteAsync = async fileCompleteContext =>
                 {
-                    OnFileCompleteAsync = async fileCompleteContext =>
-                    {
-                        // Not the request's token: a client that leaves after its last byte must not cut the completion short.
-                        await filyTusStore.CompleteAsync(fileCompleteContext.FileId, CancellationToken.None);
-                    },
+                    // Not the request's token: a client that leaves after its last byte must not cut the completion short.
+                    await filyTusStore.CompleteAsync(fileCompleteContext.FileId, CancellationToken.None);
                 },
-            });
+            },
         });
     }
 }

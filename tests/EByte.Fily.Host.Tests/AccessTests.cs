@@ -16,7 +16,7 @@ public sealed class AccessTests
         using var bob = TestUsers.CreateClient(filyTestServer, "bob");
         var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Private");
 
-        var bobRoot = await bob.GetFromJsonAsync<NodeDto>("/api/files/folders/root");
+        var bobRoot = await bob.GetFromJsonAsync<NodeResponse>("/api/files/folders/root");
         using var bobGetsFolder = await bob.GetAsync($"/api/files/folders/{folder.Id}/children");
         using var bobCreatesInFolder = await bob.PostAsJsonAsync($"/api/files/folders/{folder.Id}/children", new { name = "x" });
 
@@ -41,9 +41,9 @@ public sealed class AccessTests
 
         await SetAccessAsync(ada, folder.Id, "User", bobId.ToString(), "Read");
 
-        var shared = Assert.Single((await bob.GetFromJsonAsync<NodeDto[]>("/api/files/shared"))!);
-        var file = Assert.Single((await bob.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.Id}/children"))!);
-        var path = (await bob.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.Id}/path"))!;
+        var shared = Assert.Single((await bob.GetFromJsonAsync<NodeResponse[]>("/api/files/shared"))!);
+        var file = Assert.Single((await bob.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{folder.Id}/children"))!);
+        var path = (await bob.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{folder.Id}/path"))!;
         using var createFolder = await bob.PostAsJsonAsync($"/api/files/folders/{folder.Id}/children", new { name = "x" });
         using var getAccess = await bob.GetAsync($"/api/files/{folder.Id}/access");
 
@@ -72,9 +72,9 @@ public sealed class AccessTests
 
         var location = await TusTestClient.CreateUploadAsync(bob, "contract.pdf", 4, projects.Id);
         await TusTestClient.PatchAsync(bob, location, 0, "abcd"u8.ToArray());
-        var children = (await bob.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{projects.Id}/children"))!;
-        var accessList = (await ada.GetFromJsonAsync<AccessListDto>($"/api/files/{archive.Id}/access"))!;
-        var shared = (await bob.GetFromJsonAsync<NodeDto[]>("/api/files/shared"))!;
+        var children = (await bob.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{projects.Id}/children"))!;
+        var accessList = (await ada.GetFromJsonAsync<AccessListResponse>($"/api/files/{archive.Id}/access"))!;
+        var shared = (await bob.GetFromJsonAsync<NodeResponse[]>("/api/files/shared"))!;
 
         var file = Assert.Single(children, n => n.Kind == "File");
         Assert.Equal(adaId, file.OwnerId);
@@ -97,7 +97,7 @@ public sealed class AccessTests
         var design = await TusTestClient.CreateFolderAsync(ada, projects.Id, "Design");
         await SetAccessAsync(ada, projects.Id, "User", bobId, "Manage");
 
-        var inherited = Assert.Single((await bob.GetFromJsonAsync<AccessListDto>($"/api/files/{design.Id}/access"))!.Entries);
+        var inherited = Assert.Single((await bob.GetFromJsonAsync<AccessListResponse>($"/api/files/{design.Id}/access"))!.Entries);
         using var removed = await ada.DeleteAsync($"/api/files/{projects.Id}/access?principalKind=User&principalId={bobId.ToUpperInvariant()}");
         using var afterRemoval = await bob.GetAsync($"/api/files/folders/{design.Id}");
 
@@ -151,7 +151,7 @@ public sealed class AccessTests
             using var created = await ada.PostAsJsonAsync($"/api/files/folders/{projects.Id}/children", new { name });
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         }
-        var trashedNode = (await ada.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{projects.Id}/children"))!.Single(n => n.Name == "c");
+        var trashedNode = (await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{projects.Id}/children"))!.Single(n => n.Name == "c");
         using var deleted = await ada.DeleteAsync($"/api/files/{trashedNode.Id}");
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
 

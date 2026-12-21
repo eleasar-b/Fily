@@ -68,7 +68,8 @@ least one, `Fily.Search` any number. Plug-ins declare nothing: Splicer reads fro
 loading them, which role interfaces a plug-in implements (provides) and which its public constructors
 take (needs: `T` required, `T?` or `IEnumerable<T>` optional). Plug-ins get role services only by
 constructor injection, never with `GetService`, so the scan sees every need; the analyzer
-`EByte.Fily.Analyzers` (error `FILY0001`, on in every plug-in project) enforces this.
+`EByte.Fily.Analyzers` (error `FILY0001`, on in every plug-in project) enforces this. The same analyzer
+reports Minimal API endpoints (error `FILY0002`, also on in the host): HTTP endpoints are controllers.
 
 When several plug-ins can fill a role that takes exactly one, the setting `Fily:Roles:<key>` picks one
 (the key's dots become colons, for example `Fily:Roles:Fily:BlobStore`, environment variable

@@ -28,7 +28,7 @@ public sealed class ReverseProxyTests
         visitor.DefaultRequestHeaders.Add(TestAuthenticationHandler.AnonymousHeader, "1");
         var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Private");
         using var setLink = await ada.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { expires = (DateTimeOffset?)null, passwordRequired = true, password = "correct-horse" });
-        var link = (await setLink.Content.ReadFromJsonAsync<ShareLinkDto>())!;
+        var link = (await setLink.Content.ReadFromJsonAsync<ShareLinkResponse>())!;
 
         using var unlock = await visitor.PostAsJsonAsync($"{link.Api}/unlock", new { password = "correct-horse" });
 

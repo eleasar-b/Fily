@@ -28,7 +28,7 @@ public sealed class UnloadTests
             Assert.Equal(HttpStatusCode.OK, createLink.StatusCode);
         }
 
-        var link = (await httpClient.GetFromJsonAsync<ShareLinkDto>($"/api/files/{file.Id}/link"))!;
+        var link = (await httpClient.GetFromJsonAsync<ShareLinkResponse>($"/api/files/{file.Id}/link"))!;
         using (var unlock = await httpClient.PostAsJsonAsync($"{link.Api}/unlock", new { password = "pw" }))
         {
             Assert.Equal(HttpStatusCode.NoContent, unlock.StatusCode);
@@ -42,13 +42,13 @@ public sealed class UnloadTests
         }
 
         await FileOperationTests.DeleteAsync(httpClient, file.Id);
-        Assert.Single((await httpClient.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!);
+        Assert.Single((await httpClient.GetFromJsonAsync<TrashItemResponse[]>("/api/files/trash"))!);
         using (var restored = await httpClient.PostAsync($"/api/files/trash/{file.Id}/restore", null))
         {
             Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
         }
 
-        Assert.NotEmpty((await httpClient.GetFromJsonAsync<SearchResultDto[]>("/api/search?q=txt"))!);
+        Assert.NotEmpty((await httpClient.GetFromJsonAsync<SearchResultResponse[]>("/api/search?q=txt"))!);
 
         // The test server finishes a request on this thread, so this method can run on top of the
         // stack frames of the request that just ended; they would keep the plug-in alive.
@@ -58,7 +58,7 @@ public sealed class UnloadTests
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
         using var httpResponseMessage = await httpClient.GetAsync("/api/files/folders/root");
         Assert.Equal(HttpStatusCode.NotFound, httpResponseMessage.StatusCode);
-        Assert.Empty((await httpClient.GetFromJsonAsync<SearchResultDto[]>("/api/search?q=txt"))!);
+        Assert.Empty((await httpClient.GetFromJsonAsync<SearchResultResponse[]>("/api/search?q=txt"))!);
     }
 
     /// <summary>With PostgreSQL, share links in the plug-in's data store keep nothing of the plug-in after unloading.</summary>
@@ -78,8 +78,8 @@ public sealed class UnloadTests
                 Assert.Equal(HttpStatusCode.OK, createLink.StatusCode);
             }
 
-            Assert.Single((await httpClient.GetFromJsonAsync<ShareLinkOverviewDto[]>("/api/files/links"))!);
-            Assert.Single((await httpClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.ParentId}/children"))!);
+            Assert.Single((await httpClient.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/files/links"))!);
+            Assert.Single((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{folder.ParentId}/children"))!);
 
             await Task.Yield();
             var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Files");

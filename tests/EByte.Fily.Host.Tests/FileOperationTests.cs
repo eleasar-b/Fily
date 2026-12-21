@@ -34,8 +34,8 @@ public sealed class FileOperationTests
         Assert.Equal(HttpStatusCode.BadRequest, intoItself.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, home.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, badName.StatusCode);
-        Assert.Empty((await httpClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{photos.Id}/children"))!);
-        Assert.Equal(["2026", "Taken"], (await httpClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{archive.Id}/children"))!.Select(n => n.Name));
+        Assert.Empty((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{photos.Id}/children"))!);
+        Assert.Equal(["2026", "Taken"], (await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{archive.Id}/children"))!.Select(n => n.Name));
     }
 
     /// <summary>A copy of a folder holds copies of what is in it, but not what is in the trash; a second copy gets a number.</summary>
@@ -57,8 +57,8 @@ public sealed class FileOperationTests
         Assert.Equal(("Photos (2)", "Manage"), (firstCopy.Name, firstCopy.Access));
         Assert.Equal("a (2).txt", secondCopy.Name);
         Assert.Equal(HttpStatusCode.BadRequest, intoItself.StatusCode);
-        var copiedInner = Assert.Single((await httpClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{firstCopy.Id}/children"))!);
-        var copiedFile = Assert.Single((await httpClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{copiedInner.Id}/children"))!);
+        var copiedInner = Assert.Single((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{firstCopy.Id}/children"))!);
+        var copiedFile = Assert.Single((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{copiedInner.Id}/children"))!);
         Assert.NotEqual(file.Id, copiedFile.Id);
         Assert.Equal("abc"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{copiedFile.Id}/content"));
     }
@@ -69,7 +69,7 @@ public sealed class FileOperationTests
     {
         using var filyTestServer = new FilyTestServer();
         using var httpClient = filyTestServer.CreateClient();
-        var root = (await httpClient.GetFromJsonAsync<NodeDto>("/api/files/folders/root"))!;
+        var root = (await httpClient.GetFromJsonAsync<NodeResponse>("/api/files/folders/root"))!;
         var longName = new string('o', 251) + ".txt";
         var file = await UploadAsync(httpClient, null, longName, "abc"u8.ToArray());
 
@@ -100,7 +100,7 @@ public sealed class FileOperationTests
         await DeleteAsync(httpClient, folder.Id);
         using var gone = await httpClient.GetAsync($"/api/files/{file.Id}/content");
         var replacement = await TusTestClient.CreateFolderInRootAsync(httpClient, "Docs");
-        var trash = (await httpClient.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!;
+        var trash = (await httpClient.GetFromJsonAsync<TrashItemResponse[]>("/api/files/trash"))!;
         using var restored = await httpClient.PostAsync($"/api/files/trash/{folder.Id}/restore", null);
         var names = (await TusTestClient.GetRootChildrenAsync(httpClient)).Select(n => n.Name);
 
@@ -121,7 +121,7 @@ public sealed class FileOperationTests
 
         Assert.Equal(HttpStatusCode.NoContent, removedFile.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, emptied.StatusCode);
-        Assert.Empty((await httpClient.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!);
+        Assert.Empty((await httpClient.GetFromJsonAsync<TrashItemResponse[]>("/api/files/trash"))!);
         Assert.Equal((0, 0), tooEarly);
         Assert.Equal((0, 1), cleaned);
         Assert.True(filyTestServer.BlobStore.Contains(sharedBlobId));
@@ -146,7 +146,7 @@ public sealed class FileOperationTests
         var (nodeCount, _) = await filyTestServer.Services.GetRequiredService<StorageCleanup>().RunOnceAsync(CancellationToken.None);
 
         Assert.Equal(1, nodeCount);
-        Assert.Equal(recent.Id, Assert.Single((await httpClient.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!).Id);
+        Assert.Equal(recent.Id, Assert.Single((await httpClient.GetFromJsonAsync<TrashItemResponse[]>("/api/files/trash"))!).Id);
         Assert.Equal(7, (await httpClient.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/files/trash/retention")).GetProperty("days").GetInt32());
     }
 
@@ -170,14 +170,14 @@ public sealed class FileOperationTests
         await AccessTests.SetAccessAsync(ada, projects.Id, "User", bobId, "Write");
         await AccessTests.SetAccessAsync(ada, readOnly.Id, "User", bobId, "Read");
         using var linkResponse = await ada.PutAsJsonAsync($"/api/files/{plan.Id}/link", new { passwordRequired = false });
-        var link = (await linkResponse.Content.ReadFromJsonAsync<ShareLinkDto>())!;
+        var link = (await linkResponse.Content.ReadFromJsonAsync<ShareLinkResponse>())!;
 
         using var refused = await bob.DeleteAsync($"/api/files/{notes.Id}");
         using var sharedRoot = await bob.DeleteAsync($"/api/files/{projects.Id}");
         using var deleted = await bob.DeleteAsync($"/api/files/{plan.Id}");
         using var publicLink = await visitor.GetAsync(link.Api);
-        var bobTrash = (await bob.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!;
-        var adaTrash = (await ada.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!;
+        var bobTrash = (await bob.GetFromJsonAsync<TrashItemResponse[]>("/api/files/trash"))!;
+        var adaTrash = (await ada.GetFromJsonAsync<TrashItemResponse[]>("/api/files/trash"))!;
 
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, sharedRoot.StatusCode);
@@ -232,19 +232,19 @@ public sealed class FileOperationTests
         Assert.Equal(0, filyTestServer.BlobStore.BlobCount);
     }
 
-    internal static async Task<NodeDto> UploadAsync(HttpClient httpClient, Guid? folderId, string name, byte[] content)
+    internal static async Task<NodeResponse> UploadAsync(HttpClient httpClient, Guid? folderId, string name, byte[] content)
     {
         var location = await TusTestClient.CreateUploadAsync(httpClient, name, content.Length, folderId);
         await TusTestClient.PatchAsync(httpClient, location, 0, content);
-        var parentId = folderId ?? (await httpClient.GetFromJsonAsync<NodeDto>("/api/files/folders/root"))!.Id;
-        return (await httpClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{parentId}/children"))!.Single(n => n.Name == name);
+        var parentId = folderId ?? (await httpClient.GetFromJsonAsync<NodeResponse>("/api/files/folders/root"))!.Id;
+        return (await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{parentId}/children"))!.Single(n => n.Name == name);
     }
 
-    internal static async Task<NodeDto> CopyAsync(HttpClient httpClient, Guid nodeId, Guid parentId)
+    internal static async Task<NodeResponse> CopyAsync(HttpClient httpClient, Guid nodeId, Guid parentId)
     {
         using var httpResponseMessage = await httpClient.PostAsJsonAsync($"/api/files/{nodeId}/copy", new { parentId });
         Assert.Equal(HttpStatusCode.Created, httpResponseMessage.StatusCode);
-        return (await httpResponseMessage.Content.ReadFromJsonAsync<NodeDto>())!;
+        return (await httpResponseMessage.Content.ReadFromJsonAsync<NodeResponse>())!;
     }
 
     internal static async Task DeleteAsync(HttpClient httpClient, Guid nodeId)

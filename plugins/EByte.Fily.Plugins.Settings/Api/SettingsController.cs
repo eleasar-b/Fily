@@ -21,7 +21,7 @@ public sealed class SettingsController : ControllerBase
     /// <summary>Returns every setting the loaded plug-ins declare, with its value and where it comes from.</summary>
     /// <returns>The sections; 403 for people who are not administrators.</returns>
     [HttpGet("")]
-    public ActionResult<IReadOnlyList<SettingsSectionDto>> GetSettings()
+    public ActionResult<IReadOnlyList<SettingsSectionResponse>> GetSettings()
     {
         if (!HttpContext.GetUserAccount().IsAdmin)
         {

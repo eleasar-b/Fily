@@ -5,4 +5,4 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="Id">The account id or group name.</param>
 /// <param name="Name">The name.</param>
 /// <param name="Email">The email address.</param>
-internal sealed record DirectoryEntryDto(string Kind, string Id, string Name, string? Email);
+internal sealed record DirectoryEntryResponse(string Kind, string Id, string Name, string? Email);

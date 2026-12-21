@@ -18,7 +18,7 @@ namespace EByte.Fily.Plugins.Settings.Api;
 /// <param name="RequiresRestart">Whether a change reloads the plug-in.</param>
 /// <param name="IsBootstrap">Whether only the deployment may set it.</param>
 /// <param name="VisibleWhen">When to show it: while another setting of the section has a value; <see langword="null"/> for always.</param>
-public sealed record SettingFieldDto(
+public sealed record SettingFieldResponse(
     string Key,
     string Title,
     string? Description,

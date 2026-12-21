@@ -8,4 +8,4 @@ namespace EByte.Fily.Plugins.Settings.Api;
 /// <param name="Title">The heading.</param>
 /// <param name="Stage">The plug-in's load phase.</param>
 /// <param name="Settings">The settings.</param>
-public sealed record SettingsSectionDto(string PluginKey, string Section, string Title, PluginStage Stage, IReadOnlyList<SettingFieldDto> Settings);
+public sealed record SettingsSectionResponse(string PluginKey, string Section, string Title, PluginStage Stage, IReadOnlyList<SettingFieldResponse> Settings);

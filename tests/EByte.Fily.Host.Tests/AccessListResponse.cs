@@ -4,4 +4,4 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="NodeId">The node's id.</param>
 /// <param name="Owner">The owner.</param>
 /// <param name="Entries">The grants.</param>
-internal sealed record AccessListDto(Guid NodeId, AccessEntryDto Owner, AccessEntryDto[] Entries);
+internal sealed record AccessListResponse(Guid NodeId, AccessEntryResponse Owner, AccessEntryResponse[] Entries);
