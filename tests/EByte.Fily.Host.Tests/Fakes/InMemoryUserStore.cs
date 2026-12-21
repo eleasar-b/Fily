@@ -87,7 +87,7 @@ internal sealed class InMemoryUserStore : IUserStore
         }
     }
 
-    public Task<bool> SetQuotaAsync(Guid userId, long? quotaBytes, CancellationToken cancellationToken)
+    public Task<bool> SetQuotaAsync(Guid userId, Quota quota, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
@@ -96,7 +96,7 @@ internal sealed class InMemoryUserStore : IUserStore
                 return Task.FromResult(false);
             }
 
-            _userAccounts[userId] = userAccount with { QuotaBytes = quotaBytes };
+            _userAccounts[userId] = userAccount with { Quota = quota };
             return Task.FromResult(true);
         }
     }

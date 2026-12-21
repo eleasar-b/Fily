@@ -80,23 +80,19 @@ internal sealed class AdminUsersController : ControllerBase
     [HttpPut("users/{userId:guid}/quota")]
     public async Task<ActionResult<AdminUser>> SetQuotaAsync(Guid userId, SetQuotaRequest setQuotaRequest, CancellationToken cancellationToken)
     {
-        long? quotaBytes;
-        switch (setQuotaRequest.Kind)
+        Quota? quota = setQuotaRequest switch
         {
-            case QuotaKind.Default:
-                quotaBytes = null;
-                break;
-            case QuotaKind.NoLimit:
-                quotaBytes = UserAccount.NoQuotaLimit;
-                break;
-            case QuotaKind.Custom when setQuotaRequest.Bytes is >= 0:
-                quotaBytes = setQuotaRequest.Bytes;
-                break;
-            default:
-                return Problem("kind must be Default, Custom or NoLimit; a custom quota needs a number of bytes, zero or more.", statusCode: StatusCodes.Status400BadRequest);
+            { Kind: QuotaKind.Default } => Quota.Default,
+            { Kind: QuotaKind.NoLimit } => Quota.NoLimit,
+            { Kind: QuotaKind.Custom, Bytes: >= 0 and var bytes } => Quota.Custom(bytes),
+            _ => null,
+        };
+        if (quota is null)
+        {
+            return Problem("kind must be Default, Custom or NoLimit; a custom quota needs a number of bytes, zero or more.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        return await _userStore.SetQuotaAsync(userId, quotaBytes, cancellationToken) ? await GetUserAsync(userId, cancellationToken) : NotFound();
+        return await _userStore.SetQuotaAsync(userId, quota, cancellationToken) ? await GetUserAsync(userId, cancellationToken) : NotFound();
     }
 
     /// <summary>Disables an account, so its owner can no longer sign in; administrators cannot disable themselves.</summary>

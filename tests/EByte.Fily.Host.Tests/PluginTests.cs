@@ -208,15 +208,15 @@ public sealed class PluginTests : IDisposable
         using var filyTestServer = new FilyTestServer(PluginDirectory(TestPlugins.PostgreSql), Settings(), fakeMetadataAndLeases: false, fakeBlobs: true);
         var userStore = filyTestServer.Services.GetRequiredService<PluginHost>().GetService<IUserStore>()!;
         var userAccount = await userStore.GetOrAddUserAsync(
-            new UserAccount(Guid.NewGuid(), "test", "ada-" + Guid.NewGuid().ToString("N"), "Ada", null, [], false, false, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow),
+            new UserAccount(Guid.NewGuid(), "test", "ada-" + Guid.NewGuid().ToString("N"), "Ada", null, [], false, false, Quota.Default, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow),
             CancellationToken.None);
 
         await userStore.SetDisabledAsync(userAccount.Id, true, CancellationToken.None);
-        await userStore.SetQuotaAsync(userAccount.Id, 5000, CancellationToken.None);
+        await userStore.SetQuotaAsync(userAccount.Id, Quota.Custom(5000), CancellationToken.None);
         await userStore.UpdateProfileAsync(userAccount with { Name = "Ada L.", Groups = ["staff"] }, CancellationToken.None);
 
         var stored = (await userStore.GetUserAsync(userAccount.Id, CancellationToken.None))!;
-        Assert.Equal(("Ada L.", "staff", true, 5000L), (stored.Name, Assert.Single(stored.Groups), stored.IsDisabled, stored.QuotaBytes!.Value));
+        Assert.Equal(("Ada L.", "staff", true, 5000L), (stored.Name, Assert.Single(stored.Groups), stored.IsDisabled, stored.Quota.Bytes!.Value));
     }
 
     /// <summary>The PostgreSQL plug-in records sessions and moves the account's last activity with them.</summary>

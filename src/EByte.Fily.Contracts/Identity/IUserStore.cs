@@ -59,12 +59,12 @@ public interface IUserStore
     /// <returns>A task that completes when the account is saved.</returns>
     Task UpdateProfileAsync(UserAccount userAccount, CancellationToken cancellationToken);
 
-    /// <summary>Sets an account's <see cref="UserAccount.QuotaBytes"/> and leaves everything else as stored.</summary>
+    /// <summary>Sets an account's <see cref="UserAccount.Quota"/> and leaves everything else as stored.</summary>
     /// <param name="userId">The account's id.</param>
-    /// <param name="quotaBytes">The quota, <see cref="UserAccount.NoQuotaLimit"/>, or <see langword="null"/> for the default.</param>
+    /// <param name="quota">The quota.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>Whether there is an account with that id.</returns>
-    Task<bool> SetQuotaAsync(Guid userId, long? quotaBytes, CancellationToken cancellationToken);
+    Task<bool> SetQuotaAsync(Guid userId, Quota quota, CancellationToken cancellationToken);
 
     /// <summary>Sets an account's <see cref="UserAccount.IsDisabled"/> and leaves everything else as stored.</summary>
     /// <param name="userId">The account's id.</param>

@@ -21,11 +21,6 @@ internal sealed class QuotaPolicy : IQuotaPolicy
     /// <inheritdoc />
     public long? GetQuotaBytes(UserAccount userAccount)
     {
-        return userAccount.QuotaBytes switch
-        {
-            null => DefaultQuotaBytes,
-            UserAccount.NoQuotaLimit => null,
-            var quotaBytes => quotaBytes,
-        };
+        return userAccount.Quota.GetLimitBytes(DefaultQuotaBytes);
     }
 }

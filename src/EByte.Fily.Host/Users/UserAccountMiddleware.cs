@@ -83,7 +83,7 @@ internal sealed class UserAccountMiddleware
         var isAdmin = groups.Contains(_adminGroup, StringComparer.Ordinal);
 
         var now = _timeProvider.GetUtcNow();
-        var candidate = new UserAccount(Guid.NewGuid(), signInPluginKey, externalId, name, email, groups, isAdmin, false, null, now, now);
+        var candidate = new UserAccount(Guid.NewGuid(), signInPluginKey, externalId, name, email, groups, isAdmin, false, Quota.Default, now, now);
         var userAccount = await _userStore.GetOrAddUserAsync(candidate, cancellationToken);
         if (userAccount.Name != name || userAccount.Email != email || userAccount.IsAdmin != isAdmin || !userAccount.Groups.SequenceEqual(groups))
         {

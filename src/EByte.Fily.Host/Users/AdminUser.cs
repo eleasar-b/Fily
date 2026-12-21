@@ -1,3 +1,4 @@
+using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 
 namespace EByte.Fily.Host.Users;

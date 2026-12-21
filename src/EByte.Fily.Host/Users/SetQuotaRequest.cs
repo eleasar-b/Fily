@@ -1,3 +1,5 @@
+using EByte.Fily.Contracts.Identity;
+
 namespace EByte.Fily.Host.Users;
 
 /// <summary>An account's new quota.</summary>

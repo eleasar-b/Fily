@@ -107,12 +107,12 @@ internal sealed class PostgreSqlUserStore : IUserStore
     }
 
     /// <inheritdoc />
-    public async Task<bool> SetQuotaAsync(Guid userId, long? quotaBytes, CancellationToken cancellationToken)
+    public async Task<bool> SetQuotaAsync(Guid userId, Quota quota, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         return await filyDbContext.Users
             .Where(u => u.Id == userId)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.QuotaBytes, quotaBytes), cancellationToken) > 0;
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Quota, quota), cancellationToken) > 0;
     }
 
     /// <inheritdoc />

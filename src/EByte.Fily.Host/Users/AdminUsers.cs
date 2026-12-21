@@ -105,12 +105,6 @@ internal sealed class AdminUsers
     {
         storageUsage ??= new StorageUsage(0, 0, 0);
         var quotaBytes = _quotaPolicy.GetQuotaBytes(userAccount);
-        var quotaKind = userAccount.QuotaBytes switch
-        {
-            null => QuotaKind.Default,
-            UserAccount.NoQuotaLimit => QuotaKind.NoLimit,
-            _ => QuotaKind.Custom,
-        };
         return new AdminUser(
             userAccount.Id,
             userAccount.Name,
@@ -118,7 +112,7 @@ internal sealed class AdminUsers
             userAccount.Groups,
             userAccount.IsAdmin,
             userAccount.IsDisabled,
-            quotaKind,
+            userAccount.Quota.Kind,
             quotaBytes,
             storageUsage,
             quotaBytes is { } limit && storageUsage.TotalBytes >= limit * NearQuotaShare,
