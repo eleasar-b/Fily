@@ -40,8 +40,10 @@ services.AddSingleton(TimeProvider.System);
 // The shell's file names carry no version, so browsers must ask again (ETag) and get a new release at once.
 services.Configure<StaticFileOptions>(staticFileOptions => staticFileOptions.OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache");
 services.AddFilyRoles();
+services.AddOptions<UserSettings>().BindConfiguration(UserSettings.Section).ValidateDataAnnotations().ValidateOnStart();
 services.AddSingleton<QuotaPolicy>();
 services.AddSingleton<UserAccountResolver>();
+services.AddSingleton<AdminUsers>();
 services.AddSingleton<IQuotaPolicy>(serviceProvider => serviceProvider.GetRequiredService<QuotaPolicy>());
 services.AddSingleton<LeaseFileLockProvider>();
 services.AddSingleton<ExpiredUploadCleanup>();
@@ -87,6 +89,5 @@ webApplication.MapPluginControllers();
 webApplication.MapPluginStaticFiles().AllowAnonymous().ExcludeFromDescription();
 webApplication.MapFilyHealthChecks();
 webApplication.MapUploads();
-webApplication.MapUsers();
 webApplication.MapShell();
 webApplication.Run();

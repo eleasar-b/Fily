@@ -40,7 +40,9 @@ class AdminUsers extends HTMLElement {
 
   async _load() {
     try {
-      this._list = await this._request("/api/admin/users");
+      // Replaced by the Users and groups page; until then it shows the first 200 accounts.
+      const [summary, page] = await Promise.all([this._request("/api/admin/users/summary"), this._request("/api/admin/users?limit=200")]);
+      this._list = { defaultQuotaBytes: summary.defaultQuotaBytes, users: page.users };
       this._error = null;
     } catch (error) {
       this._error = error.message;
@@ -51,11 +53,14 @@ class AdminUsers extends HTMLElement {
   async _save(user, form) {
     const gigabytes = form.elements.quota.value.trim();
     try {
-      const updated = await this._request(`/api/admin/users/${user.id}`, {
+      let updated = await this._request(`/api/admin/users/${user.id}/quota`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quotaBytes: gigabytes === "" ? null : Math.round(Number(gigabytes) * GB), isDisabled: form.elements.disabled.checked }),
+        body: JSON.stringify(gigabytes === "" ? { kind: "Default" } : { kind: "Custom", bytes: Math.round(Number(gigabytes) * GB) }),
       });
+      if (form.elements.disabled.checked !== user.isDisabled) {
+        updated = await this._request(`/api/admin/users/${user.id}/${form.elements.disabled.checked ? "disable" : "enable"}`, { method: "POST" });
+      }
       this._list.users = this._list.users.map(u => u.id === updated.id ? updated : u);
       this._editing = null;
       this._error = null;
@@ -69,8 +74,8 @@ class AdminUsers extends HTMLElement {
     const list = this._list ?? { defaultQuotaBytes: null, users: [] };
     const defaultQuota = list.defaultQuotaBytes === null ? "no limit" : formatSize(list.defaultQuotaBytes);
     const rows = list.users.map(user => {
-      const quota = user.effectiveQuotaBytes;
-      const percent = quota ? Math.min(100, Math.round(user.usedBytes / quota * 100)) : 0;
+      const quota = user.quotaBytes;
+      const percent = quota ? Math.min(100, Math.round(user.storage.totalBytes / quota * 100)) : 0;
       const nearQuota = quota !== null && percent >= 90;
       const status = user.isDisabled
         ? element("span", { className: "fy-badge fy-badge--neutral", textContent: "Disabled" })
@@ -95,7 +100,7 @@ class AdminUsers extends HTMLElement {
           element("div", { className: "fy-help", textContent: user.email ?? "" })),
         element("td", { textContent: user.groups.length > 0 ? user.groups.join(", ") : "—" }),
         element("td", { style: "min-width: 200px" }, bar,
-          `${formatSize(user.usedBytes)} of ${quota === null ? "no limit" : formatSize(quota)}${user.quotaBytes === null ? " (default)" : ""}`),
+          `${formatSize(user.storage.totalBytes)} of ${quota === null ? "no limit" : formatSize(quota)}${user.quota === "Default" ? " (default)" : ""}`),
         element("td", {}, status),
         element("td", {}, element("button", {
           className: "fy-btn fy-btn--ghost fy-btn--sm",
@@ -110,7 +115,7 @@ class AdminUsers extends HTMLElement {
         element("label", { className: "fy-label", htmlFor: "quota", textContent: "Quota in GB" }),
         element("input", {
           className: "fy-input", id: "quota", name: "quota", type: "number", min: "0", step: "any", style: "width: 200px",
-          placeholder: `Default (${defaultQuota})`, value: user.quotaBytes === null ? "" : String(user.quotaBytes / GB),
+          placeholder: `Default (${defaultQuota})`, value: user.quota !== "Custom" ? "" : String(user.quotaBytes / GB),
         }),
         element("label", { className: "fy-row" },
           element("input", { type: "checkbox", name: "disabled", checked: user.isDisabled, disabled: user.id === window.fily.user.id }),

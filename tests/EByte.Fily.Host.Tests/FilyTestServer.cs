@@ -126,7 +126,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
 
         if (DefaultQuotaBytes is not null)
         {
-            builder.UseSetting("Fily:Users:DefaultQuotaBytes", DefaultQuotaBytes.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            builder.UseSetting("Fily:Users:DefaultQuota", DefaultQuotaBytes.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         builder.ConfigureTestServices(services =>

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Host.Roles;
+using Microsoft.Extensions.Options;
 
 namespace EByte.Fily.Host.Users;
 
@@ -19,13 +20,13 @@ internal sealed class UserAccountResolver
     /// <param name="userStore">The user store.</param>
     /// <param name="featureRoleLookup">Finds the sign-in provider.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
-    /// <param name="configuration">The application's configuration, for the admin group.</param>
-    public UserAccountResolver(IUserStore userStore, FeatureRoleLookup featureRoleLookup, TimeProvider timeProvider, IConfiguration configuration)
+    /// <param name="userSettings">The settings of accounts, for the admin group.</param>
+    public UserAccountResolver(IUserStore userStore, FeatureRoleLookup featureRoleLookup, TimeProvider timeProvider, IOptions<UserSettings> userSettings)
     {
         _userStore = userStore;
         _featureRoleLookup = featureRoleLookup;
         _timeProvider = timeProvider;
-        _adminGroup = configuration[UserSettings.AdminGroup] is { Length: > 0 } adminGroup ? adminGroup : UserSettings.DefaultAdminGroup;
+        _adminGroup = userSettings.Value.AdminGroup is { Length: > 0 } adminGroup ? adminGroup : UserSettings.DefaultAdminGroup;
     }
 
     /// <summary>
@@ -50,7 +51,7 @@ internal sealed class UserAccountResolver
         var isAdmin = groups.Contains(_adminGroup, StringComparer.Ordinal);
 
         var now = _timeProvider.GetUtcNow();
-        var candidate = new UserAccount(Guid.NewGuid(), signInPluginKey, externalId, name, email, groups, isAdmin, false, null, now, now);
+        var candidate = new UserAccount(Guid.NewGuid(), signInPluginKey, externalId, name, email, groups, isAdmin, false, Quota.Default, now, now);
         var userAccount = await _userStore.GetOrAddUserAsync(candidate, cancellationToken);
         if (userAccount.Name != name || userAccount.Email != email || userAccount.IsAdmin != isAdmin || !userAccount.Groups.SequenceEqual(groups))
         {
