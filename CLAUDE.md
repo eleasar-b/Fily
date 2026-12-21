@@ -26,9 +26,10 @@ exception messages, test names, commit messages and pull requests.
   expressions only (LINQ, a one-line callback); never as an endpoint handler or a `Func`/`Action`
   variable that stands in for a method.
 - **No top-level statements**: `Program` is a class with a `Main` method.
-- **No "DTO"**: never use the term DTO (or a `Dto` suffix) in names, comments or docs. Name a type that
-  carries data over an API after what it holds (`AdminUser`, `ShareLink`). A suffix is optional;
-  `Contract` is one choice where a name would clash, not a rule.
+- **No "DTO"**: never use the term DTO (or a `Dto` suffix) in names, comments or docs. Name API shapes
+  by their HTTP role: `...Response` for what an endpoint returns, `...Request` for a body the client
+  sends, no suffix when the name is clear without one. Not `...Contract`: it clashes with the
+  `EByte.Fily.Contracts` namespace.
 - **XML documentation** on at least every public and protected member. The build enforces this.
 - **Deliberate access modifiers.** Default to `internal` or `private`; seal classes not designed for inheritance.
 - **Aim for files under about 300 lines**, split by responsibility, never only to save lines.

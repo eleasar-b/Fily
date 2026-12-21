@@ -161,7 +161,7 @@ public sealed class UserTests
 
         using var adaLists = await ada.GetAsync("/api/admin/users");
         using var adaSetsQuota = await ada.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "NoLimit" });
-        var before = (await admin.GetFromJsonAsync<AdminUserContract>($"/api/admin/users/{adaId}"))!;
+        var before = (await admin.GetFromJsonAsync<AdminUserResponse>($"/api/admin/users/{adaId}"))!;
         using var custom = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "Custom", bytes = 5000 });
         await TusTestClient.CreateUploadAsync(ada, "b.bin", 4000);
         using var tooLarge = await SendCreateAsync(ada, 2000);
@@ -175,11 +175,11 @@ public sealed class UserTests
 
         Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), (adaLists.StatusCode, adaSetsQuota.StatusCode));
         Assert.Equal(("Default", 1000L, 3L, "Fily.Test"), (before.Quota, before.QuotaBytes!.Value, before.Storage.FilesBytes, before.SignInPluginKey));
-        Assert.Equal(("Custom", 5000L), ReadQuota(await custom.Content.ReadFromJsonAsync<AdminUserContract>()));
+        Assert.Equal(("Custom", 5000L), ReadQuota(await custom.Content.ReadFromJsonAsync<AdminUserResponse>()));
         Assert.Equal(HttpStatusCode.BadRequest, tooLarge.StatusCode);
-        Assert.Equal(("NoLimit", (long?)null), ReadQuota(await noLimit.Content.ReadFromJsonAsync<AdminUserContract>()));
+        Assert.Equal(("NoLimit", (long?)null), ReadQuota(await noLimit.Content.ReadFromJsonAsync<AdminUserResponse>()));
         Assert.Equal(HttpStatusCode.Created, fitsNow.StatusCode);
-        Assert.Equal(("Default", (long?)1000), ReadQuota(await backToDefault.Content.ReadFromJsonAsync<AdminUserContract>()));
+        Assert.Equal(("Default", (long?)1000), ReadQuota(await backToDefault.Content.ReadFromJsonAsync<AdminUserResponse>()));
         Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.NotFound), (negative.StatusCode, noBytes.StatusCode, noKind.StatusCode, unknown.StatusCode));
     }
 
@@ -200,17 +200,17 @@ public sealed class UserTests
         {
         }
 
-        var summary = (await admin.GetFromJsonAsync<AdminUserSummaryContract>("/api/admin/users/summary"))!;
-        var nearQuota = (await admin.GetFromJsonAsync<AdminUserPageContract>("/api/admin/users?segment=nearQuota"))!;
-        var disabled = (await admin.GetFromJsonAsync<AdminUserPageContract>("/api/admin/users?segment=disabled"))!;
-        var admins = (await admin.GetFromJsonAsync<AdminUserPageContract>("/api/admin/users?segment=ADMINS"))!;
-        var byText = (await admin.GetFromJsonAsync<AdminUserPageContract>("/api/admin/users?q=ADA@"))!;
-        var firstPage = (await admin.GetFromJsonAsync<AdminUserPageContract>("/api/admin/users?limit=2"))!;
-        var secondPage = (await admin.GetFromJsonAsync<AdminUserPageContract>($"/api/admin/users?limit=2&cursor={firstPage.NextCursor}"))!;
+        var summary = (await admin.GetFromJsonAsync<AdminUserSummaryResponse>("/api/admin/users/summary"))!;
+        var nearQuota = (await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users?segment=nearQuota"))!;
+        var disabled = (await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users?segment=disabled"))!;
+        var admins = (await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users?segment=ADMINS"))!;
+        var byText = (await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users?q=ADA@"))!;
+        var firstPage = (await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users?limit=2"))!;
+        var secondPage = (await admin.GetFromJsonAsync<AdminUserPageResponse>($"/api/admin/users?limit=2&cursor={firstPage.NextCursor}"))!;
         using var badSegment = await admin.GetAsync("/api/admin/users?segment=everyone");
         using var badLimit = await admin.GetAsync("/api/admin/users?limit=0");
 
-        Assert.Equal(new AdminUserSummaryContract(4, 1, 1, 1, 2, 950, 1000, 4), summary);
+        Assert.Equal(new AdminUserSummaryResponse(4, 1, 1, 1, 2, 950, 1000, 4), summary);
         Assert.Equal("Ada Lovelace", Assert.Single(nearQuota.Users).Name);
         Assert.Equal("carol", Assert.Single(disabled.Users).Name);
         Assert.Equal("root", Assert.Single(admins.Users).Name);
@@ -232,8 +232,8 @@ public sealed class UserTests
         await TusTestClient.PatchAsync(bob, location, 0, TusTestClient.RandomBytes(10));
         using var nonAdmin = await bob.GetAsync("/api/admin/groups");
 
-        var groups = (await admin.GetFromJsonAsync<AdminGroupContract[]>("/api/admin/groups"))!;
-        var members = (await admin.GetFromJsonAsync<AdminUserContract[]>("/api/admin/groups/members?name=legal"))!;
+        var groups = (await admin.GetFromJsonAsync<AdminGroupResponse[]>("/api/admin/groups"))!;
+        var members = (await admin.GetFromJsonAsync<AdminUserResponse[]>("/api/admin/groups/members?name=legal"))!;
         using var unknown = await admin.GetAsync("/api/admin/groups/members?name=nobody");
 
         Assert.Equal(HttpStatusCode.Forbidden, nonAdmin.StatusCode);
@@ -261,10 +261,10 @@ public sealed class UserTests
         using var enabled = await admin.PostAsync($"/api/admin/users/{adaId}/enable", null);
         using var adaAfterwards = await ada.GetAsync("/api/me");
 
-        Assert.True((await disabled.Content.ReadFromJsonAsync<AdminUserContract>())!.IsDisabled);
+        Assert.True((await disabled.Content.ReadFromJsonAsync<AdminUserResponse>())!.IsDisabled);
         Assert.Equal(HttpStatusCode.Forbidden, adaWhileDisabled.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, selfDisabled.StatusCode);
-        Assert.False((await enabled.Content.ReadFromJsonAsync<AdminUserContract>())!.IsDisabled);
+        Assert.False((await enabled.Content.ReadFromJsonAsync<AdminUserResponse>())!.IsDisabled);
         Assert.Equal(HttpStatusCode.OK, adaAfterwards.StatusCode);
     }
 
@@ -286,9 +286,9 @@ public sealed class UserTests
         Assert.Equal(("Group", "legal-team"), (Assert.Single(byGroup).Kind, byGroup[0].Id));
     }
 
-    private static (string Quota, long? QuotaBytes) ReadQuota(AdminUserContract? adminUserContract)
+    private static (string Quota, long? QuotaBytes) ReadQuota(AdminUserResponse? adminUserResponse)
     {
-        return (adminUserContract!.Quota, adminUserContract.QuotaBytes);
+        return (adminUserResponse!.Quota, adminUserResponse.QuotaBytes);
     }
 
     private static Guid UploadSessionId(string location)

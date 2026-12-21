@@ -226,7 +226,7 @@ public sealed class SettingsTests : IDisposable
 
         var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
         using var saved = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuota"] = "2.5Gi" } });
-        var summary = await admin.GetFromJsonAsync<AdminUserSummaryContract>("/api/admin/users/summary");
+        var summary = await admin.GetFromJsonAsync<AdminUserSummaryResponse>("/api/admin/users/summary");
         using var negative = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuota"] = "50 GB" } });
         using var adminGroup = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:AdminGroup"] = "everyone" } });
 

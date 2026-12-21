@@ -13,4 +13,4 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="Storage">The storage the account uses.</param>
 /// <param name="IsNearQuota">Whether the account is near its quota.</param>
 /// <param name="SignInPluginKey">The sign-in plug-in.</param>
-internal sealed record AdminUserContract(Guid Id, string Name, string[] Groups, bool IsAdmin, bool IsDisabled, string Quota, long? QuotaBytes, StorageUsage Storage, bool IsNearQuota, string SignInPluginKey);
+internal sealed record AdminUserResponse(Guid Id, string Name, string[] Groups, bool IsAdmin, bool IsDisabled, string Quota, long? QuotaBytes, StorageUsage Storage, bool IsNearQuota, string SignInPluginKey);
