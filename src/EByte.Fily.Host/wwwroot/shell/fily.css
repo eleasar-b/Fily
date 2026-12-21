@@ -99,10 +99,10 @@
 .fy-upload__bar > i { display: block; height: 100%; background: var(--primary); border-radius: var(--radius-full); }
 .fy-upload__actions { grid-column: 3; grid-row: 1 / span 3; display: flex; gap: var(--space-1); }
 .fy-upload--paused .fy-upload__bar > i { background: var(--warning); }
-.fy-upload--failed .fy-upload__bar > i { background: var(--danger); }
+.fy-upload--failed .fy-upload__bar > i, .fy-upload--rejected .fy-upload__bar > i { background: var(--danger); }
 .fy-upload--done .fy-upload__bar > i { background: var(--success); }
 .fy-upload--paused .fy-upload__state { color: var(--warning); }
-.fy-upload--failed .fy-upload__state { color: var(--danger); }
+.fy-upload--failed .fy-upload__state, .fy-upload--rejected .fy-upload__state { color: var(--danger); }
 .fy-upload--done .fy-upload__state { color: var(--success); }
 .fy-panel { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-0); overflow: hidden; }
 .fy-panel__head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); background: var(--surface-50); border-bottom: 1px solid var(--border); font-weight: 600; }
@@ -110,6 +110,8 @@
 .fy-panel--floating { position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: 10; width: 500px; max-width: calc(100vw - 2 * var(--space-6)); box-shadow: var(--shadow-overlay); }
 .fy-panel--floating .fy-panel__body { max-height: 50vh; overflow: auto; }
 .fy-panel--floating .fy-upload__meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Why the server refused an upload is all the row has to say, so it wraps instead of being cut off */
+.fy-panel--floating .fy-upload--rejected .fy-upload__meta { white-space: normal; }
 .fy-panel--floating .fy-panel__head { border-bottom: 0; }
 .fy-panel--floating .fy-panel__body:not([hidden]) { border-top: 1px solid var(--border); }
 

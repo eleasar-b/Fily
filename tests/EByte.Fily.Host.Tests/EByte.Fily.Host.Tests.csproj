@@ -10,7 +10,7 @@
     <!-- Compiles snippets for the analyzer tests -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <!-- To put objects into the bucket the way a pod that died would leave them -->
-    <PackageReference Include="AWSSDK.S3" Version="4.1.100" />
+    <PackageReference Include="AWSSDK.S3" Version="4.1.100.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/EByte.Fily.Host/EByte.Fily.Host.csproj" />
