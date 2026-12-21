@@ -10,6 +10,10 @@ async function request(path, init) {
     const problem = await response.json().catch(() => null);
     throw new Error(problem?.detail ?? `${response.status} ${response.statusText}`);
   }
+  if (init?.method) {
+    // Most changes (copy, delete, restore, purge) change the storage the shell shows; the others cost one extra request.
+    dispatchEvent(new Event("fily:storage-changed"));
+  }
   return response.status === 204 ? null : response.json();
 }
 

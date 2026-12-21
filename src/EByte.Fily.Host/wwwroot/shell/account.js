@@ -1,6 +1,7 @@
 // The signed-in person at the bottom of the sidebar: initials in a ring of used storage, the name and
 // the usage. It opens the account menu upwards: name, email, My account and Sign out.
 
+import { element } from "./admin-plugins-parts.js";
 import { icon } from "./icon.js";
 import { formatSize, formatUsage, initials, usageLevel } from "./format.js";
 
@@ -12,6 +13,9 @@ const icons = {
 const svgNamespace = "http://www.w3.org/2000/svg";
 const circumference = 2 * Math.PI * 15;
 const container = document.getElementById("account");
+const refreshInterval = 60_000;
+let refreshedAt = 0;
+let storageChangedTimer;
 
 function svgElement(name, attributes) {
   const node = document.createElementNS(svgNamespace, name);
@@ -23,7 +27,7 @@ function svgElement(name, attributes) {
 
 // Initials inside a ring that fills with the share of the quota in use; without a quota it stays empty.
 function ring(user) {
-  const used = user.storage.filesBytes + user.storage.trashBytes + user.storage.uploadBytes;
+  const used = user.storage.totalBytes;
   const share = user.quotaBytes ? Math.min(1, used / user.quotaBytes) : 0;
   const svg = svgElement("svg", { class: "fy-account__ring", width: 32, height: 32, viewBox: "0 0 36 36", "aria-hidden": "true" });
   svg.dataset.level = usageLevel(used, user.quotaBytes);
@@ -35,12 +39,6 @@ function ring(user) {
     }),
     Object.assign(svgElement("text", { x: 18, y: 22, "text-anchor": "middle", "font-size": 10, "font-weight": 600, fill: "var(--ink)" }), { textContent: initials(user.name) }));
   return svg;
-}
-
-function element(name, properties = {}, ...children) {
-  const node = Object.assign(document.createElement(name), properties);
-  node.append(...children.filter(child => child !== null));
-  return node;
 }
 
 const button = element("button", { type: "button", className: "fy-account__button", ariaHasPopup: "menu", ariaExpanded: "false" });
@@ -108,7 +106,8 @@ document.addEventListener("click", e => {
 
 /** Shows the person, as /api/me returns them, in the sidebar. */
 export function showAccount(user) {
-  const used = user.storage.filesBytes + user.storage.trashBytes + user.storage.uploadBytes;
+  refreshedAt = performance.now();
+  const used = user.storage.totalBytes;
   const usage = user.quotaBytes === null ? `${formatSize(used)} used` : formatUsage(used, user.quotaBytes);
   button.ariaLabel = `Account: ${user.name}, ${usage}`;
   button.replaceChildren(
@@ -132,10 +131,26 @@ export function showAccount(user) {
     signOut);
 }
 
-/** Loads the person again, so the storage in the sidebar stays current; a failure keeps what is shown. */
-export async function refreshAccount() {
+/**
+ * Loads the person again, so the storage in the sidebar stays current; at most once a minute unless
+ * forced, as summing up the storage of a big account costs the database. A failure keeps what is shown.
+ */
+export async function refreshAccount(force = false) {
+  if (!force && performance.now() - refreshedAt < refreshInterval) {
+    return;
+  }
+  refreshedAt = performance.now();
   const response = await fetch("/api/me").catch(() => null);
   if (response?.ok) {
     showAccount(await response.json());
   }
 }
+
+// A plug-in changed the person's storage in this tab (an upload ended, something was deleted): refresh
+// once the changes settle, so a batch of uploads costs one request.
+addEventListener("fily:storage-changed", () => {
+  clearTimeout(storageChangedTimer);
+  storageChangedTimer = setTimeout(() => {
+    refreshAccount(true);
+  }, 500);
+});
