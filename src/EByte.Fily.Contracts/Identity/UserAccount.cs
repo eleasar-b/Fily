@@ -12,7 +12,7 @@ namespace EByte.Fily.Contracts.Identity;
 /// <param name="Groups">The person's groups at the identity provider, sorted.</param>
 /// <param name="IsAdmin">Whether the person administers Fily (member of the configured admin group).</param>
 /// <param name="IsDisabled">Whether an administrator has disabled the account; a disabled person cannot use Fily.</param>
-/// <param name="QuotaBytes">The storage the person may use; <see langword="null"/> for the deployment's default quota.</param>
+/// <param name="Quota">The storage the person may use.</param>
 /// <param name="Created">When the person first signed in.</param>
 /// <param name="LastActive">When the person last used Fily: the latest <see cref="UserSession.LastActive"/> of their sessions.</param>
 public sealed record UserAccount(
@@ -24,6 +24,13 @@ public sealed record UserAccount(
     IReadOnlyList<string> Groups,
     bool IsAdmin,
     bool IsDisabled,
-    long? QuotaBytes,
+    Quota Quota,
     DateTimeOffset Created,
-    DateTimeOffset LastActive);
+    DateTimeOffset LastActive)
+{
+    // EF Core cannot pass a complex property such as Quota to a constructor; it sets it after this one.
+    private UserAccount(Guid id, string signInPluginKey, string externalId, string name, string? email, IReadOnlyList<string> groups, bool isAdmin, bool isDisabled, DateTimeOffset created, DateTimeOffset lastActive)
+        : this(id, signInPluginKey, externalId, name, email, groups, isAdmin, isDisabled, Quota.Default, created, lastActive)
+    {
+    }
+}

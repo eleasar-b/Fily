@@ -148,7 +148,7 @@ public sealed class UserTests
         Assert.Equal(HttpStatusCode.BadRequest, intoAdasFolder.StatusCode);
     }
 
-    /// <summary>Only administrators list accounts and change quotas; an account's own quota replaces the default.</summary>
+    /// <summary>Only administrators list accounts and change quotas; an account's own quota or no limit replaces the default.</summary>
     [Fact]
     public async Task AdministratorsManageQuotas()
     {
@@ -160,22 +160,92 @@ public sealed class UserTests
         await TusTestClient.PatchAsync(ada, location, 0, "abc"u8.ToArray());
 
         using var adaLists = await ada.GetAsync("/api/admin/users");
-        var userList = (await admin.GetFromJsonAsync<AdminUserListDto>("/api/admin/users"))!;
-        using var updated = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}", new { quotaBytes = 5000, isDisabled = false });
+        using var adaSetsQuota = await ada.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "NoLimit" });
+        var before = (await admin.GetFromJsonAsync<AdminUserResponse>($"/api/admin/users/{adaId}"))!;
+        using var custom = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "Custom", bytes = 5000 });
         await TusTestClient.CreateUploadAsync(ada, "b.bin", 4000);
-        using var negative = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}", new { quotaBytes = -1, isDisabled = false });
-        using var notANumber = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}", new { quotaBytes = "abc", isDisabled = false });
+        using var tooLarge = await SendCreateAsync(ada, 2000);
+        using var noLimit = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "NoLimit" });
+        using var fitsNow = await SendCreateAsync(ada, 1_000_000);
+        using var backToDefault = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "Default" });
+        using var negative = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "Custom", bytes = -1 });
+        using var noBytes = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { kind = "Custom" });
+        using var noKind = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}/quota", new { bytes = 5000 });
+        using var unknown = await admin.PutAsJsonAsync($"/api/admin/users/{Guid.NewGuid()}/quota", new { kind = "Default" });
 
-        Assert.Equal(HttpStatusCode.Forbidden, adaLists.StatusCode);
-        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (negative.StatusCode, notANumber.StatusCode));
-        Assert.Equal(1000, userList.DefaultQuotaBytes);
-        var adaEntry = Assert.Single(userList.Users, u => u.Id == adaId);
-        Assert.Equal((3L, 1000L, false), (adaEntry.UsedBytes, adaEntry.EffectiveQuotaBytes!.Value, adaEntry.IsAdmin));
-        Assert.True(Assert.Single(userList.Users, u => u.Name == "root").IsAdmin);
-        Assert.Equal(5000, (await updated.Content.ReadFromJsonAsync<AdminUserDto>())!.EffectiveQuotaBytes);
+        Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), (adaLists.StatusCode, adaSetsQuota.StatusCode));
+        Assert.Equal(("Default", 1000L, 3L, "Fily.Test"), (before.Quota, before.QuotaBytes!.Value, before.Storage.FilesBytes, before.SignInPluginKey));
+        Assert.Equal(("Custom", 5000L), ReadQuota(await custom.Content.ReadFromJsonAsync<AdminUserResponse>()));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLarge.StatusCode);
+        Assert.Equal(("NoLimit", (long?)null), ReadQuota(await noLimit.Content.ReadFromJsonAsync<AdminUserResponse>()));
+        Assert.Equal(HttpStatusCode.Created, fitsNow.StatusCode);
+        Assert.Equal(("Default", (long?)1000), ReadQuota(await backToDefault.Content.ReadFromJsonAsync<AdminUserResponse>()));
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.NotFound), (negative.StatusCode, noBytes.StatusCode, noKind.StatusCode, unknown.StatusCode));
     }
 
-    /// <summary>A disabled person cannot use Fily; administrators cannot disable themselves.</summary>
+    /// <summary>The summary counts accounts; the list filters by segment and text and pages by name.</summary>
+    [Fact]
+    public async Task ListsAccountsBySegmentAndPage()
+    {
+        using var filyTestServer = new FilyTestServer { DefaultQuotaBytes = 1000 };
+        using var ada = filyTestServer.CreateClient();
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+        using var bob = TestUsers.CreateClient(filyTestServer, "bob", "legal");
+        using var carol = TestUsers.CreateClient(filyTestServer, "carol", "legal");
+        var location = await TusTestClient.CreateUploadAsync(ada, "a.bin", 950);
+        await TusTestClient.PatchAsync(ada, location, 0, TusTestClient.RandomBytes(950));
+        var carolId = await AccessTests.GetUserIdAsync(carol);
+        await AccessTests.GetUserIdAsync(bob);
+        using (await admin.PostAsync($"/api/admin/users/{carolId}/disable", null))
+        {
+        }
+
+        var summary = (await admin.GetFromJsonAsync<AdminUserSummaryResponse>("/api/admin/users/summary"))!;
+        var nearQuota = (await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users?segment=nearQuota"))!;
+        var disabled = (await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users?segment=disabled"))!;
+        var admins = (await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users?segment=ADMINS"))!;
+        var byText = (await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users?q=ADA@"))!;
+        var firstPage = (await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users?limit=2"))!;
+        var secondPage = (await admin.GetFromJsonAsync<AdminUserPageResponse>($"/api/admin/users?limit=2&cursor={firstPage.NextCursor}"))!;
+        using var badSegment = await admin.GetAsync("/api/admin/users?segment=everyone");
+        using var badLimit = await admin.GetAsync("/api/admin/users?limit=0");
+
+        Assert.Equal(new AdminUserSummaryResponse(4, 1, 1, 1, 2, 950, 1000, 4), summary);
+        Assert.Equal("Ada Lovelace", Assert.Single(nearQuota.Users).Name);
+        Assert.Equal("carol", Assert.Single(disabled.Users).Name);
+        Assert.Equal("root", Assert.Single(admins.Users).Name);
+        Assert.Equal("Ada Lovelace", Assert.Single(byText.Users).Name);
+        Assert.Equal(["Ada Lovelace", "bob"], firstPage.Users.Select(u => u.Name));
+        Assert.Equal(["carol", "root"], secondPage.Users.Select(u => u.Name));
+        Assert.Null(secondPage.NextCursor);
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (badSegment.StatusCode, badLimit.StatusCode));
+    }
+
+    /// <summary>Groups come from the accounts' groups, with their members and storage; the admin group is marked.</summary>
+    [Fact]
+    public async Task ListsGroupsWithTheirMembers()
+    {
+        using var filyTestServer = new FilyTestServer();
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup, "legal");
+        using var bob = TestUsers.CreateClient(filyTestServer, "bob", "legal");
+        var location = await TusTestClient.CreateUploadAsync(bob, "a.bin", 10);
+        await TusTestClient.PatchAsync(bob, location, 0, TusTestClient.RandomBytes(10));
+        using var nonAdmin = await bob.GetAsync("/api/admin/groups");
+
+        var groups = (await admin.GetFromJsonAsync<AdminGroupResponse[]>("/api/admin/groups"))!;
+        var members = (await admin.GetFromJsonAsync<AdminUserResponse[]>("/api/admin/groups/members?name=legal"))!;
+        using var unknown = await admin.GetAsync("/api/admin/groups/members?name=nobody");
+
+        Assert.Equal(HttpStatusCode.Forbidden, nonAdmin.StatusCode);
+        Assert.Equal([TestUsers.AdminGroup, "legal"], groups.Select(g => g.Name));
+        Assert.True(groups[0].IsAdminGroup);
+        Assert.Equal((false, 2, 10L), (groups[1].IsAdminGroup, groups[1].MemberCount, groups[1].UsedBytes));
+        Assert.Equal(["bob", "root"], groups[1].FirstMembers.Select(m => m.GetProperty("name").GetString()));
+        Assert.Equal(["bob", "root"], members.Select(m => m.Name));
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    /// <summary>A disabled person cannot use Fily until enabled again; administrators cannot disable themselves.</summary>
     [Fact]
     public async Task DisabledAccountsAreLockedOut()
     {
@@ -185,13 +255,17 @@ public sealed class UserTests
         var adaId = await AccessTests.GetUserIdAsync(ada);
         var adminId = await AccessTests.GetUserIdAsync(admin);
 
-        using var disabled = await admin.PutAsJsonAsync($"/api/admin/users/{adaId}", new { quotaBytes = (long?)null, isDisabled = true });
+        using var disabled = await admin.PostAsync($"/api/admin/users/{adaId}/disable", null);
+        using var adaWhileDisabled = await ada.GetAsync("/api/me");
+        using var selfDisabled = await admin.PostAsync($"/api/admin/users/{adminId}/disable", null);
+        using var enabled = await admin.PostAsync($"/api/admin/users/{adaId}/enable", null);
         using var adaAfterwards = await ada.GetAsync("/api/me");
-        using var selfDisabled = await admin.PutAsJsonAsync($"/api/admin/users/{adminId}", new { quotaBytes = (long?)null, isDisabled = true });
 
-        Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, adaAfterwards.StatusCode);
+        Assert.True((await disabled.Content.ReadFromJsonAsync<AdminUserResponse>())!.IsDisabled);
+        Assert.Equal(HttpStatusCode.Forbidden, adaWhileDisabled.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, selfDisabled.StatusCode);
+        Assert.False((await enabled.Content.ReadFromJsonAsync<AdminUserResponse>())!.IsDisabled);
+        Assert.Equal(HttpStatusCode.OK, adaAfterwards.StatusCode);
     }
 
     /// <summary>The directory finds people by name or email and groups by name.</summary>
@@ -210,6 +284,11 @@ public sealed class UserTests
         Assert.Equal(("User", "bob"), (Assert.Single(byName).Kind, byName[0].Name));
         Assert.Equal("Ada Lovelace", Assert.Single(byEmail).Name);
         Assert.Equal(("Group", "legal-team"), (Assert.Single(byGroup).Kind, byGroup[0].Id));
+    }
+
+    private static (string Quota, long? QuotaBytes) ReadQuota(AdminUserResponse? adminUserResponse)
+    {
+        return (adminUserResponse!.Quota, adminUserResponse.QuotaBytes);
     }
 
     private static Guid UploadSessionId(string location)

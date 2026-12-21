@@ -17,7 +17,7 @@ internal static class SessionScenario
         // Long ago, so removing idle sessions finds only these ones in a shared database.
         var start = new DateTimeOffset(2000, 1, 1, 8, 0, 0, TimeSpan.Zero);
         var userAccount = await userStore.GetOrAddUserAsync(
-            new UserAccount(Guid.NewGuid(), "test", "ada-" + Guid.NewGuid().ToString("N"), "Ada", null, [], false, false, null, start, start),
+            new UserAccount(Guid.NewGuid(), "test", "ada-" + Guid.NewGuid().ToString("N"), "Ada", null, [], false, false, Quota.Default, start, start),
             CancellationToken.None);
         var laptop = Guid.NewGuid();
         var phone = Guid.NewGuid();
