@@ -30,6 +30,7 @@ internal static class SessionScenario
         var stored = await userStore.GetUserAsync(userAccount.Id, CancellationToken.None);
         var removed = await userStore.RemoveIdleSessionsAsync(start.AddMinutes(45), CancellationToken.None);
         var remaining = await userStore.GetSessionsAsync(userAccount.Id, CancellationToken.None);
+        var laptopExisted = await userStore.SessionExistsAsync(laptop, CancellationToken.None);
         await userStore.RemoveSessionAsync(laptop, CancellationToken.None);
 
         Assert.Equal(
@@ -37,6 +38,8 @@ internal static class SessionScenario
             sessions.Select(s => (s.Id, s.Created, s.LastActive, s.Client)));
         Assert.Equal(start.AddHours(1), stored!.LastActive);
         Assert.Equal((1, laptop), (removed, Assert.Single(remaining).Id));
+        Assert.True(laptopExisted);
+        Assert.False(await userStore.SessionExistsAsync(laptop, CancellationToken.None));
         Assert.Empty(await userStore.GetSessionsAsync(userAccount.Id, CancellationToken.None));
     }
 

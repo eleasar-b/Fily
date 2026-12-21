@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace EByte.Fily.Host.Identity;
 
-/// <summary>The signed-in person's session: who they are, the shell's heartbeat, and sign-out.</summary>
+/// <summary>The signed-in person's session: who they are, ending one of their sessions, the shell's heartbeat, and sign-out.</summary>
 /// <param name="userStore">The accounts and their sessions.</param>
 /// <param name="metadataStore">The file tree, for the storage the person uses.</param>
 /// <param name="featureRoleLookup">Finds the sign-in provider, for its account page.</param>
@@ -41,8 +41,25 @@ internal sealed class IdentityController(IUserStore userStore, IMetadataStore me
             [.. userSessions
                 .OrderByDescending(s => s.Id == currentSessionId)
                 .ThenByDescending(s => s.LastActive)
-                .Select(s => new CurrentUserSession(s.Created, s.LastActive, s.Client, s.Id == currentSessionId))],
+                .Select(s => new CurrentUserSession(s.Id, s.Created, s.LastActive, s.Client, s.Id == currentSessionId))],
             featureRoleLookup.Find<ISignInProvider>()?.AccountPageUrl);
+    }
+
+    /// <summary>Ends one of the person's sessions, such as a browser left signed in elsewhere: its next request is signed out.</summary>
+    /// <param name="sessionId">The session to end.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>No content, or not found when the session is not one of the person's.</returns>
+    [HttpDelete("/api/me/sessions/{sessionId:guid}")]
+    public async Task<IActionResult> EndOtherSession(Guid sessionId, CancellationToken cancellationToken)
+    {
+        var userSessions = await userStore.GetSessionsAsync(HttpContext.GetUserAccount().Id, cancellationToken);
+        if (!userSessions.Any(s => s.Id == sessionId))
+        {
+            return NotFound();
+        }
+
+        await userStore.RemoveSessionAsync(sessionId, cancellationToken);
+        return NoContent();
     }
 
     /// <summary>Does nothing; the shell calls it every few minutes, so the session check runs here and not in a request the person waits for.</summary>

@@ -275,6 +275,33 @@ public sealed class IdentityTests
         Assert.NotEqual(FakeSignInProvider.SignOutUrl, httpResponseMessage.Headers.Location?.ToString());
     }
 
+    /// <summary>
+    /// A person ends the session of another browser from My account: that browser's next request is
+    /// signed out at once, the own one stays, and a session that is not the person's is not found.
+    /// </summary>
+    [Fact]
+    public async Task EndsAnotherSessionOfThePerson()
+    {
+        await using var filyTestServer = new FilyTestServer();
+        using var laptop = AnonymousClient(filyTestServer);
+        using var phone = AnonymousClient(filyTestServer);
+        await laptop.GetStringAsync(FakeSignInProvider.CallbackPath);
+        await phone.GetStringAsync(FakeSignInProvider.CallbackPath);
+        var phoneSession = Assert.Single((await phone.GetFromJsonAsync<CurrentUserResponse>("/api/me"))!.Sessions, s => s.IsCurrent);
+        var sessions = (await laptop.GetFromJsonAsync<CurrentUserResponse>("/api/me"))!.Sessions;
+
+        using var deleteResponse = await laptop.DeleteAsync($"/api/me/sessions/{phoneSession.Id}");
+        using var phoneResponse = await phone.GetAsync("/api/me");
+        using var laptopResponse = await laptop.GetAsync("/api/me");
+        using var unknownResponse = await laptop.DeleteAsync($"/api/me/sessions/{Guid.NewGuid()}");
+
+        Assert.Equal(2, sessions.Length);
+        Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, phoneResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, laptopResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknownResponse.StatusCode);
+    }
+
     private static HttpClient AnonymousClient(FilyTestServer filyTestServer)
     {
         var httpClient = filyTestServer.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });

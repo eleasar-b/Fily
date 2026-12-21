@@ -42,6 +42,7 @@ services.Configure<StaticFileOptions>(staticFileOptions => staticFileOptions.OnP
 services.AddFilyRoles();
 services.AddOptions<UserSettings>().BindConfiguration(UserSettings.Section).ValidateDataAnnotations().ValidateOnStart();
 services.AddSingleton<QuotaPolicy>();
+services.AddSingleton<UserAccountResolver>();
 services.AddSingleton<AdminUsers>();
 services.AddSingleton<IQuotaPolicy>(serviceProvider => serviceProvider.GetRequiredService<QuotaPolicy>());
 services.AddSingleton<LeaseFileLockProvider>();

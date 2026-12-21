@@ -146,6 +146,14 @@ internal sealed class InMemoryUserStore : IUserStore
         }
     }
 
+    public Task<bool> SessionExistsAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(_userSessions.ContainsKey(sessionId));
+        }
+    }
+
     public Task RemoveSessionAsync(Guid sessionId, CancellationToken cancellationToken)
     {
         lock (_lock)

@@ -1,8 +1,6 @@
 using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
-using EByte.Fily.Host.Roles;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 
 namespace EByte.Fily.Host.Users;
@@ -21,28 +19,33 @@ internal sealed class UserAccountMiddleware
 
     private const int MaxClientLength = 512;
 
+    /// <summary>Gets the description of a request's client that a session keeps: its User-Agent, shortened.</summary>
+    /// <param name="httpContext">The request.</param>
+    /// <returns>The client, or <see langword="null"/> if it sent no User-Agent.</returns>
+    public static string? ClientOf(HttpContext httpContext)
+    {
+        return httpContext.Request.Headers[HeaderNames.UserAgent].ToString() is { Length: > 0 } userAgent ? userAgent[..Math.Min(userAgent.Length, MaxClientLength)] : null;
+    }
+
     private readonly RequestDelegate _next;
     private readonly IUserStore _userStore;
-    private readonly FeatureRoleLookup _featureRoleLookup;
+    private readonly UserAccountResolver _userAccountResolver;
     private readonly TimeProvider _timeProvider;
     private readonly IMemoryCache _memoryCache;
-    private readonly string _adminGroup;
 
     /// <summary>Creates the middleware.</summary>
     /// <param name="next">The rest of the pipeline.</param>
     /// <param name="userStore">The user store.</param>
-    /// <param name="featureRoleLookup">Finds the sign-in provider.</param>
-    /// <param name="timeProvider">The clock for creation times.</param>
+    /// <param name="userAccountResolver">Finds or creates the account of a session.</param>
+    /// <param name="timeProvider">The clock for activity times.</param>
     /// <param name="memoryCache">Remembers which sessions this pod has recorded lately, so most requests write nothing.</param>
-    /// <param name="userSettings">The settings of accounts, for the admin group.</param>
-    public UserAccountMiddleware(RequestDelegate next, IUserStore userStore, FeatureRoleLookup featureRoleLookup, TimeProvider timeProvider, IMemoryCache memoryCache, IOptions<UserSettings> userSettings)
+    public UserAccountMiddleware(RequestDelegate next, IUserStore userStore, UserAccountResolver userAccountResolver, TimeProvider timeProvider, IMemoryCache memoryCache)
     {
         _memoryCache = memoryCache;
         _next = next;
         _userStore = userStore;
-        _featureRoleLookup = featureRoleLookup;
+        _userAccountResolver = userAccountResolver;
         _timeProvider = timeProvider;
-        _adminGroup = userSettings.Value.AdminGroup is { Length: > 0 } adminGroup ? adminGroup : UserSettings.DefaultAdminGroup;
     }
 
     /// <summary>Handles a request.</summary>
@@ -53,7 +56,7 @@ internal sealed class UserAccountMiddleware
         if (httpContext.User.Identity?.IsAuthenticated == true)
         {
             // shortcut: one indexed query per request; cache per pod for a few seconds if it shows in profiles.
-            var userAccount = await GetUserAccountAsync(httpContext.User, httpContext.RequestAborted);
+            var userAccount = await _userAccountResolver.GetUserAccountAsync(httpContext.User, httpContext.RequestAborted);
             if (userAccount.IsDisabled)
             {
                 httpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -68,32 +71,6 @@ internal sealed class UserAccountMiddleware
         await _next(httpContext);
     }
 
-    private async Task<UserAccount> GetUserAccountAsync(ClaimsPrincipal claimsPrincipal, CancellationToken cancellationToken)
-    {
-        var externalId = claimsPrincipal.FindFirstValue(FilyClaimTypes.ExternalId)
-            ?? throw new InvalidOperationException($"The session has no '{FilyClaimTypes.ExternalId}' claim.");
-
-        // Sessions from before the claim existed came from the one sign-in provider there is.
-        var signInPluginKey = claimsPrincipal.FindFirstValue(FilyClaimTypes.SignInPlugin)
-            ?? (_featureRoleLookup.Find<ISignInProvider>() is { } signInProvider ? FeatureRoleLookup.PluginKeyOf(signInProvider) : null)
-            ?? throw new InvalidOperationException($"The session has no '{FilyClaimTypes.SignInPlugin}' claim.");
-        var name = claimsPrincipal.FindFirstValue(FilyClaimTypes.Name) ?? claimsPrincipal.Identity?.Name ?? externalId;
-        var email = claimsPrincipal.FindFirstValue(FilyClaimTypes.Email);
-        string[] groups = [.. claimsPrincipal.FindAll(FilyClaimTypes.Groups).Select(c => c.Value).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
-        var isAdmin = groups.Contains(_adminGroup, StringComparer.Ordinal);
-
-        var now = _timeProvider.GetUtcNow();
-        var candidate = new UserAccount(Guid.NewGuid(), signInPluginKey, externalId, name, email, groups, isAdmin, false, Quota.Default, now, now);
-        var userAccount = await _userStore.GetOrAddUserAsync(candidate, cancellationToken);
-        if (userAccount.Name != name || userAccount.Email != email || userAccount.IsAdmin != isAdmin || !userAccount.Groups.SequenceEqual(groups))
-        {
-            userAccount = userAccount with { Name = name, Email = email, Groups = groups, IsAdmin = isAdmin };
-            await _userStore.UpdateProfileAsync(userAccount, cancellationToken);
-        }
-
-        return userAccount;
-    }
-
     private async Task TouchSessionAsync(HttpContext httpContext, UserAccount userAccount, CancellationToken cancellationToken)
     {
         // Sessions from before the claim existed are not recorded; they end within the cookie's lifetime.
@@ -105,8 +82,8 @@ internal sealed class UserAccountMiddleware
         }
 
         // Pods race harmlessly here: each writes a time within the precision.
-        var client = httpContext.Request.Headers[HeaderNames.UserAgent].ToString() is { Length: > 0 } userAgent ? userAgent[..Math.Min(userAgent.Length, MaxClientLength)] : null;
-        await _userStore.TouchSessionAsync(new UserSession(sessionId, userAccount.Id, now, now, client), cancellationToken);
+        // shortcut: a session ended between the record check and this write is added again and stays listed; ending it again works.
+        await _userStore.TouchSessionAsync(new UserSession(sessionId, userAccount.Id, now, now, ClientOf(httpContext)), cancellationToken);
         // The entry's own expiry only bounds the cache; the comparison above goes by TimeProvider.
         _memoryCache.Set(sessionId, now, LastActivePrecision);
     }
