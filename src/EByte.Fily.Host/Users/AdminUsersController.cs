@@ -9,7 +9,7 @@ namespace EByte.Fily.Host.Users;
 [ApiController]
 [Route("api/admin")]
 [AdminOnly]
-public sealed class AdminUsersController : ControllerBase
+internal sealed class AdminUsersController : ControllerBase
 {
     private const int DefaultPageSize = 50;
     private const int MaxPageSize = 200;

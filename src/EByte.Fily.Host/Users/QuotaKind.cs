@@ -1,7 +1,7 @@
 namespace EByte.Fily.Host.Users;
 
 /// <summary>Where an account's quota comes from.</summary>
-public enum QuotaKind
+internal enum QuotaKind
 {
     /// <summary>The deployment's default quota.</summary>
     Default,

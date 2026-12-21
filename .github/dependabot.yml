@@ -21,6 +21,10 @@ updates:
       nuget:
         patterns: ['*']
         update-types: [minor, patch]
+    ignore:
+      # The analyzers must not need a newer compiler than the one in the oldest supported SDK
+      # (CS9057), and the analyzer tests compile with the same version
+      - dependency-name: Microsoft.CodeAnalysis.CSharp
 
   - package-ecosystem: npm
     directory: /plugins/EByte.Fily.Plugins.Files

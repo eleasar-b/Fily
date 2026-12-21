@@ -9,7 +9,7 @@ namespace EByte.Fily.Host.Users;
 /// shortcut: reads every account and its usage per request and filters in the host (two queries);
 /// move filtering, paging and the group list into the user store at about 10,000 accounts. The API stays.
 /// </remarks>
-public sealed class AdminUsers
+internal sealed class AdminUsers
 {
     /// <summary>The share of its quota from which an account counts as near its quota.</summary>
     public const double NearQuotaShare = 0.9;

@@ -1,7 +1,7 @@
 namespace EByte.Fily.Host.Users;
 
 /// <summary>Which accounts the administration's user list shows.</summary>
-public enum UserSegment
+internal enum UserSegment
 {
     /// <summary>Every account.</summary>
     All,

@@ -9,4 +9,4 @@ namespace EByte.Fily.Host.Users;
 /// <param name="UsedBytes">The storage all accounts use, trash and unfinished uploads included.</param>
 /// <param name="DefaultQuotaBytes">The default quota; <see langword="null"/> for no limit.</param>
 /// <param name="OnDefaultQuota">The accounts the default quota applies to.</param>
-public sealed record AdminUserSummary(int Users, int Admins, int Disabled, int NearQuota, int Groups, long UsedBytes, long? DefaultQuotaBytes, int OnDefaultQuota);
+internal sealed record AdminUserSummary(int Users, int Admins, int Disabled, int NearQuota, int Groups, long UsedBytes, long? DefaultQuotaBytes, int OnDefaultQuota);

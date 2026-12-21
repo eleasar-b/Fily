@@ -45,10 +45,7 @@ class UploadList extends LitElement {
         onProgress: sent => { this._progress(item, sent); },
         onChunkComplete: (chunkSize, accepted) => { item.saved = accepted; },
         onError: error => {
-          item.state = "failed";
-          // No response at all: the network or the server went away, and Resume picks up from the last saved part.
-          item.error = !navigator.onLine || !error.originalResponse ? "Connection lost" : error.message;
-          this.requestUpdate();
+          this._fail(item, error);
         },
         onSuccess: () => {
           item.sent = item.saved = file.size;
@@ -87,6 +84,20 @@ class UploadList extends LitElement {
     }
   }
 
+  _fail(item, error) {
+    const status = error.originalResponse?.getStatus() ?? 0;
+    if (error.originalRequest?.getMethod() === "POST" && status >= 400 && status < 500) {
+      // The server refused to create the upload, e.g. because it does not fit into the quota: Resume cannot help.
+      item.state = "rejected";
+      item.error = error.originalResponse.getBody()?.trim() || "The server refused this upload.";
+    } else {
+      item.state = "failed";
+      // No response at all: the network or the server went away, and Resume picks up from the last saved part.
+      item.error = !navigator.onLine || !error.originalResponse ? "Connection lost" : error.message;
+    }
+    this.requestUpdate();
+  }
+
   _pause(item) {
     item.upload.abort();
     item.state = "paused";
@@ -119,6 +130,8 @@ class UploadList extends LitElement {
       }
       case "done":
         return html`<span class="fy-upload__state">Uploaded</span> · ${total}`;
+      case "rejected":
+        return html`<span class="fy-upload__state">${item.error}</span>`;
       default:
         return html`<span class="fy-upload__state">${item.state === "paused" ? "Paused" : item.error}</span> · ${formatSize(item.saved)} of ${total} saved`;
     }
@@ -130,6 +143,10 @@ class UploadList extends LitElement {
     }
     const cancel = html`<button class="fy-btn fy-btn--ghost fy-btn--icon fy-btn--sm" aria-label="Cancel ${item.file.name}" title="Cancel"
       @click=${() => this._cancel(item)}>${icon(icons.close)}</button>`;
+    if (item.state === "rejected") {
+      return html`<button class="fy-btn fy-btn--ghost fy-btn--icon fy-btn--sm" aria-label="Remove ${item.file.name}" title="Remove"
+        @click=${() => this._cancel(item)}>${icon(icons.close)}</button>`;
+    }
     return item.state === "uploading"
       ? html`<button class="fy-btn fy-btn--ghost fy-btn--icon fy-btn--sm" aria-label="Pause ${item.file.name}" title="Pause"
           @click=${() => this._pause(item)}>${icon(icons.pause)}</button>${cancel}`
