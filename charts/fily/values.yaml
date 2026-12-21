@@ -83,6 +83,7 @@ oidc:
 # claim, group names without a path) manage accounts and quotas. defaultQuota: the storage
 # each account may use, as in Kubernetes (50Gi, 500G), unless an administrator sets its own; empty for no limit and to set it
 # on the settings page instead (a value here locks it there).
+# Units: k, M, G, T, P (1000-based) or Ki, Mi, Gi, Ti, Pi (1024-based); no unit means bytes.
 users:
   adminGroup: fily-admins
   defaultQuota: ""

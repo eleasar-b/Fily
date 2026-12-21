@@ -463,7 +463,7 @@ setting.
 | Setting | What |
 | --- | --- |
 | `Fily:Users:AdminGroup` | The group whose members administer Fily; default `fily-admins`; deployment only (chart: `users.adminGroup`) |
-| `Fily:Users:DefaultQuota` | The quota of accounts without their own, such as `50Gi` (1024-based) or `500G` (1000-based); empty for no limit; settings page or chart `users.defaultQuota` |
+| `Fily:Users:DefaultQuota` | The quota of accounts without their own, a number with an optional unit `k`, `M`, `G`, `T`, `P` (1000-based) or `Ki`, `Mi`, `Gi`, `Ti`, `Pi` (1024-based), such as `50Gi` or `500G`; empty for no limit; settings page or chart `users.defaultQuota` |
 | `Fily:Trash:RetentionDays` | Days a deleted folder or file stays in the trash before it is removed for good; default 30 (chart: `trash.retentionDays`) |
 
 The bundled Keycloak (chart and `eng/dev`) sends the `groups` claim and puts the demo user into

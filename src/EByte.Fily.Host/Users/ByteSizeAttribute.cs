@@ -8,7 +8,7 @@ internal sealed class ByteSizeAttribute : ValidationAttribute
 {
     /// <summary>Creates the attribute.</summary>
     public ByteSizeAttribute()
-        : base("{0} must be a size such as 50Gi, 500G or 1.5Ti, or empty.")
+        : base("{0} must be a number with an optional unit: k, M, G, T, P (1000-based) or Ki, Mi, Gi, Ti, Pi (1024-based), such as 50Gi or 1.5T; or empty.")
     {
     }
 
