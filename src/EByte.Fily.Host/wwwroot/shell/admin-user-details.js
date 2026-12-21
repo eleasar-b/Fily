@@ -59,6 +59,10 @@ function effective(choice, defaultQuotaBytes) {
 }
 
 function quotaPopover(anchor, user, choice, defaultQuotaBytes, onApply) {
+  // A second click on the quota button leaves the open popover alone.
+  if (anchor.closest("dialog").querySelector("form.popover")) {
+    return;
+  }
   const used = user.storage.totalBytes;
   const custom = choice.kind === "Custom" ? choice.bytes : user.quotaBytes ?? defaultQuotaBytes ?? 50 * GB;
   const unit = custom >= quotaUnits.TB && custom % quotaUnits.TB === 0 ? "TB" : custom < GB ? "MB" : "GB";
