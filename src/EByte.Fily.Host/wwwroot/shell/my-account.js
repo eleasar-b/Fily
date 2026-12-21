@@ -139,6 +139,11 @@ function signOutOther(session, client, myAccount) {
 async function endSession(session, button, myAccount) {
   button.disabled = true;
   const response = await fetch(`/api/me/sessions/${session.id}`, { method: "DELETE" }).catch(() => null);
+  if (response?.status === 401) {
+    // This browser's own session has ended meanwhile; reloading sends it through sign-in.
+    location.reload();
+    return;
+  }
   // Gone already (404) is what was wanted too.
   if (response?.ok || response?.status === 404) {
     myAccount._load();
