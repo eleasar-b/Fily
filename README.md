@@ -417,7 +417,8 @@ setting.
   identity provider. For each person or group the grant closest to the node counts; someone in
   several groups gets the highest. Folders and files a person may not read answer 404, missing
   rights 403. Administrators manage accounts, not other people's files.
-- **Quotas.** Per account: its own quota, or `Fily:Users:DefaultQuotaBytes` (empty: no limit). A tus
+- **Quotas.** Per account: the default quota `Fily:Users:DefaultQuota` (such as `50Gi` or `500G`, as in Kubernetes; empty: no limit;
+  also on the settings page, where a change applies at once), its own quota, or no limit. A tus
   upload is checked when it starts, against the files and the unfinished uploads (sent bytes in the
   last 24 hours) of the target folder's owner, so an upload into a shared folder counts against the
   owner. The check and the new upload are one step across all pods (a PostgreSQL advisory lock per
@@ -425,6 +426,12 @@ setting.
   an upload can continue it, and only while it is active: 24 hours without bytes and it answers 404,
   and the client starts over. Once an hour one pod discards such uploads and their bytes.
 - **Disabled accounts** get 403 on every request.
+- **Administration API** (administrators only): `GET /api/admin/users/summary` (counts, storage,
+  default quota), `GET /api/admin/users?segment=all|admins|nearQuota|disabled&q=&cursor=&limit=`
+  (paged by name; near quota means 90 % of the quota or more), `GET /api/admin/users/{id}`,
+  `PUT /api/admin/users/{id}/quota` (`{"kind":"Default|Custom|NoLimit","bytes":…}`),
+  `POST /api/admin/users/{id}/disable` and `/enable` (not yourself), `GET /api/admin/groups` (the
+  groups any account has, with member count and their storage) and `GET /api/admin/groups/members?name=`.
 - **Rename, move, copy, delete.** Taking a folder or file out of a folder (rename, move, delete)
   needs `Write` on that folder; putting one in (move, copy) needs `Write` on the target. Moves stay
   within one person's space (copy across spaces); the tree never gets a cycle, also when two pods move
@@ -455,8 +462,8 @@ setting.
 
 | Setting | What |
 | --- | --- |
-| `Fily:Users:AdminGroup` | The group whose members administer Fily; default `fily-admins` (chart: `users.adminGroup`) |
-| `Fily:Users:DefaultQuotaBytes` | The quota of accounts without their own; empty for no limit (chart: `users.defaultQuotaGigabytes`) |
+| `Fily:Users:AdminGroup` | The group whose members administer Fily; default `fily-admins`; deployment only (chart: `users.adminGroup`) |
+| `Fily:Users:DefaultQuota` | The quota of accounts without their own, a number with an optional unit `k`, `M`, `G`, `T`, `P` (1000-based) or `Ki`, `Mi`, `Gi`, `Ti`, `Pi` (1024-based), such as `50Gi` or `500G`; empty for no limit; settings page or chart `users.defaultQuota` |
 | `Fily:Trash:RetentionDays` | Days a deleted folder or file stays in the trash before it is removed for good; default 30 (chart: `trash.retentionDays`) |
 
 The bundled Keycloak (chart and `eng/dev`) sends the `groups` claim and puts the demo user into

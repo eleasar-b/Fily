@@ -80,11 +80,13 @@ oidc:
   requireHttpsMetadata: true
 
 # Accounts are created at the first sign-in. Members of adminGroup (the identity provider's "groups"
-# claim, group names without a path) manage accounts and quotas. defaultQuotaGigabytes: the storage
-# each account may use (whole gigabytes) unless an administrator sets its own; empty for no limit.
+# claim, group names without a path) manage accounts and quotas. defaultQuota: the storage
+# each account may use, as in Kubernetes (50Gi, 500G), unless an administrator sets its own; empty for no limit and to set it
+# on the settings page instead (a value here locks it there).
+# Units: k, M, G, T, P (1000-based) or Ki, Mi, Gi, Ti, Pi (1024-based); no unit means bytes.
 users:
   adminGroup: fily-admins
-  defaultQuotaGigabytes: ""
+  defaultQuota: ""
 
 # Deleted folders and files stay in their owner's trash for this many days, then they are removed for good.
 trash:

@@ -113,7 +113,7 @@ class SectionPanel {
       element("div", { className: "fy-panel__head" },
         element("span", { className: "fy-row", style: "gap: 8px" },
           element("span", { id: titleId, textContent: section.title }),
-          element("span", { className: "fy-badge fy-badge--neutral", textContent: section.stage })),
+          element("span", { className: "fy-badge fy-badge--neutral", textContent: section.pluginKey === "Fily" ? "Fily core" : section.stage })),
         this._buttons),
       this._alert,
       element("div", { style: "display: flex; flex-direction: column" }, ...this._rows.map(row => row.element)));

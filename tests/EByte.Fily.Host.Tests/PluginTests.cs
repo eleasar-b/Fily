@@ -81,7 +81,7 @@ public sealed class PluginTests : IDisposable
     {
         var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         var settings = Settings();
-        settings["Fily:Users:DefaultQuotaBytes"] = "1000";
+        settings["Fily:Users:DefaultQuota"] = "1000";
         using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         var unique = Guid.NewGuid().ToString("N");
@@ -100,12 +100,12 @@ public sealed class PluginTests : IDisposable
         using var notFitting = await owner.SendAsync(TusTestClient.CreateUploadRequest("b.bin", 500, null));
         var shared = Assert.Single((await member.GetFromJsonAsync<NodeDto[]>("/api/files/shared"))!);
         var path = (await member.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{subfolder.Id}/path"))!;
-        var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserListDto>("/api/admin/users"))!.Users, u => u.Id == ownerId);
+        var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users"))!.Users, u => u.Id == ownerId);
 
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, notFitting.StatusCode);
         Assert.Equal((folder.Id, "Write"), (shared.Id, shared.Access));
         Assert.Equal([folder.Id, subfolder.Id], path.Select(n => n.Id));
-        Assert.Equal(600, adminUser.UsedBytes);
+        Assert.Equal(600, adminUser.Storage.TotalBytes);
     }
 
     /// <summary>The Recent and Share links pages' queries work with PostgreSQL, trash and shared folders included.</summary>
@@ -143,7 +143,7 @@ public sealed class PluginTests : IDisposable
     {
         var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         var settings = Settings();
-        settings["Fily:Users:DefaultQuotaBytes"] = "1000";
+        settings["Fily:Users:DefaultQuota"] = "1000";
         using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         var subject = "racer-" + Guid.NewGuid().ToString("N");
@@ -208,14 +208,15 @@ public sealed class PluginTests : IDisposable
         using var filyTestServer = new FilyTestServer(PluginDirectory(TestPlugins.PostgreSql), Settings(), fakeMetadataAndLeases: false, fakeBlobs: true);
         var userStore = filyTestServer.Services.GetRequiredService<PluginHost>().GetService<IUserStore>()!;
         var userAccount = await userStore.GetOrAddUserAsync(
-            new UserAccount(Guid.NewGuid(), "test", "ada-" + Guid.NewGuid().ToString("N"), "Ada", null, [], false, false, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow),
+            new UserAccount(Guid.NewGuid(), "test", "ada-" + Guid.NewGuid().ToString("N"), "Ada", null, [], false, false, Quota.Default, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow),
             CancellationToken.None);
 
-        await userStore.UpdateSettingsAsync(userAccount with { IsDisabled = true, QuotaBytes = 5000 }, CancellationToken.None);
+        await userStore.SetDisabledAsync(userAccount.Id, true, CancellationToken.None);
+        await userStore.SetQuotaAsync(userAccount.Id, Quota.Custom(5000), CancellationToken.None);
         await userStore.UpdateProfileAsync(userAccount with { Name = "Ada L.", Groups = ["staff"] }, CancellationToken.None);
 
         var stored = (await userStore.GetUserAsync(userAccount.Id, CancellationToken.None))!;
-        Assert.Equal(("Ada L.", "staff", true, 5000L), (stored.Name, Assert.Single(stored.Groups), stored.IsDisabled, stored.QuotaBytes!.Value));
+        Assert.Equal(("Ada L.", "staff", true, 5000L), (stored.Name, Assert.Single(stored.Groups), stored.IsDisabled, stored.Quota.Bytes!.Value));
     }
 
     /// <summary>The PostgreSQL plug-in records sessions and moves the account's last activity with them.</summary>
@@ -338,7 +339,7 @@ public sealed class PluginTests : IDisposable
     {
         var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql);
         var settings = Settings();
-        settings["Fily:Users:DefaultQuotaBytes"] = "1500";
+        settings["Fily:Users:DefaultQuota"] = "1500";
         await using var firstPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         await using var secondPod = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: false);
         var subject = "copier-" + Guid.NewGuid().ToString("N");

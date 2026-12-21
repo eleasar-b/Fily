@@ -73,6 +73,7 @@ internal sealed class FilyDbContext : DbContext
         modelBuilder.Entity<UserAccount>(entityTypeBuilder =>
         {
             entityTypeBuilder.ToTable("fily_users");
+            entityTypeBuilder.ComplexProperty(u => u.Quota).Property(q => q.Kind).HasConversion<short>();
             entityTypeBuilder.HasIndex(u => new { u.SignInPluginKey, u.ExternalId }).IsUnique();
         });
         modelBuilder.Entity<UserSession>(entityTypeBuilder =>
@@ -111,6 +112,14 @@ internal sealed class FilyDbContext : DbContext
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))
         {
             property.SetColumnName(SnakeCase(property.Name));
+        }
+
+        foreach (var complexProperty in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetComplexProperties()))
+        {
+            foreach (var property in complexProperty.ComplexType.GetProperties())
+            {
+                property.SetColumnName(SnakeCase(complexProperty.Name + property.Name));
+            }
         }
     }
 
