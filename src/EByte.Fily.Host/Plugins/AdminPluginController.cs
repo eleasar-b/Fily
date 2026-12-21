@@ -14,18 +14,18 @@ namespace EByte.Fily.Host.Plugins;
 /// <param name="pluginManager">Reads and changes the plug-ins' desired states.</param>
 /// <param name="pluginHost">The plug-in host.</param>
 /// <param name="eventBus">Tells every instance about a change.</param>
+/// <param name="settingsLayer">The settings, for the plug-ins' sections and who switches them off.</param>
+/// <param name="timeProvider">The clock, for which instance reports are recent.</param>
 [ApiController]
 [AdminOnly]
 [Route("/api/admin/plugins")]
-internal sealed class AdminPluginController(PluginManager pluginManager, PluginHost pluginHost, IEventBus eventBus) : ControllerBase
+internal sealed class AdminPluginController(PluginManager pluginManager, PluginHost pluginHost, IEventBus eventBus, SettingsLayer settingsLayer, TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Returns the installed plug-ins, contract packages left out, with their state on every instance.</summary>
-    /// <param name="settingsLayer">The settings, for the plug-ins' sections and who switches them off.</param>
-    /// <param name="timeProvider">The clock, for which instance reports are recent.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The plug-ins, infrastructure first, then by name.</returns>
     [HttpGet]
-    public async Task<List<AdminPlugin>> GetPlugins([FromServices] SettingsLayer settingsLayer, [FromServices] TimeProvider timeProvider, CancellationToken cancellationToken)
+    public async Task<List<AdminPlugin>> GetPlugins(CancellationToken cancellationToken)
     {
         var allPlugins = pluginManager.InspectWithContracts();
         var plugins = allPlugins.Where(p => !p.IsContractPackage).ToList();

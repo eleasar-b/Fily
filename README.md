@@ -481,6 +481,12 @@ browser paths of the shell are client routes: the host answers them with `index.
 links (`/s/{token}`) get `share.html` instead, a public page without the shell that loads the Files
 plug-in's `share.js`; plug-in frontends are served without sign-in for it, as they hold no data.
 
+The bottom of the sidebar shows the signed-in person with a ring of their used storage; it opens a
+menu with My account (`/account`: profile, storage split, this browser's session, and "Manage
+account" when the sign-in plug-in reports an account page) and Sign out. The theme button in the top
+bar cycles System, Light and Dark; the choice is kept per browser (`localStorage` key `fily.theme`,
+applied by `/shell/theme.js`), and plug-in pages in a frame can read the same key.
+
 A plug-in gets a frontend like the Files plug-in does:
 
 1. `<SplicerNpmBuild>true</SplicerNpmBuild>` in the project: the build runs `npm run build`, which
@@ -495,7 +501,11 @@ A plug-in gets a frontend like the Files plug-in does:
 | `fily.registerNavigation({path, label, icon, element, section})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path. `section: "Administration"` puts it under that heading |
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
 | `fily.copy(text, button)` | Copies to the clipboard (also on plain HTTP, where the browser has no Clipboard API) and confirms it on the button (green, its icon becomes a check that pops for 1.5 s) and to screen readers; every copy button uses it |
-| `fily.user` | The signed-in person: `{id, subject, name, email, isAdmin}` |
+| `fily.user` | The signed-in person as the page loaded, see `GET /api/me` |
+
+A plug-in that changes the person's storage (an upload ends, something is deleted) fires
+`dispatchEvent(new Event("fily:storage-changed"))` on `window`; the sidebar then loads the usage again.
+Without it the sidebar catches up at the next page change, at most once a minute.
 
 A plug-in adds results to the search (the field in the top bar, reached with Ctrl+K or Cmd+K, and `GET /api/search`) by registering an
 `ISearchProvider` (`EByte.Fily.Contracts.Search`) in its services. The host asks every provider and lists
@@ -513,7 +523,7 @@ It leaves out the tus endpoint below.
 
 | Method and path | What |
 | --- | --- |
-| `GET /api/me` | The signed-in person: `id`, `subject`, `name`, `email`, `isAdmin` |
+| `GET /api/me` | The signed-in person: `id`, `name`, `email`, `isAdmin`, `groups`, `created`, `quotaBytes` (null for no limit), `storage` (`filesBytes`, `trashBytes`, `uploadBytes`, `totalBytes`), `sessions` (`created`, `lastActive`, `client`, `isCurrent`; this browser first), `accountPageUrl` |
 | `POST /auth/sign-out` | Ends the session here and at the identity provider |
 | `GET /api/session/heartbeat` | Keeps the session alive and checks it at the identity provider (204) |
 | `GET /api/directory?query=` | People and groups whose name (or email) contains the query, to give access to |

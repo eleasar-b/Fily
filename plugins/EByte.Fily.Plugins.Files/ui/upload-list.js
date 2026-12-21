@@ -52,6 +52,7 @@ class UploadList extends LitElement {
           item.state = "done";
           this.requestUpdate();
           this.dispatchEvent(new CustomEvent("uploaded"));
+          dispatchEvent(new Event("fily:storage-changed"));
         },
       });
       this._items = [...this._items, item];

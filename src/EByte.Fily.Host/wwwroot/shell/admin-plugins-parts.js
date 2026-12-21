@@ -1,5 +1,9 @@
 // Building blocks the plug-ins page, its details dialog and its roles view share.
 
+import { element } from "./dom.js";
+
+export { element };
+
 export const icons = {
   plug: "M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5",
   settings: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4",
@@ -68,12 +72,6 @@ pageStyles.replaceSync(`
   .seg-label::after { content: attr(data-text); font-weight: 600; visibility: hidden; height: 0; overflow: hidden; }
   kbd { font-family: var(--font-sans); font-size: 12px; line-height: 16px; color: var(--ink-muted); background: var(--surface-50); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1px 6px; }
 `);
-
-export function element(name, properties = {}, ...children) {
-  const node = Object.assign(document.createElement(name), properties);
-  node.append(...children.filter(child => child !== null && child !== undefined && child !== false));
-  return node;
-}
 
 export function icon(path, style = "") {
   const span = element("span");
