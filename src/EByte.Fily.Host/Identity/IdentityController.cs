@@ -11,23 +11,18 @@ namespace EByte.Fily.Host.Identity;
 
 /// <summary>The signed-in person's session: who they are, the shell's heartbeat, and sign-out.</summary>
 /// <param name="userStore">The accounts and their sessions.</param>
+/// <param name="metadataStore">The file tree, for the storage the person uses.</param>
+/// <param name="featureRoleLookup">Finds the sign-in provider, for its account page.</param>
+/// <param name="quotaPolicy">The effective quota.</param>
+/// <param name="timeProvider">The clock, for which unfinished uploads still count.</param>
 [ApiController]
-internal sealed class IdentityController(IUserStore userStore) : ControllerBase
+internal sealed class IdentityController(IUserStore userStore, IMetadataStore metadataStore, FeatureRoleLookup featureRoleLookup, QuotaPolicy quotaPolicy, TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Returns the signed-in person with what the My account page shows.</summary>
-    /// <param name="metadataStore">The file tree, for the storage the person uses.</param>
-    /// <param name="featureRoleLookup">Finds the sign-in provider, for its account page.</param>
-    /// <param name="quotaPolicy">The effective quota.</param>
-    /// <param name="timeProvider">The clock, for which unfinished uploads still count.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The signed-in person.</returns>
     [HttpGet("/api/me")]
-    public async Task<CurrentUser> GetCurrentUser(
-        [FromServices] IMetadataStore metadataStore,
-        [FromServices] FeatureRoleLookup featureRoleLookup,
-        [FromServices] QuotaPolicy quotaPolicy,
-        [FromServices] TimeProvider timeProvider,
-        CancellationToken cancellationToken)
+    public async Task<CurrentUser> GetCurrentUser(CancellationToken cancellationToken)
     {
         var userAccount = HttpContext.GetUserAccount();
         var storageUsage = await metadataStore.GetStorageUsageAsync([userAccount.Id], timeProvider.GetUtcNow(), cancellationToken);

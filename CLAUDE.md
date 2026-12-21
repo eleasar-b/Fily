@@ -22,6 +22,8 @@ exception messages, test names, commit messages and pull requests.
   functions. LINQ with lambdas is fine; expression-bodied properties stay allowed.
 - **No minimal APIs**: HTTP endpoints are controller actions (`[ApiController]`), not `MapGet`/`MapPost`
   lambdas, in the host as well as in plug-ins.
+- **Controllers get their services through constructor injection**, not `[FromServices]` on action
+  parameters; a controller is created per request anyway, so a service only one action needs costs nothing extra.
 - **No lambdas for "normal" methods**: logic lives in named methods. Lambdas are for short inline
   expressions only (LINQ, a one-line callback); never as an endpoint handler or a `Func`/`Action`
   variable that stands in for a method.
