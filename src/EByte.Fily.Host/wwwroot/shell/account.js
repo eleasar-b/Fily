@@ -1,7 +1,7 @@
 // The signed-in person at the bottom of the sidebar: initials in a ring of used storage, the name and
 // the usage. It opens the account menu upwards: name, email, My account and Sign out.
 
-import { element } from "./admin-plugins-parts.js";
+import { element } from "./dom.js";
 import { icon } from "./icon.js";
 import { formatSize, formatUsage, initials, usageLevel } from "./format.js";
 

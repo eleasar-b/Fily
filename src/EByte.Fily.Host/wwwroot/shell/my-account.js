@@ -1,7 +1,7 @@
 // My account: the signed-in person's profile from the identity provider, their storage split as the
 // quota counts it, and this browser's session.
 
-import { element } from "./admin-plugins-parts.js";
+import { element } from "./dom.js";
 import { icon } from "./icon.js";
 import { formatSize, initials, usageLevel } from "./format.js";
 
