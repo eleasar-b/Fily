@@ -1,141 +1,206 @@
-// Administration > Users and quotas: every account with its groups, storage and status. An
-// administrator sets an account's own quota or disables it. The shell loads this module for
+// Administration > Users and groups: summary tiles, the accounts (paged, filtered on the server) and
+// the identity provider's groups. Details open in dialogs. The shell loads this module for
 // administrators only; the API checks again.
 
-const GB = 1024 ** 3;
-const shield = "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z";
+import { icons, pageStyles, element, icon, segmentLabel, plural } from "./admin-plugins-parts.js";
+import { userIcons, userStyles, formatSize, formatLastActive, avatar, quotaBar, quotaText, request } from "./admin-users-parts.js";
+import { showUser } from "./admin-user-details.js";
+import { showGroup } from "./admin-group-details.js";
 
-function formatSize(bytes) {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let unit = 0;
-  while (bytes >= 1024 && unit < units.length - 1) {
-    bytes /= 1024;
-    unit++;
-  }
-  return `${unit === 0 ? bytes : bytes.toFixed(1)} ${units[unit]}`;
-}
-
-function element(name, properties = {}, ...children) {
-  const node = Object.assign(document.createElement(name), properties);
-  node.append(...children.filter(child => child !== null));
-  return node;
-}
+const pageSize = 50;
+const segments = [["all", "All", s => s.users], ["admins", "Admins", s => s.admins], ["nearQuota", "Near or over quota", s => s.nearQuota], ["disabled", "Disabled", s => s.disabled]];
 
 class AdminUsers extends HTMLElement {
   connectedCallback() {
     if (!this.shadowRoot) {
-      this.attachShadow({ mode: "open" }).adoptedStyleSheets = [window.fily.styles];
-      this._load();
+      this.attachShadow({ mode: "open" }).adoptedStyleSheets = [window.fily.styles, pageStyles, userStyles];
+      this._tab = "users";
+      this._segment = "all";
+      this._query = "";
+      this._groupQuery = "";
+      this.reload();
     }
-  }
-
-  async _request(path, init) {
-    const response = await fetch(path, init);
-    if (!response.ok) {
-      const problem = await response.json().catch(() => null);
-      throw new Error(problem?.detail ?? `${response.status} ${response.statusText}`);
-    }
-    return response.json();
-  }
-
-  async _load() {
-    try {
-      // Replaced by the Users and groups page; until then it shows the first 200 accounts.
-      const [summary, page] = await Promise.all([this._request("/api/admin/users/summary"), this._request("/api/admin/users?limit=200")]);
-      this._list = { defaultQuotaBytes: summary.defaultQuotaBytes, users: page.users };
-      this._error = null;
-    } catch (error) {
-      this._error = error.message;
-    }
-    this._render();
-  }
-
-  async _save(user, form) {
-    const gigabytes = form.elements.quota.value.trim();
-    try {
-      let updated = await this._request(`/api/admin/users/${user.id}/quota`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(gigabytes === "" ? { kind: "Default" } : { kind: "Custom", bytes: Math.round(Number(gigabytes) * GB) }),
-      });
-      if (form.elements.disabled.checked !== user.isDisabled) {
-        updated = await this._request(`/api/admin/users/${user.id}/${form.elements.disabled.checked ? "disable" : "enable"}`, { method: "POST" });
+    // Ctrl+F goes to the filter of the open dialog or the page; pressed again there, the browser's own find opens.
+    this._onKey = e => {
+      const filter = this.shadowRoot.querySelector("dialog[open] .filter input") ?? (this.shadowRoot.querySelector("dialog[open]") ? null : this.shadowRoot.querySelector(".filter input"));
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && filter && this.shadowRoot.activeElement !== filter) {
+        e.preventDefault();
+        filter.focus();
+        filter.select();
       }
-      this._list.users = this._list.users.map(u => u.id === updated.id ? updated : u);
-      this._editing = null;
+    };
+    addEventListener("keydown", this._onKey);
+  }
+
+  disconnectedCallback() {
+    removeEventListener("keydown", this._onKey);
+  }
+
+  // Loads the figures and the first page again, after a change in a dialog too.
+  async reload() {
+    try {
+      const [summary, groups] = await Promise.all([request("/api/admin/users/summary"), request("/api/admin/groups")]);
+      this._summary = summary;
+      this._groups = groups;
+      this._error = null;
+      await this._loadUsers(false);
+    } catch (error) {
+      this._error = error.message;
+      this._render();
+    }
+  }
+
+  async _loadUsers(more) {
+    const parameters = new URLSearchParams({ segment: this._segment, limit: String(pageSize) });
+    if (this._query.trim()) {
+      parameters.set("q", this._query.trim());
+    }
+    if (more && this._nextCursor) {
+      parameters.set("cursor", this._nextCursor);
+    }
+    const asked = parameters.toString();
+    this._asked = asked;
+    try {
+      const page = await request(`/api/admin/users?${asked}`);
+      // A newer filter may have been typed meanwhile.
+      if (this._asked !== asked) {
+        return;
+      }
+      this._users = more ? [...this._users, ...page.users] : page.users;
+      this._nextCursor = page.nextCursor;
       this._error = null;
     } catch (error) {
       this._error = error.message;
     }
     this._render();
+  }
+
+  _tile(label, value, note, extra = null, valueStyle = "") {
+    return element("div", { className: "fy-panel tile" },
+      element("span", { className: "tile-label", textContent: label }),
+      element("span", { className: "tile-value", style: valueStyle, textContent: value }),
+      element("span", { className: "tile-note", textContent: note }),
+      extra);
+  }
+
+  _tiles() {
+    const s = this._summary;
+    const settings = element("a", { className: "fy-btn fy-btn--secondary fy-btn--sm fy-btn--icon", href: "/admin/settings?section=Fily%3AUsers", title: "Change the default quota in Settings", ariaLabel: "Change the default quota in Settings" }, icon(icons.settings));
+    return element("div", { className: "tiles" },
+      this._tile("Users", String(s.users), [s.admins > 0 ? plural(s.admins, "admin") : null, s.disabled > 0 ? `${s.disabled} disabled` : null].filter(Boolean).join(" · ") || "\u00a0"),
+      this._tile("Storage in use", formatSize(s.usedBytes), "Across all users, incl. trash"),
+      this._tile("Near or over quota", String(s.nearQuota), "90 % or more of their quota", null, s.nearQuota > 0 ? "color: var(--warning)" : ""),
+      this._tile("Default quota", s.defaultQuotaBytes === null ? "No limit" : formatSize(s.defaultQuotaBytes), `Applies to ${plural(s.onDefaultQuota, "user")}`, settings));
+  }
+
+  _tabs() {
+    const tab = (key, label, path, count) => {
+      const button = element("button", { role: "tab", ariaSelected: String(this._tab === key), onclick: () => { this._tab = key; this._render(); } },
+        icon(path, "width: 16px; height: 16px"), label, element("span", { className: "count", textContent: String(count) }));
+      return button;
+    };
+    return Object.assign(element("div", { className: "tabs", role: "tablist" },
+      tab("users", "Users", userIcons.user, this._summary.users), tab("groups", "Groups", userIcons.users, this._summary.groups)), { ariaLabel: "Users and groups" });
+  }
+
+  _filter(placeholder, value, onInput) {
+    const input = element("input", { className: "fy-input", placeholder, ariaLabel: placeholder, value });
+    input.addEventListener("input", () => onInput(input.value));
+    return element("label", { className: "filter" }, icon(icons.filter), input, element("span", {}, element("kbd", { textContent: "Ctrl" }), element("kbd", { textContent: "F" })));
+  }
+
+  _groupChips(groups) {
+    if (groups.length === 0) {
+      return element("span", { className: "muted", textContent: "None" });
+    }
+    const shown = groups.slice(0, 2);
+    return element("span", { className: "chips" }, ...shown.map(g => element("span", { className: "fy-role", textContent: g })),
+      groups.length > 2 ? element("span", { className: "fy-role", title: groups.slice(2).join(", "), textContent: `+${groups.length - 2}` }) : null);
+  }
+
+  _usersView() {
+    const segmentButtons = segments.map(([key, label, count]) => element("button", {
+      ariaPressed: String(this._segment === key),
+      onclick: () => { this._segment = key; this._loadUsers(false); },
+    }, segmentLabel(`${label} ${count(this._summary)}`)));
+    const rows = (this._users ?? []).map(user => {
+      const open = () => showUser(this, user.id);
+      const row = element("tr", { tabIndex: 0, onclick: open, onkeydown: e => { if (e.key === "Enter") { open(); } } },
+        element("td", {}, element("div", { className: "who" }, avatar(user.name),
+          element("div", { style: "min-width: 0" },
+            element("div", { className: "who-name" }, element("span", { className: "fy-truncate", textContent: user.name }),
+              user.isAdmin ? element("span", { className: "fy-badge fy-badge--admin", textContent: "Admin" }) : null,
+              user.isDisabled ? element("span", { className: "fy-badge fy-badge--neutral", textContent: "Disabled" }) : null),
+            element("div", { className: "who-mail fy-truncate", textContent: user.email ?? "" })))),
+        element("td", {}, this._groupChips(user.groups)),
+        element("td", {}, quotaBar(user, `Storage of ${user.name}`), quotaText(user)),
+        element("td", { textContent: formatLastActive(user.lastActive) }),
+        element("td", { style: "width: 32px; color: var(--ink-muted)" }, icon(userIcons.arrow, "width: 16px; height: 16px")));
+      row.ariaLabel = user.name;
+      return row;
+    });
+    return [
+      element("div", { className: "fy-row", style: "justify-content: space-between; gap: 12px; flex-wrap: wrap" },
+        Object.assign(element("div", { className: "fy-seg", role: "group" }, ...segmentButtons), { ariaLabel: "Show" }),
+        this._filter("Filter users", this._query, value => {
+          this._query = value;
+          clearTimeout(this._typing);
+          this._typing = setTimeout(() => this._loadUsers(false), 200);
+        })),
+      element("div", { style: "overflow-x: auto" }, element("table", { className: "fy-files" },
+        element("thead", {}, element("tr", {}, ...["User", "Groups", "Storage", "Last active", ""].map(text => element("th", { textContent: text })))),
+        element("tbody", {}, ...rows))),
+      this._users?.length === 0 ? element("p", { className: "fy-help", textContent: "No user matches." }) : null,
+      this._nextCursor ? element("button", { className: "fy-btn fy-btn--secondary", style: "align-self: center", textContent: "Show more", onclick: () => this._loadUsers(true) }) : null,
+    ];
+  }
+
+  _groupsView() {
+    const query = this._groupQuery.trim().toLowerCase();
+    const groups = this._groups.filter(g => g.name.toLowerCase().includes(query));
+    const rows = groups.map(group => {
+      const open = () => showGroup(this, group);
+      return element("tr", { tabIndex: 0, ariaLabel: group.name, onclick: open, onkeydown: e => { if (e.key === "Enter") { open(); } } },
+        element("td", {}, element("div", { className: "who" },
+          element("span", { className: "fy-avatar", style: "border-radius: var(--radius-md); flex: none" }, icon(userIcons.users, "width: 16px; height: 16px")),
+          element("span", { className: "who-name" }, element("span", { className: "fy-truncate", textContent: group.name }),
+            group.isAdminGroup ? element("span", { className: "fy-badge fy-badge--admin" }, icon(userIcons.shield, "width: 12px; height: 12px"), "Admin group") : null))),
+        element("td", {}, element("span", { className: "fy-row", style: "gap: 8px" },
+          element("span", { className: "avatars" }, ...group.firstMembers.map(m => Object.assign(avatar(m.name, 26), { title: m.name }))),
+          String(group.memberCount))),
+        element("td", { textContent: formatSize(group.usedBytes) }),
+        element("td", { style: "width: 32px; color: var(--ink-muted)" }, icon(userIcons.arrow, "width: 16px; height: 16px")));
+    });
+    return [
+      element("div", { className: "fy-row", style: "justify-content: flex-end" },
+        this._filter("Filter groups", this._groupQuery, value => { this._groupQuery = value; this._render(); })),
+      element("div", { style: "overflow-x: auto" }, element("table", { className: "fy-files" },
+        element("thead", {}, element("tr", {}, ...["Group", "Members", "Storage of members", ""].map(text => element("th", { textContent: text })))),
+        element("tbody", {}, ...rows))),
+      groups.length === 0 ? element("p", { className: "fy-help", textContent: this._groups.length === 0 ? "No groups yet. They appear once a member signs in." : "No group matches." }) : null,
+    ];
   }
 
   _render() {
-    const list = this._list ?? { defaultQuotaBytes: null, users: [] };
-    const defaultQuota = list.defaultQuotaBytes === null ? "no limit" : formatSize(list.defaultQuotaBytes);
-    const rows = list.users.map(user => {
-      const quota = user.quotaBytes;
-      const percent = quota ? Math.min(100, Math.round(user.storage.totalBytes / quota * 100)) : 0;
-      const nearQuota = quota !== null && percent >= 90;
-      const status = user.isDisabled
-        ? element("span", { className: "fy-badge fy-badge--neutral", textContent: "Disabled" })
-        : nearQuota
-          ? element("span", { className: "fy-badge fy-badge--warning", textContent: "Near quota" })
-          : element("span", { className: "fy-badge fy-badge--success", textContent: "Active" });
-      const bar = element("div", { className: "fy-upload__bar" }, element("i"));
-      bar.setAttribute("role", "progressbar");
-      bar.setAttribute("aria-label", `Storage of ${user.name}`);
-      bar.setAttribute("aria-valuemin", "0");
-      bar.setAttribute("aria-valuemax", "100");
-      bar.setAttribute("aria-valuenow", String(percent));
-      bar.style.marginBottom = "4px";
-      bar.firstChild.style.width = `${percent}%`;
-      bar.firstChild.style.background = nearQuota ? "var(--warning)" : "var(--primary)";
-
-      const row = element("tr", {},
-        element("td", { style: "width: 100%" },
-          element("div", {},
-            element("span", { style: "font-weight: 600", textContent: user.name }),
-            user.isAdmin ? element("span", { className: "fy-badge fy-badge--neutral", style: "margin-left: var(--space-2)", textContent: "Admin" }) : null),
-          element("div", { className: "fy-help", textContent: user.email ?? "" })),
-        element("td", { textContent: user.groups.length > 0 ? user.groups.join(", ") : "—" }),
-        element("td", { style: "min-width: 200px" }, bar,
-          `${formatSize(user.storage.totalBytes)} of ${quota === null ? "no limit" : formatSize(quota)}${user.quota === "Default" ? " (default)" : ""}`),
-        element("td", {}, status),
-        element("td", {}, element("button", {
-          className: "fy-btn fy-btn--ghost fy-btn--sm",
-          textContent: "Edit",
-          onclick: () => { this._editing = user.id; this._render(); },
-        })));
-      if (this._editing !== user.id) {
-        return [row];
-      }
-
-      const form = element("form", { className: "fy-row", onsubmit: e => { e.preventDefault(); this._save(user, form); } },
-        element("label", { className: "fy-label", htmlFor: "quota", textContent: "Quota in GB" }),
-        element("input", {
-          className: "fy-input", id: "quota", name: "quota", type: "number", min: "0", step: "any", style: "width: 200px",
-          placeholder: `Default (${defaultQuota})`, value: user.quota !== "Custom" ? "" : String(user.quotaBytes / GB),
-        }),
-        element("label", { className: "fy-row" },
-          element("input", { type: "checkbox", name: "disabled", checked: user.isDisabled, disabled: user.id === window.fily.user.id }),
-          "Disabled"),
-        element("button", { className: "fy-btn fy-btn--primary fy-btn--sm", textContent: "Save" }),
-        element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm", type: "button", textContent: "Cancel", onclick: () => { this._editing = null; this._render(); } }));
-      return [row, element("tr", {}, Object.assign(element("td", {}, form), { colSpan: 5 }))];
-    });
-
-    this.shadowRoot.replaceChildren(element("div", { className: "fy fy-stack" },
-      element("div", { className: "fy-shell__bar" },
-        element("h1", { style: "margin: 0; font-size: 22px; line-height: 28px; font-weight: 600", textContent: "Users and quotas" }),
-        element("span", { className: "fy-muted", textContent: `Default quota: ${defaultQuota}` })),
-      element("p", { className: "fy-help", style: "margin: 0", textContent: "People appear here after their first sign-in through your identity provider. Groups come from it at each sign-in." }),
-      this._error ? element("p", { className: "fy-help", style: "color: var(--danger)", role: "alert", textContent: this._error }) : null,
-      element("div", { style: "overflow-x: auto" }, element("table", { className: "fy-files" },
-        element("thead", {}, element("tr", {}, ...["User", "Groups", "Storage", "Status", ""].map(text => element("th", { textContent: text })))),
-        element("tbody", {}, ...rows.flat())))));
+    const typing = this.shadowRoot.activeElement?.localName === "input" && !this.shadowRoot.querySelector("dialog[open]");
+    const page = element("div", { className: "fy fy-stack", style: "gap: 20px" },
+      element("h1", { style: "margin: 0; font-size: 22px; line-height: 28px; font-weight: 600", textContent: "Users and groups" }),
+      this._error ? element("p", { className: "fy-help", style: "margin: 0; color: var(--danger)", role: "alert", textContent: this._error }) : null,
+      ...(this._summary ? [this._tiles(), this._tabs(), ...(this._tab === "users" ? this._usersView() : this._groupsView())] : []));
+    // Dialogs live next to the page, so drawing the page anew leaves an open one alone.
+    if (this._page) {
+      this._page.replaceWith(page);
+    } else {
+      this.shadowRoot.prepend(page);
+    }
+    this._page = page;
+    if (typing) {
+      const input = this.shadowRoot.querySelector(".filter input");
+      input?.focus();
+      input?.setSelectionRange(input.value.length, input.value.length);
+    }
   }
 }
 
 customElements.define("fily-admin-users", AdminUsers);
-window.fily.registerNavigation({ path: "/admin/users", label: "Users and quotas", icon: shield, element: "fily-admin-users", section: "Administration" });
+window.fily.registerNavigation({ path: "/admin/users", label: "Users and groups", icon: userIcons.users, element: "fily-admin-users", section: "Administration" });
