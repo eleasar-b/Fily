@@ -44,13 +44,23 @@ userStyles.replaceSync(`
   .legend > span { display: inline-flex; align-items: center; gap: 6px; }
   .legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
   .notice { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-muted); }
-  .popover { position: absolute; z-index: 2; min-width: 280px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--surface-0); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); }
-  .popover label.opt { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; }
-  .qinput { display: inline-flex; align-items: stretch; border: 1px solid var(--border-strong); border-radius: var(--radius-md); }
-  .qinput--warning { border-color: var(--warning); box-shadow: 0 0 0 1px var(--warning); }
-  .qinput input { width: 90px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: right; padding: 0 8px; }
-  .qinput select { border: 0; border-left: 1px solid var(--border); background: transparent; color: var(--ink); font: inherit; padding: 0 6px; }
-  .qinput .fy-icon { width: 16px; height: 16px; color: var(--warning); align-self: center; margin-left: 8px; }
+  .popover { position: absolute; z-index: 2; width: 290px; padding: 12px; display: flex; flex-direction: column; gap: 2px; background: var(--surface-0); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); }
+  .popover-title { font-weight: 600; margin-bottom: 4px; }
+  .popover label.opt { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+  .popover label.opt input[type="radio"] { margin: 0; accent-color: var(--primary); }
+  .popover [role="alert"]:empty { display: none; }
+  .popover-actions { justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .qinput { display: flex; width: 150px; height: 32px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface-0); }
+  .qinput:focus-within { border-color: var(--primary); }
+  .qinput--warning, .qinput--warning:focus-within { border-color: var(--warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 25%, transparent); }
+  .qinput input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; text-align: right; padding: 0 8px; appearance: textfield; }
+  .qinput input:focus-visible, .qunit select:focus-visible { outline: none; }
+  .qinput input::-webkit-inner-spin-button, .qinput input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  .qunit { position: relative; display: flex; border-left: 1px solid var(--border); }
+  .qunit select { appearance: none; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; padding: 0 24px 0 8px; cursor: pointer; }
+  .qunit select:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+  .qunit .fy-icon { position: absolute; right: 6px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); pointer-events: none; color: var(--ink); margin: 0; }
+  .qinput > .fy-icon { width: 16px; height: 16px; color: var(--warning); align-self: center; margin-left: 8px; flex: none; }
   .members > div { display: grid; grid-template-columns: minmax(0, 1fr) 90px 130px; align-items: center; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
   .members > div:last-child { border-bottom: 0; }
   .members .qbar { width: 90px; margin: 0; }

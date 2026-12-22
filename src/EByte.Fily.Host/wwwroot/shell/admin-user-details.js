@@ -69,7 +69,7 @@ function quotaPopover(anchor, user, choice, defaultQuotaBytes, onApply) {
   const number = element("input", { type: "number", min: "0", step: "any", ariaLabel: "Custom quota", value: String(+(custom / quotaUnits[unit]).toFixed(2)) });
   const units = element("select", { ariaLabel: "Unit" }, ...Object.keys(quotaUnits).map(u => element("option", { value: u, textContent: u, selected: u === unit })));
   const warning = icon(icons.warning);
-  const field = element("span", { className: "qinput" }, warning, number, units);
+  const field = element("span", { className: "qinput" }, warning, number, element("span", { className: "qunit" }, units, icon(icons.chevron)));
   const radio = kind => element("input", { type: "radio", name: "quota", value: kind, checked: choice.kind === kind });
   const radios = { Default: radio("Default"), Custom: radio("Custom"), NoLimit: radio("NoLimit") };
   const failure = element("p", { className: "fy-help", role: "alert", style: "margin: 0; color: var(--danger)" });
@@ -78,13 +78,14 @@ function quotaPopover(anchor, user, choice, defaultQuotaBytes, onApply) {
   const update = () => {
     const low = radios.Custom.checked && number.value !== "" && customBytes() < used;
     field.classList.toggle("qinput--warning", low);
+    anchor.style.borderColor = low ? "var(--warning)" : "";
     warning.style.display = low ? "" : "none";
     field.title = low ? `Lowering the quota below ${formatSize(used)} blocks new uploads.` : "";
   };
   number.addEventListener("input", () => { radios.Custom.checked = true; update(); });
   units.addEventListener("change", update);
   Object.values(radios).forEach(r => r.addEventListener("change", update));
-  const close = () => { popover.remove(); removeEventListener("keydown", onKey, true); };
+  const close = () => { popover.remove(); anchor.style.borderColor = ""; removeEventListener("keydown", onKey, true); };
   const onKey = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
   addEventListener("keydown", onKey, true);
   // On the dialog itself, which does not clip, so the popover may reach past the dialog's scrolling body.
@@ -109,12 +110,13 @@ function quotaPopover(anchor, user, choice, defaultQuotaBytes, onApply) {
     }
   };
   const popover = element("form", { className: "popover", style: `top: ${anchorBox.bottom - hostBox.top + 6}px; left: ${anchorBox.left - hostBox.left}px`, onsubmit: submit },
-    element("span", { style: "font-weight: 600", textContent: "Quota" }),
-    element("label", { className: "opt" }, radios.Default, `Default (${defaultQuotaBytes === null ? "no limit" : formatSize(defaultQuotaBytes)})`),
+    element("span", { className: "popover-title", textContent: "Quota" }),
+    element("label", { className: "opt" }, radios.Default, element("span", {}, "Default ",
+      element("span", { className: "fy-muted", textContent: `(${defaultQuotaBytes === null ? "no limit" : formatSize(defaultQuotaBytes)})` }))),
     element("label", { className: "opt" }, radios.Custom, "Custom", field),
     failure,
     element("label", { className: "opt" }, radios.NoLimit, "No limit"),
-    element("div", { className: "fy-row", style: "justify-content: flex-end; gap: 8px" },
+    element("div", { className: "fy-row popover-actions" },
       element("button", { type: "button", className: "fy-btn fy-btn--secondary fy-btn--sm", textContent: "Cancel", onclick: close }),
       apply));
   update();
