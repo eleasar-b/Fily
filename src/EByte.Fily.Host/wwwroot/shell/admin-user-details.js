@@ -78,13 +78,14 @@ function quotaPopover(anchor, user, choice, defaultQuotaBytes, onApply) {
   const update = () => {
     const low = radios.Custom.checked && number.value !== "" && customBytes() < used;
     field.classList.toggle("qinput--warning", low);
+    anchor.style.borderColor = low ? "var(--warning)" : "";
     warning.style.display = low ? "" : "none";
     field.title = low ? `Lowering the quota below ${formatSize(used)} blocks new uploads.` : "";
   };
   number.addEventListener("input", () => { radios.Custom.checked = true; update(); });
   units.addEventListener("change", update);
   Object.values(radios).forEach(r => r.addEventListener("change", update));
-  const close = () => { popover.remove(); removeEventListener("keydown", onKey, true); };
+  const close = () => { popover.remove(); anchor.style.borderColor = ""; removeEventListener("keydown", onKey, true); };
   const onKey = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
   addEventListener("keydown", onKey, true);
   // On the dialog itself, which does not clip, so the popover may reach past the dialog's scrolling body.
