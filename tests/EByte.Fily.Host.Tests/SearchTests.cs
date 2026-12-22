@@ -41,7 +41,7 @@ public sealed class SearchTests
         using var httpClient = withFailingProvider.CreateClient();
         await TusTestClient.CreateFolderInRootAsync(httpClient, "Reports");
 
-        var found = (await httpClient.GetFromJsonAsync<SearchResultDto[]>("/api/search?q=report"))!;
+        var found = (await httpClient.GetFromJsonAsync<SearchResultResponse[]>("/api/search?q=report"))!;
 
         Assert.Equal("Reports", Assert.Single(found).Title);
     }
@@ -65,7 +65,7 @@ public sealed class SearchTests
         await TusTestClient.PatchAsync(ada, location, 0, "abc"u8.ToArray());
         var single = await TusTestClient.CreateUploadAsync(ada, $"Single {unique}.txt", 3, projects.Id);
         await TusTestClient.PatchAsync(ada, single, 0, "abc"u8.ToArray());
-        var singleFile = Assert.Single((await ada.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{projects.Id}/children"))!, n => n.Kind == "File");
+        var singleFile = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{projects.Id}/children"))!, n => n.Kind == "File");
         await AccessTests.SetAccessAsync(ada, inner.Id, "Group", "team-" + unique, "Read");
         await AccessTests.SetAccessAsync(ada, singleFile.Id, "Group", "team-" + unique, "Read");
         using (var trashed = await ada.DeleteAsync($"/api/files/{old.Id}"))
@@ -73,9 +73,9 @@ public sealed class SearchTests
             Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
         }
 
-        var adaFound = (await ada.GetFromJsonAsync<SearchResultDto[]>($"/api/search?q={unique}"))!;
-        var bobFound = (await bob.GetFromJsonAsync<SearchResultDto[]>($"/api/search?q={unique.ToUpperInvariant()}"))!;
-        var wildcard = (await ada.GetFromJsonAsync<SearchResultDto[]>("/api/search?q=_"))!;
+        var adaFound = (await ada.GetFromJsonAsync<SearchResultResponse[]>($"/api/search?q={unique}"))!;
+        var bobFound = (await bob.GetFromJsonAsync<SearchResultResponse[]>($"/api/search?q={unique.ToUpperInvariant()}"))!;
+        var wildcard = (await ada.GetFromJsonAsync<SearchResultResponse[]>("/api/search?q=_"))!;
 
         Assert.Equal(
             [

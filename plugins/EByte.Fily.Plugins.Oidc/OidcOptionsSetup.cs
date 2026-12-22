@@ -51,26 +51,30 @@ internal static class OidcOptionsSetup
         // Keep the id token, which sign-out sends to the identity provider, and the refresh token,
         // which checks the session; not the access token, which Fily does not use: a smaller cookie.
         openIdConnectOptions.SaveTokens = true;
-        openIdConnectOptions.Events.OnTicketReceived = ticketReceivedContext =>
-        {
-            ticketReceivedContext.Properties?.StoreTokens(ticketReceivedContext.Properties.GetTokens().Where(t => t.Name is "id_token" or "refresh_token").ToList());
+        openIdConnectOptions.Events.OnTicketReceived = OnTicketReceived;
+        openIdConnectOptions.Events.OnRemoteFailure = OnRemoteFailure;
+    }
 
-            // The session's claims follow FilyClaimTypes; OpenID Connect's "sub", "email" and "groups" already do.
-            if (ticketReceivedContext.Principal?.Identity is ClaimsIdentity claimsIdentity
-                && claimsIdentity.FindFirst(FilyClaimTypes.Name) is null
-                && claimsIdentity.FindFirst("preferred_username") is { } preferredUsername)
-            {
-                claimsIdentity.AddClaim(new Claim(FilyClaimTypes.Name, preferredUsername.Value));
-            }
+    private static Task OnTicketReceived(TicketReceivedContext ticketReceivedContext)
+    {
+        ticketReceivedContext.Properties?.StoreTokens(ticketReceivedContext.Properties.GetTokens().Where(t => t.Name is "id_token" or "refresh_token").ToList());
 
-            return Task.CompletedTask;
-        };
-        openIdConnectOptions.Events.OnRemoteFailure = remoteFailureContext =>
+        // The session's claims follow FilyClaimTypes; OpenID Connect's "sub", "email" and "groups" already do.
+        if (ticketReceivedContext.Principal?.Identity is ClaimsIdentity claimsIdentity
+            && claimsIdentity.FindFirst(FilyClaimTypes.Name) is null
+            && claimsIdentity.FindFirst("preferred_username") is { } preferredUsername)
         {
-            // For example when the person cancels at the identity provider; details are logged by the handler.
-            remoteFailureContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            remoteFailureContext.HandleResponse();
-            return remoteFailureContext.Response.WriteAsync("Sign-in failed. Reload Fily to try again.");
-        };
+            claimsIdentity.AddClaim(new Claim(FilyClaimTypes.Name, preferredUsername.Value));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static Task OnRemoteFailure(RemoteFailureContext remoteFailureContext)
+    {
+        // For example when the person cancels at the identity provider; details are logged by the handler.
+        remoteFailureContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        remoteFailureContext.HandleResponse();
+        return remoteFailureContext.Response.WriteAsync("Sign-in failed. Reload Fily to try again.");
     }
 }

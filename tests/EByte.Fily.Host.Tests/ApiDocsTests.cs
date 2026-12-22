@@ -32,6 +32,21 @@ public sealed class ApiDocsTests : IDisposable
         Assert.DoesNotContain(paths, p => p.StartsWith("/apps/", StringComparison.Ordinal));
     }
 
+    /// <summary>The host's endpoints share one section, "Fily"; a plug-in's endpoints are not in it.</summary>
+    [Fact]
+    public async Task GroupsTheHostUnderFily()
+    {
+        await using var filyTestServer = Server();
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+        using var httpResponseMessage = await admin.GetAsync(DocumentPath);
+        using var jsonDocument = JsonDocument.Parse(await httpResponseMessage.Content.ReadAsStringAsync());
+        var paths = jsonDocument.RootElement.GetProperty("paths");
+
+        Assert.Equal(["Fily"], TagsOf(paths, "/api/me"));
+        Assert.Equal(["Fily"], TagsOf(paths, "/api/admin/plugins"));
+        Assert.DoesNotContain("Fily", TagsOf(paths, "/api/files/folders/root"));
+    }
+
     /// <summary>People who are not administrators get no document.</summary>
     [Fact]
     public async Task IsForAdministratorsOnly()
@@ -87,6 +102,11 @@ public sealed class ApiDocsTests : IDisposable
         using var jsonDocument = JsonDocument.Parse(await httpResponseMessage.Content.ReadAsStringAsync());
         Assert.StartsWith("3.1", jsonDocument.RootElement.GetProperty("openapi").GetString(), StringComparison.Ordinal);
         return jsonDocument.RootElement.GetProperty("paths").EnumerateObject().Select(p => p.Name).ToList();
+    }
+
+    private static List<string?> TagsOf(JsonElement paths, string path)
+    {
+        return paths.GetProperty(path).GetProperty("get").GetProperty("tags").EnumerateArray().Select(t => t.GetString()).ToList();
     }
 
     private FilyTestServer Server()

@@ -28,13 +28,7 @@ internal static class ReverseProxyWebApplicationExtensions
         var publicUrl = ReadPublicUrl(webApplication.Configuration);
         if (publicUrl is not null)
         {
-            var host = HostString.FromUriComponent(publicUrl);
-            webApplication.Use((httpContext, next) =>
-            {
-                httpContext.Request.Scheme = publicUrl.Scheme;
-                httpContext.Request.Host = host;
-                return next(httpContext);
-            });
+            webApplication.UseMiddleware<PublicUrlMiddleware>(publicUrl);
         }
     }
 

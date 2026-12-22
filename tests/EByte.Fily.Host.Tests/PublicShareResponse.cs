@@ -5,4 +5,4 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="SharedBy">The link creator's name.</param>
 /// <param name="Expires">When the link stops working.</param>
 /// <param name="Locked">Whether the password is needed.</param>
-internal sealed record PublicShareDto(PublicNodeDto Node, string SharedBy, DateTimeOffset? Expires, bool Locked);
+internal sealed record PublicShareResponse(PublicNodeResponse Node, string SharedBy, DateTimeOffset? Expires, bool Locked);

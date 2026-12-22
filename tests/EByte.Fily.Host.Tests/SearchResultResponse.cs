@@ -7,4 +7,4 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="Detail">The second line.</param>
 /// <param name="Url">The path that opens it, or the download URL.</param>
 /// <param name="DownloadName">The file name when opening it downloads it.</param>
-internal sealed record SearchResultDto(string Type, string Id, string Title, string? Detail, string Url, string? DownloadName);
+internal sealed record SearchResultResponse(string Type, string Id, string Title, string? Detail, string Url, string? DownloadName);

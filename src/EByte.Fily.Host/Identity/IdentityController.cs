@@ -16,6 +16,8 @@ namespace EByte.Fily.Host.Identity;
 /// <param name="quotaPolicy">The effective quota.</param>
 /// <param name="timeProvider">The clock, for which unfinished uploads still count.</param>
 [ApiController]
+// One section for the host in the API documentation, next to one per plug-in controller.
+[Tags("Fily")]
 internal sealed class IdentityController(IUserStore userStore, IMetadataStore metadataStore, FeatureRoleLookup featureRoleLookup, QuotaPolicy quotaPolicy, TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Returns the signed-in person with what the My account page shows.</summary>

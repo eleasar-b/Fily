@@ -7,6 +7,8 @@ namespace EByte.Fily.Host.Users;
 
 /// <summary>Administers accounts, their quotas and the groups they belong to; administrators only.</summary>
 [ApiController]
+// One section for the host in the API documentation, next to one per plug-in controller.
+[Tags("Fily")]
 [Route("api/admin")]
 [AdminOnly]
 internal sealed class AdminUsersController : ControllerBase

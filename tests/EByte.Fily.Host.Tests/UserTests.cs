@@ -277,9 +277,9 @@ public sealed class UserTests
         using var bob = TestUsers.CreateClient(filyTestServer, "bob", "legal-team");
         await AccessTests.GetUserIdAsync(bob);
 
-        var byName = (await ada.GetFromJsonAsync<DirectoryEntryDto[]>("/api/directory?query=BO"))!;
-        var byEmail = (await bob.GetFromJsonAsync<DirectoryEntryDto[]>("/api/directory?query=ada@"))!;
-        var byGroup = (await ada.GetFromJsonAsync<DirectoryEntryDto[]>("/api/directory?query=legal"))!;
+        var byName = (await ada.GetFromJsonAsync<DirectoryEntryResponse[]>("/api/directory?query=BO"))!;
+        var byEmail = (await bob.GetFromJsonAsync<DirectoryEntryResponse[]>("/api/directory?query=ada@"))!;
+        var byGroup = (await ada.GetFromJsonAsync<DirectoryEntryResponse[]>("/api/directory?query=legal"))!;
 
         Assert.Equal(("User", "bob"), (Assert.Single(byName).Kind, byName[0].Name));
         Assert.Equal("Ada Lovelace", Assert.Single(byEmail).Name);

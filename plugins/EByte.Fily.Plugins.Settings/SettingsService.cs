@@ -29,11 +29,11 @@ public sealed class SettingsService
 
     /// <summary>Returns every section with a setting, with the values this pod has.</summary>
     /// <returns>The sections.</returns>
-    public IReadOnlyList<SettingsSectionDto> GetSections()
+    public IReadOnlyList<SettingsSectionResponse> GetSections()
     {
         return _settingsLayer.Sections
             .Where(s => s.Settings.Count > 0)
-            .Select(s => new SettingsSectionDto(s.PluginKey, s.Section, s.Title, s.Stage, s.Settings.Select(ToField).ToList()))
+            .Select(s => new SettingsSectionResponse(s.PluginKey, s.Section, s.Title, s.Stage, s.Settings.Select(ToField).ToList()))
             .ToList();
     }
 
@@ -102,10 +102,10 @@ public sealed class SettingsService
         return [];
     }
 
-    private SettingFieldDto ToField(SettingDefinition settingDefinition)
+    private SettingFieldResponse ToField(SettingDefinition settingDefinition)
     {
         var settingValue = _settingsLayer.Describe(settingDefinition.Key);
-        return new SettingFieldDto(
+        return new SettingFieldResponse(
             settingDefinition.Key,
             settingDefinition.Title,
             settingDefinition.Description,

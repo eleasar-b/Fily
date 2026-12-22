@@ -58,7 +58,7 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(50_000, await TusTestClient.HeadOffsetAsync(secondClient, location));
         await TusTestClient.PatchAsync(secondClient, location, 50_000, content[50_000..]);
 
-        var file = Assert.Single((await firstClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.Id}/children"))!);
+        var file = Assert.Single((await firstClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{folder.Id}/children"))!);
         Assert.Equal(("data.bin", content.Length), (file.Name, file.Size));
         Assert.Equal(content, await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
     }
@@ -93,13 +93,13 @@ public sealed class PluginTests : IDisposable
         var subfolder = await TusTestClient.CreateFolderAsync(owner, folder.Id, "Inner");
         await AccessTests.GetUserIdAsync(member);
 
-        var group = Assert.Single((await owner.GetFromJsonAsync<DirectoryEntryDto[]>("/api/directory?query=group-" + unique))!);
+        var group = Assert.Single((await owner.GetFromJsonAsync<DirectoryEntryResponse[]>("/api/directory?query=group-" + unique))!);
         await AccessTests.SetAccessAsync(owner, folder.Id, group.Kind, group.Id, "Write");
         var location = await TusTestClient.CreateUploadAsync(member, "a.bin", 600, folder.Id);
         await TusTestClient.PatchAsync(member, location, 0, TusTestClient.RandomBytes(600));
         using var notFitting = await owner.SendAsync(TusTestClient.CreateUploadRequest("b.bin", 500, null));
-        var shared = Assert.Single((await member.GetFromJsonAsync<NodeDto[]>("/api/files/shared"))!);
-        var path = (await member.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{subfolder.Id}/path"))!;
+        var shared = Assert.Single((await member.GetFromJsonAsync<NodeResponse[]>("/api/files/shared"))!);
+        var path = (await member.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{subfolder.Id}/path"))!;
         var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users"))!.Users, u => u.Id == ownerId);
 
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, notFitting.StatusCode);
@@ -129,8 +129,8 @@ public sealed class PluginTests : IDisposable
         await FileOperationTests.UploadAsync(owner, old.Id, "gone.txt", "c"u8.ToArray());
         await FileOperationTests.DeleteAsync(owner, old.Id);
         await ShareLinkTests.SetLinkAsync(member, inner.Id, new { expires = (DateTimeOffset?)null, passwordRequired = false });
-        var recent = (await member.GetFromJsonAsync<RecentFileDto[]>("/api/files/recent"))!;
-        var links = (await member.GetFromJsonAsync<ShareLinkOverviewDto[]>("/api/files/links"))!;
+        var recent = (await member.GetFromJsonAsync<RecentFileResponse[]>("/api/files/recent"))!;
+        var links = (await member.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/files/links"))!;
 
         Assert.Equal([second.Id, first.Id], recent.Select(r => r.Id));
         Assert.Equal("Team/Inner", recent[1].Location);
@@ -186,13 +186,13 @@ public sealed class PluginTests : IDisposable
         using var subfolder = await owner.PostAsJsonAsync($"/api/files/folders/{folder.Id}/children", new { name = "Inside" });
 
         using var created = await owner.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { passwordRequired = true, password = "pw" });
-        var link = (await created.Content.ReadFromJsonAsync<ShareLinkDto>())!;
+        var link = (await created.Content.ReadFromJsonAsync<ShareLinkResponse>())!;
         using var changed = await owner.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { expires = DateTimeOffset.UtcNow.AddDays(2), passwordRequired = true });
-        var changedLink = (await changed.Content.ReadFromJsonAsync<ShareLinkDto>())!;
+        var changedLink = (await changed.Content.ReadFromJsonAsync<ShareLinkResponse>())!;
         using var unlock = await secondVisitor.PostAsJsonAsync($"{link.Api}/unlock", new { password = "pw" });
         firstVisitor.DefaultRequestHeaders.Add("Cookie", unlock.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
-        var share = await firstVisitor.GetFromJsonAsync<PublicShareDto>(link.Api);
-        var listed = Assert.Single((await owner.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.ParentId}/children"))!, n => n.Id == folder.Id);
+        var share = await firstVisitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
+        var listed = Assert.Single((await owner.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{folder.ParentId}/children"))!, n => n.Id == folder.Id);
 
         Assert.Equal((link.Path, true), (changedLink.Path, changedLink.HasPassword));
         Assert.NotNull(changedLink.Expires);
@@ -366,7 +366,7 @@ public sealed class PluginTests : IDisposable
             with recursive tree as (select id from fily_nodes where id = @id union all select n.id from fily_nodes n join tree on n.parent_id = tree.id)
             select count(*) from tree
             """, ("id", copy.Id));
-        var copiedFile = Assert.Single((await firstClient.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{copy.Id}/children"))!, n => n.Kind == "File");
+        var copiedFile = Assert.Single((await firstClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{copy.Id}/children"))!, n => n.Kind == "File");
 
         Assert.Equal("Tree (2)", copy.Name);
         Assert.Equal(1L + 5 + 25 + 1, copiedCount);
@@ -400,7 +400,7 @@ public sealed class PluginTests : IDisposable
         Assert.All(moves, m => m.Dispose());
 
         await FileOperationTests.DeleteAsync(firstClient, file.Id);
-        var trashItem = Assert.Single((await secondClient.GetFromJsonAsync<TrashItemDto[]>("/api/files/trash"))!);
+        var trashItem = Assert.Single((await secondClient.GetFromJsonAsync<TrashItemResponse[]>("/api/files/trash"))!);
         using var removed = await secondClient.DeleteAsync($"/api/files/trash/{trashItem.Id}");
         manualTimeProvider.Advance(TimeSpan.FromHours(2));
         var storageCleanup = firstPod.Services.GetRequiredService<Storage.StorageCleanup>();

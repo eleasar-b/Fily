@@ -25,18 +25,18 @@ public sealed class ShareLinkTests
         var inner = await TusTestClient.CreateFolderAsync(ada, contracts.Id, "Inner");
         await UploadAsync(ada, inner.Id, "nda.txt", "secret");
         await UploadAsync(ada, projects.Id, "outside.txt", "other");
-        var outside = Assert.Single((await ada.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{projects.Id}/children"))!, n => n.Kind == "File");
+        var outside = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{projects.Id}/children"))!, n => n.Kind == "File");
 
         var link = await SetLinkAsync(ada, contracts.Id, new { expires = (DateTimeOffset?)null, passwordRequired = false });
-        var share = await visitor.GetFromJsonAsync<PublicShareDto>(link.Api);
-        var top = await visitor.GetFromJsonAsync<PublicFolderDto>($"{link.Api}/folders/{contracts.Id}");
-        var below = await visitor.GetFromJsonAsync<PublicFolderDto>($"{link.Api}/folders/{inner.Id}");
+        var share = await visitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
+        var top = await visitor.GetFromJsonAsync<PublicFolderResponse>($"{link.Api}/folders/{contracts.Id}");
+        var below = await visitor.GetFromJsonAsync<PublicFolderResponse>($"{link.Api}/folders/{inner.Id}");
         var file = Assert.Single(below!.Children);
         var content = await visitor.GetStringAsync($"{link.Api}/files/{file.Id}/content");
         using var above = await visitor.GetAsync($"{link.Api}/folders/{projects.Id}");
         using var outsideFile = await visitor.GetAsync($"{link.Api}/files/{outside.Id}/content");
         using var withoutLink = await visitor.GetAsync($"/api/files/folders/{contracts.Id}/children");
-        var listed = Assert.Single((await ada.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{projects.Id}/children"))!, n => n.Id == contracts.Id);
+        var listed = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{projects.Id}/children"))!, n => n.Id == contracts.Id);
 
         Assert.Equal(("Contracts", "Ada Lovelace", false), (share!.Node.Name, share.SharedBy, share.Locked));
         Assert.Equal(("Inner", (int?)1), (Assert.Single(top!.Children).Name, top.Children[0].ItemCount));
@@ -58,10 +58,10 @@ public sealed class ShareLinkTests
         using var visitor = CreateVisitor(filyTestServer);
         var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Reports");
         await UploadAsync(ada, folder.Id, "q4.pdf", "q4");
-        var file = Assert.Single((await ada.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{folder.Id}/children"))!);
+        var file = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{folder.Id}/children"))!);
 
         var link = await SetLinkAsync(ada, file.Id, new { expires = (DateTimeOffset?)null, passwordRequired = false });
-        var share = await visitor.GetFromJsonAsync<PublicShareDto>(link.Api);
+        var share = await visitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
         using var download = await visitor.GetAsync($"{link.Api}/files/{file.Id}/content");
         using var folderOfFile = await visitor.GetAsync($"{link.Api}/folders/{folder.Id}");
 
@@ -84,16 +84,16 @@ public sealed class ShareLinkTests
         var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Private");
         var link = await SetLinkAsync(ada, folder.Id, new { expires = (DateTimeOffset?)null, passwordRequired = true, password = "correct-horse" });
 
-        var locked = await visitor.GetFromJsonAsync<PublicShareDto>(link.Api);
+        var locked = await visitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
         using var lockedFolder = await visitor.GetAsync($"{link.Api}/folders/{folder.Id}");
         using var wrong = await visitor.PostAsJsonAsync($"{link.Api}/unlock", new { password = "wrong" });
         using var right = await visitor.PostAsJsonAsync($"{link.Api}/unlock", new { password = "correct-horse" });
-        var unlocked = await visitor.GetFromJsonAsync<PublicShareDto>(link.Api);
+        var unlocked = await visitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
         using var unlockedFolder = await visitor.GetAsync($"{link.Api}/folders/{folder.Id}");
         var kept = await SetLinkAsync(ada, folder.Id, new { expires = (DateTimeOffset?)null, passwordRequired = true });
-        var stillUnlocked = await visitor.GetFromJsonAsync<PublicShareDto>(link.Api);
+        var stillUnlocked = await visitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
         var changed = await SetLinkAsync(ada, folder.Id, new { expires = (DateTimeOffset?)null, passwordRequired = true, password = "correct-horse" });
-        var lockedAgain = await visitor.GetFromJsonAsync<PublicShareDto>(link.Api);
+        var lockedAgain = await visitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
 
         Assert.True(locked!.Locked);
         Assert.Equal(HttpStatusCode.Forbidden, lockedFolder.StatusCode);
@@ -200,7 +200,7 @@ public sealed class ShareLinkTests
         }
 
         Assert.Equal(1, await CountLinksAsync(filyTestServer));
-        Assert.Empty((await ada.GetFromJsonAsync<ShareLinkOverviewDto[]>("/api/files/links"))!);
+        Assert.Empty((await ada.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/files/links"))!);
         Assert.Equal(0, await CountLinksAsync(filyTestServer));
         using var afterPurge = await visitor.GetAsync(link.Api);
         Assert.Equal(HttpStatusCode.NotFound, afterPurge.StatusCode);
@@ -238,7 +238,7 @@ public sealed class ShareLinkTests
         using var visitor = CreateVisitor(filyTestServer);
         var bobId = (await AccessTests.GetUserIdAsync(bob)).ToString();
         var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Team");
-        var home = await ada.GetFromJsonAsync<NodeDto>("/api/files/folders/root");
+        var home = await ada.GetFromJsonAsync<NodeResponse>("/api/files/folders/root");
 
         await AccessTests.SetAccessAsync(ada, folder.Id, "User", bobId, "Write");
         using var withWrite = await bob.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { passwordRequired = false });
@@ -271,12 +271,12 @@ public sealed class ShareLinkTests
         var archive = await TusTestClient.CreateFolderAsync(ada, projects.Id, "Archive");
         await TusTestClient.CreateFolderAsync(ada, projects.Id, "Current");
         await UploadAsync(ada, archive.Id, "old.txt", "old");
-        var oldFile = Assert.Single((await ada.GetFromJsonAsync<NodeDto[]>($"/api/files/folders/{archive.Id}/children"))!);
+        var oldFile = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{archive.Id}/children"))!);
         await AccessTests.SetAccessAsync(ada, projects.Id, "User", bobId, "Share");
         await AccessTests.SetAccessAsync(ada, archive.Id, "User", bobId, "Read");
 
         var link = await SetLinkAsync(bob, projects.Id, new { passwordRequired = false });
-        var top = await visitor.GetFromJsonAsync<PublicFolderDto>($"{link.Api}/folders/{projects.Id}");
+        var top = await visitor.GetFromJsonAsync<PublicFolderResponse>($"{link.Api}/folders/{projects.Id}");
         using var archiveFolder = await visitor.GetAsync($"{link.Api}/folders/{archive.Id}");
         using var archiveFile = await visitor.GetAsync($"{link.Api}/files/{oldFile.Id}/content");
 
@@ -315,11 +315,11 @@ public sealed class ShareLinkTests
         return httpClient;
     }
 
-    internal static async Task<ShareLinkDto> SetLinkAsync(HttpClient httpClient, Guid nodeId, object settings)
+    internal static async Task<ShareLinkResponse> SetLinkAsync(HttpClient httpClient, Guid nodeId, object settings)
     {
         using var httpResponseMessage = await httpClient.PutAsJsonAsync($"/api/files/{nodeId}/link", settings);
         Assert.Equal(HttpStatusCode.OK, httpResponseMessage.StatusCode);
-        return (await httpResponseMessage.Content.ReadFromJsonAsync<ShareLinkDto>())!;
+        return (await httpResponseMessage.Content.ReadFromJsonAsync<ShareLinkResponse>())!;
     }
 
     private static async Task UploadAsync(HttpClient httpClient, Guid folderId, string name, string content)

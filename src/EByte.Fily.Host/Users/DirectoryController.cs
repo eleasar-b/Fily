@@ -7,6 +7,8 @@ namespace EByte.Fily.Host.Users;
 /// <summary>The directory of people and groups to give access to.</summary>
 /// <param name="userStore">Stores the accounts.</param>
 [ApiController]
+// One section for the host in the API documentation, next to one per plug-in controller.
+[Tags("Fily")]
 internal sealed class DirectoryController(IUserStore userStore) : ControllerBase
 {
     private const int DirectoryLimit = 10;

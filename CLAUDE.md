@@ -21,13 +21,13 @@ exception messages, test names, commit messages and pull requests.
 - **Methods have block bodies**: no expression-bodied methods, constructors, operators or local
   functions. LINQ with lambdas is fine; expression-bodied properties stay allowed.
 - **No minimal APIs**: HTTP endpoints are controller actions (`[ApiController]`), not `MapGet`/`MapPost`
-  lambdas, in the host as well as in plug-ins.
+  lambdas, in the host as well as in plug-ins. The build enforces this (FILY0002).
 - **Controllers get their services through constructor injection**, not `[FromServices]` on action
   parameters; a controller is created per request anyway, so a service only one action needs costs nothing extra.
 - **No lambdas for "normal" methods**: logic lives in named methods. Lambdas are for short inline
   expressions only (LINQ, a one-line callback); never as an endpoint handler or a `Func`/`Action`
   variable that stands in for a method.
-- **No top-level statements**: `Program` is a class with a `Main` method.
+- **No top-level statements**: `Program` is a class with a `Main` method. The build enforces this (IDE0211).
 - **No "DTO"**: never use the term DTO (or a `Dto` suffix) in names, comments or docs. Name API shapes
   by their HTTP role: `...Response` for what an endpoint returns, `...Request` for a body the client
   sends, no suffix when the name is clear without one. Not `...Contract`: it clashes with the

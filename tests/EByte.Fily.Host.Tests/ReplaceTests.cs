@@ -25,7 +25,7 @@ public sealed class ReplaceTests
         var file = await FileOperationTests.UploadAsync(httpClient, null, "a.txt", "abc"u8.ToArray());
         var oldBlobId = (await filyTestServer.MetadataStore.GetNodeAsync(file.Id, CancellationToken.None))!.BlobId!;
         using var linkResponse = await httpClient.PutAsJsonAsync($"/api/files/{file.Id}/link", new { passwordRequired = false });
-        var link = (await linkResponse.Content.ReadFromJsonAsync<ShareLinkDto>())!;
+        var link = (await linkResponse.Content.ReadFromJsonAsync<ShareLinkResponse>())!;
 
         await ReplaceAsync(httpClient, file.Id, "hello"u8.ToArray());
         manualTimeProvider.Advance(TimeSpan.FromHours(2));

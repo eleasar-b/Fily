@@ -12,7 +12,7 @@ RUN arch=$(dpkg --print-architecture | sed 's/amd64/x64/') \
     && rm "node-v$NODE_VERSION-linux-$arch.tar.gz"
 WORKDIR /src
 COPY . .
-RUN dotnet publish src/EByte.Fily.Host -c Release -o /app \
+RUN dotnet publish src/EByte.Fily.Host -c Release -o /app -p:FilyAnalyzers=false \
     && for plugin in plugins/*/*.csproj; do dotnet build "$plugin" -c Release -p:FilyAnalyzers=false || exit 1; done \
     && cp -r artifacts/plugins /app/plugins
 

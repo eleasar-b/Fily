@@ -6,4 +6,4 @@ namespace EByte.Fily.Host.Tests;
 /// <param name="FolderId">The folder that holds the node, if the caller may open it.</param>
 /// <param name="Location">The readable folders above the node.</param>
 /// <param name="Path">The link's path, /s/{token}.</param>
-internal sealed record ShareLinkOverviewDto(Guid NodeId, string Name, Guid? FolderId, string Location, string Path);
+internal sealed record ShareLinkOverviewResponse(Guid NodeId, string Name, Guid? FolderId, string Location, string Path);

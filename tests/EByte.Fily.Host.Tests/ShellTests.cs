@@ -14,7 +14,7 @@ public sealed class ShellTests
         await using var filyTestServer = new FilyTestServer();
         using var httpClient = filyTestServer.CreateClient();
 
-        var apps = await httpClient.GetFromJsonAsync<List<ShellAppDto>>("/api/shell/apps");
+        var apps = await httpClient.GetFromJsonAsync<List<ShellAppResponse>>("/api/shell/apps");
         using var httpResponseMessage = await httpClient.GetAsync("/apps/files/index.js");
 
         var app = Assert.Single(apps!);

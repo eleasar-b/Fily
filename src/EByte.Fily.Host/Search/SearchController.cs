@@ -10,6 +10,8 @@ namespace EByte.Fily.Host.Search;
 /// <param name="pluginHost">The plug-in host, for the plug-ins' providers.</param>
 /// <param name="logger">Logs providers that fail.</param>
 [ApiController]
+// One section for the host in the API documentation, next to one per plug-in controller.
+[Tags("Fily")]
 internal sealed class SearchController(PluginHost pluginHost, ILogger<SearchController> logger) : ControllerBase
 {
     /// <summary>The most results each provider returns.</summary>

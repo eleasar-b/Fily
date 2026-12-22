@@ -9,7 +9,8 @@
   <ItemGroup>
     <!-- The host provides the contracts: compile against them, do not copy them -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)../src/EByte.Fily.Contracts/EByte.Fily.Contracts.csproj" SplicerShared="true" />
-    <!-- Reports role services fetched from a service provider (FILY0001): Fily only sees constructor needs.
+    <!-- Reports role services fetched from a service provider (FILY0001): Fily only sees constructor needs,
+         and Minimal API endpoints (FILY0002).
          The image build passes FilyAnalyzers=false: CI checks the rule, and Roslyn's packages take ~10 s to restore. -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)../src/EByte.Fily.Analyzers/EByte.Fily.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" Condition="'$(FilyAnalyzers)' != 'false'" />
   </ItemGroup>
