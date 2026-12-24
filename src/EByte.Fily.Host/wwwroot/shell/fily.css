@@ -67,6 +67,8 @@
 .fy-crumbs { display: flex; align-items: center; gap: var(--space-1); min-width: 0; font-size: 16px; line-height: 24px; }
 .fy-crumbs a, .fy-crumbs [aria-current] { flex: 0 1 auto; min-width: 3em; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fy-crumbs .fy-sep, .fy-crumbs > :first-child { flex: none; }
+/* A name of a few letters can be narrower than the minimum width, which would leave a gap after it; it is never cut off instead */
+.fy-crumbs > [data-short] { flex: none; min-width: 0; }
 .fy-crumbs a { color: var(--ink-muted); text-decoration: none; padding: 2px 6px; border-radius: var(--radius-md); }
 .fy-crumbs a:hover { background: var(--surface-100); color: var(--ink); }
 .fy-crumbs [aria-current] { font-weight: 600; color: var(--ink); padding: 2px 6px; }

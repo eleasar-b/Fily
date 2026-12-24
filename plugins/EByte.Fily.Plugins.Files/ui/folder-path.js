@@ -1,4 +1,5 @@
 import { LitElement, html } from "lit";
+import { isShortName } from "./format.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
 
@@ -74,7 +75,7 @@ class FolderPath extends LitElement {
 
   _link(folder) {
     const { dragover, dragleave, drop } = this.dropHandlers(folder);
-    return html`<a href="/files/${folder.id}" title=${folderName(folder)} style=${this.dropTarget === folder.id ? "outline: 2px solid var(--primary)" : ""}
+    return html`<a href="/files/${folder.id}" title=${folderName(folder)} ?data-short=${isShortName(folderName(folder))} style=${this.dropTarget === folder.id ? "outline: 2px solid var(--primary)" : ""}
       @dragover=${dragover} @dragleave=${dragleave} @drop=${drop}>${folderName(folder)}</a><span class="fy-sep">/</span>`;
   }
 

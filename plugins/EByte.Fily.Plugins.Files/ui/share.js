@@ -1,5 +1,5 @@
 import { LitElement, html } from "lit";
-import { formatSize } from "./format.js";
+import { formatSize, isShortName } from "./format.js";
 import { publicApi } from "./public-api.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
@@ -124,7 +124,7 @@ class SharePage extends LitElement {
               <nav class="fy-crumbs" aria-label="Folder path" style="flex-wrap: wrap; font-size: inherit; line-height: inherit">
                 ${folder.path.map((node, i) => i === folder.path.length - 1
                   ? html`<span aria-current="page" style="padding: 0" title=${node.name}>${node.name}</span>`
-                  : html`<a href="?folder=${node.id}" style="padding: 0" title=${node.name} @click=${e => this._open(e, node.id)}>${node.name}</a><span class="fy-sep">/</span>`)}
+                  : html`<a href="?folder=${node.id}" style="padding: 0" title=${node.name} ?data-short=${isShortName(node.name)} @click=${e => this._open(e, node.id)}>${node.name}</a><span class="fy-sep">/</span>`)}
               </nav>` : html`<h1 style="margin: 0; font-size: inherit; line-height: inherit; overflow-wrap: anywhere">${current.name}</h1>`}
             <span class="fy-help" style="font-weight: 400">${this._meta()}</span>
           </div>

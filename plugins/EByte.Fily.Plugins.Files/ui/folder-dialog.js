@@ -1,5 +1,6 @@
 import { LitElement, html } from "lit";
 import { getChildren, getPath } from "./api.js";
+import { isShortName } from "./format.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
 
@@ -78,7 +79,7 @@ class FolderDialog extends LitElement {
           <nav class="fy-crumbs" aria-label="Folder path">
             ${this._path.map((folder, i) => i === this._path.length - 1
               ? html`<span aria-current="page" title=${this._crumb(folder)}>${this._crumb(folder)}</span>`
-              : html`<a href="#" @click=${e => { e.preventDefault(); this._open(folder.id); }} title=${this._crumb(folder)}>${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
+              : html`<a href="#" @click=${e => { e.preventDefault(); this._open(folder.id); }} title=${this._crumb(folder)} ?data-short=${isShortName(this._crumb(folder))}>${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
           </nav>
           <table class="fy-files">
             <tbody>
