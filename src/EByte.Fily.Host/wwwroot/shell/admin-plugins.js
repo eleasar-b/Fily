@@ -22,7 +22,7 @@ class AdminPlugins extends HTMLElement {
     }
     // Ctrl+F goes to the filter; pressed again while there, the browser's own find opens.
     this._onKey = e => {
-      const filter = this.shadowRoot.querySelector(".filter input");
+      const filter = this.shadowRoot.querySelector(".fy-filter input");
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && filter && this.shadowRoot.activeElement !== filter && !this.shadowRoot.querySelector("dialog[open]")) {
         e.preventDefault();
         filter.focus();
@@ -238,7 +238,7 @@ class AdminPlugins extends HTMLElement {
         Object.assign(element("div", { className: "fy-seg", role: "group" }, viewButton("plugins", "Plug-ins", icons.grid), viewButton("roles", "Roles", icons.roles)), { ariaLabel: "View" })),
       element("div", { className: "fy-row", style: "justify-content: space-between; gap: 12px; flex-wrap: wrap" },
         Object.assign(element("div", { className: "fy-seg", role: "group" }, ...view.segments), { ariaLabel: "Show" }),
-        element("label", { className: "filter" }, icon(icons.filter), filterInput, element("span", {}, element("kbd", { textContent: "Ctrl" }), element("kbd", { textContent: "F" })))),
+        element("label", { className: "fy-filter" }, icon(icons.filter), filterInput, element("span", {}, element("kbd", { textContent: "Ctrl" }), element("kbd", { textContent: "F" })))),
       this._loadError ? element("p", { className: "fy-help", style: "margin: 0; color: var(--danger)", role: "alert", textContent: this._loadError }) : null,
       ...view.content));
     // The page is drawn anew; keep typing in the new field.

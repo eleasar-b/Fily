@@ -36,7 +36,7 @@ export async function showGroup(page, group) {
     element("div", { className: "fy-dialog__body", style: "max-height: 70vh; overflow: auto" },
       collapsible("Members", new Set(), element("div", { className: "fy-stack", style: "gap: 8px" },
         element("div", { className: "fy-row", style: "justify-content: flex-end" },
-          element("label", { className: "filter" }, icon(icons.filter), input, element("span", {}, element("kbd", { textContent: "Ctrl" }), element("kbd", { textContent: "F" })))),
+          element("label", { className: "fy-filter" }, icon(icons.filter), input, element("span", {}, element("kbd", { textContent: "Ctrl" }), element("kbd", { textContent: "F" })))),
         list), { muted: false, gap: 10 })),
     element("div", { className: "fy-dialog__foot" }, element("button", { className: "fy-btn fy-btn--primary", textContent: "Done", onclick: () => dialog.close() })));
   dialog.setAttribute("aria-labelledby", titleId);
