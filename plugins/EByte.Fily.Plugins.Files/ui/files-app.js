@@ -333,14 +333,15 @@ class FilesApp extends LitElement {
       </div>`;
   }
 
-  _dropZone() {
+  /** Covers the list while files are dragged over the page. */
+  _dropOverlay() {
     return html`
-      <button type="button" class="fy-dropzone" ?data-active=${this._dropping} @click=${this._pickFiles}>
-        <span class="fy-dropzone__icon">${icon(icons.upload)}</span>
-        ${this._dropping
-          ? html`<span class="fy-dropzone__action fy-truncate">Drop to upload to ${folderName(this._folder)}</span>`
-          : html`<span>Drop files here or <span class="fy-dropzone__action">browse</span></span>`}
-      </button>`;
+      <div class="fy-dropoverlay">
+        <div class="fy-dropoverlay__label">
+          <span class="fy-dropoverlay__icon">${icon(icons.upload)}</span>
+          <span class="fy-truncate">Drop to upload to ${folderName(this._folder)}</span>
+        </div>
+      </div>`;
   }
 
   _nameCell(node) {
@@ -397,14 +398,14 @@ class FilesApp extends LitElement {
             <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
           </form>` : null}
         <fily-upload-list @uploaded=${this._load}></fily-upload-list>
-        ${this._folder && canWrite(this._folder) ? this._dropZone() : null}
         ${this._loadedRoute === undefined ? null : this._folder && this._children.length === 0 ? html`
-          <div class="fy-empty">
+          <div class="fy-empty fy-droptarget">${this._dropping ? this._dropOverlay() : null}
             <span class="fy-empty__icon">${icon(icons.folder)}</span>
             <h2 class="fy-empty__title">This folder is empty</h2>
-            <p>${canWrite(this._folder) ? "Files you upload and folders you create show up here." : "Nothing has been added to this folder yet."}</p>
+            <p>${canWrite(this._folder) ? "Drop files here or use Upload to add some." : "Nothing has been added to this folder yet."}</p>
           </div>` : html`
         ${this._listBar()}
+        <div class="fy-droptarget">${this._dropping ? this._dropOverlay() : null}
         <table class="fy-files">
           <thead><tr>
             <th><input type="checkbox" class="fy-check" aria-label=${selectAllLabel} title=${selectAllLabel}
@@ -433,7 +434,7 @@ class FilesApp extends LitElement {
               </tr>`)}
           </tbody>
         </table>
-        ${shown.length === 0 ? html`<p class="fy-help" role="status">No file or folder matches.</p>` : null}`}
+        ${shown.length === 0 ? html`<p class="fy-help" role="status">No file or folder matches.</p>` : null}</div>`}
         <fily-access-dialog></fily-access-dialog>
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
         <fily-folder-dialog></fily-folder-dialog>
