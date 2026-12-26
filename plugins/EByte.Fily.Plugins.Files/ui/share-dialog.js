@@ -145,7 +145,6 @@ class ShareDialog extends LitElement {
       <dialog class="fy fy-dialog" style="width: 520px; padding: 0" aria-labelledby="title" @cancel=${e => { e.preventDefault(); this._done(); }}>
         <div class="fy-dialog__head">
           <h2 class="fy-dialog__title" id="title">Share “<span class="fy-truncate" title=${this._node?.name ?? ""}>${this._node?.name ?? ""}</span>”</h2>
-          <button type="button" class="fy-btn fy-btn--ghost fy-btn--icon" aria-label="Close" @click=${this._done}>${icon(icons.close)}</button>
         </div>
         <div class="fy-dialog__body">
           <label class="fy-switch">

@@ -54,7 +54,6 @@ class ReplaceDialog extends LitElement {
       <dialog class="fy fy-dialog" style="width: 520px; padding: 0" aria-labelledby="title">
         <div class="fy-dialog__head">
           <h2 class="fy-dialog__title" id="title">${one ? html`“<span class="fy-truncate" title=${names[0]}>${names[0]}</span>” already exists` : `${names.length} files already exist`}</h2>
-          <button type="button" class="fy-btn fy-btn--ghost fy-btn--icon" aria-label="Close" @click=${() => this._close()}>${icon(icons.close)}</button>
         </div>
         <div class="fy-dialog__body">
           <p class="fy-help" style="margin: 0">
@@ -69,10 +68,10 @@ class ReplaceDialog extends LitElement {
             </div>
             <table class="fy-files" style="display: block; max-height: 240px; overflow: auto">
               <tbody>
-                ${names.map((name, i) => html`
+                ${names.map(name => html`
                   <tr>
-                    <td class="fy-name" style="width: 100%; ${i === names.length - 1 ? "border-bottom: none" : ""}"><span>${icon(icons.file)}<span style="overflow-wrap: anywhere">${name}</span></span></td>
-                    <td style=${i === names.length - 1 ? "border-bottom: none" : ""}>
+                    <td class="fy-name" style="width: 100%"><span>${icon(icons.file)}<span style="overflow-wrap: anywhere">${name}</span></span></td>
+                    <td>
                       <select class="fy-input" style="width: 140px" aria-label="What to do with ${name}"
                         .value=${this._choices.get(name)} @change=${e => this._set(name, e.target.value)}>
                         <option value="keep">Keep both</option>

@@ -214,7 +214,6 @@ export async function showUser(page, userId) {
           element("div", { className: "who-name" }, element("h2", { className: "fy-dialog__title fy-truncate", id: titleId, textContent: user.name }),
             user.isAdmin ? element("span", { className: "fy-badge fy-badge--admin", textContent: "Admin" }) : null, badge),
           element("div", { className: "who-mail fy-truncate", textContent: user.email ?? "" }))),
-      element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon", ariaLabel: "Close", title: "Close", onclick: () => dialog.close() }, icon(icons.close)),
     ],
     [
       user.isDisabled ? element("div", { className: "notice" }, icon(icons.ban, "width: 16px; height: 16px"), `This account is disabled: ${firstName} cannot sign in. Files and shares stay.`) : null,

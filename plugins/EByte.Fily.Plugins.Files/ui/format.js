@@ -40,3 +40,8 @@ function startOfDay(date) {
 function capitalize(text) {
   return text.charAt(0).toLocaleUpperCase() + text.slice(1);
 }
+
+/** Whether a folder name in a path is too short to be worth cutting off; the path then shows it in full (data-short). */
+export function isShortName(name) {
+  return name.length <= 8;
+}

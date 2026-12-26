@@ -2,12 +2,13 @@ import { LitElement, html } from "lit";
 import { getChildren, getPath } from "./api.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
+import "./folder-path.js";
 
 const canWrite = node => ["Write", "Share", "Manage"].includes(node?.access);
 
 /**
  * Lets the person pick a folder to move or copy into. Open it with
- * pick({ title, action, folderId }); it resolves to the chosen folder's id, or null if cancelled.
+ * pick({ title, action, folderId, blockedIds }); it resolves to the chosen folder's id, or null if cancelled.
  */
 class FolderDialog extends LitElement {
   static properties = {
@@ -16,6 +17,7 @@ class FolderDialog extends LitElement {
     _path: { state: true },
     _folders: { state: true },
     _error: { state: true },
+    _blockedIds: { state: true },
   };
 
   constructor() {
@@ -30,8 +32,8 @@ class FolderDialog extends LitElement {
     this.shadowRoot.adoptedStyleSheets = [window.fily.styles];
   }
 
-  async pick({ title, action, folderId }) {
-    [this._title, this._action, this._path, this._folders, this._error] = [title, action, [], [], null];
+  async pick({ title, action, folderId, blockedIds }) {
+    [this._title, this._action, this._path, this._folders, this._error, this._blockedIds] = [title, action, [], [], null, blockedIds];
     await this.updateComplete;
     const dialog = this.renderRoot.querySelector("dialog");
     dialog.returnValue = "";
@@ -43,20 +45,23 @@ class FolderDialog extends LitElement {
   }
 
   async _open(folderId) {
+    this._openingId = folderId;
     try {
       const [path, children] = await Promise.all([getPath(folderId), getChildren(folderId)]);
-      [this._path, this._folders, this._error] = [path, children.filter(n => n.kind === "Folder"), null];
+      // A folder clicked later won the race: its load shows that one.
+      if (folderId === this._openingId) {
+        [this._path, this._folders, this._error] = [path, children.filter(n => n.kind === "Folder"), null];
+        this.renderRoot.querySelector(".list").scrollTop = 0;
+      }
     } catch (error) {
-      this._error = error.message;
+      if (folderId === this._openingId) {
+        this._error = error.message;
+      }
     }
   }
 
   get _folder() {
     return this._path.at(-1);
-  }
-
-  _crumb(folder) {
-    return folder.parentId ? folder.name : folder.ownerId === window.fily.user.id ? "My files" : "Shared";
   }
 
   _choose() {
@@ -69,30 +74,38 @@ class FolderDialog extends LitElement {
 
   render() {
     return html`
-      <dialog class="fy fy-dialog" style="width: 480px; padding: 0" aria-labelledby="title">
+      <dialog class="fy fy-dialog" style="width: 480px; padding: 0; overflow: visible" aria-labelledby="title">
         <div class="fy-dialog__head">
           <h2 class="fy-dialog__title" id="title">${this._title}</h2>
-          <button type="button" class="fy-btn fy-btn--ghost fy-btn--icon" aria-label="Close" @click=${this._close}>${icon(icons.close)}</button>
         </div>
         <div class="fy-dialog__body">
-          <nav class="fy-crumbs" aria-label="Folder path">
-            ${this._path.map((folder, i) => i === this._path.length - 1
-              ? html`<span aria-current="page" title=${this._crumb(folder)}>${this._crumb(folder)}</span>`
-              : html`<a href="#" @click=${e => { e.preventDefault(); this._open(folder.id); }} title=${this._crumb(folder)}>${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
-          </nav>
+          <fily-folder-path class="fy-crumbs" style="margin-left: -6px; min-height: 32px" role="navigation" aria-label="Folder path"
+            .path=${this._path} .openFolder=${folder => this._open(folder.id)}></fily-folder-path>
+          <!-- One height for every folder, so the buttons stay in place; the half row at the end shows that a list goes on. -->
+          <div class="list" style="height: min(242px, 50vh); overflow: auto">
+          ${this._error ? html`<p class="fy-help" style="color: var(--danger); margin: 0" role="alert">${this._error}</p>` : null}
+          ${this._folder && this._folders.length === 0 ? html`
+            <div class="fy-empty" style="height: 100%; padding: 0; justify-content: center">
+              <span class="fy-empty__icon">${icon(icons.folder)}</span>
+              <p class="fy-empty__title">No folders in here</p>
+            </div>` : html`
           <table class="fy-files">
             <tbody>
-              ${this._folders.map(folder => html`
-                <tr>
+              ${this._folders.map(folder => this._blockedIds.includes(folder.id) ? html`
+                <tr aria-disabled="true" style="cursor: not-allowed; opacity: .45" title="A folder can’t go into itself">
+                  <td class="fy-name">
+                    <span><span class="fy-folder">${icon(icons.folder)}</span><span class="fy-truncate">${folder.name}</span></span>
+                  </td>
+                </tr>` : html`
+                <tr style="cursor: pointer" @click=${e => { e.preventDefault(); this._open(folder.id); }}>
                   <td class="fy-name">
                     <span><span class="fy-folder">${icon(icons.folder)}</span>
-                    <a class="fy-truncate" href="#" style="color: inherit" title=${folder.name} @click=${e => { e.preventDefault(); this._open(folder.id); }}>${folder.name}</a></span>
+                    <a class="fy-truncate" href="#" style="color: inherit" title=${folder.name}>${folder.name}</a></span>
                   </td>
                 </tr>`)}
             </tbody>
-          </table>
-          ${this._folder && this._folders.length === 0 ? html`<p class="fy-muted" style="margin: 0">No folders in here.</p>` : null}
-          ${this._error ? html`<p class="fy-help" style="color: var(--danger); margin: 0" role="alert">${this._error}</p>` : null}
+          </table>`}
+          </div>
         </div>
         <div class="fy-dialog__foot">
           <button type="button" class="fy-btn fy-btn--ghost" @click=${this._close}>Cancel</button>

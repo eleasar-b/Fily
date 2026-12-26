@@ -8,7 +8,7 @@ async function request(path, init) {
   }
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
-    throw new Error(problem?.detail ?? `${response.status} ${response.statusText}`);
+    throw Object.assign(new Error(problem?.detail ?? `${response.status} ${response.statusText}`), { status: response.status });
   }
   if (init?.method) {
     // Most changes (copy, delete, restore, purge) change the storage the shell shows; the others cost one extra request.

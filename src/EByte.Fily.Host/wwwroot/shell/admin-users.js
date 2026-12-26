@@ -22,7 +22,7 @@ class AdminUsers extends HTMLElement {
     }
     // Ctrl+F goes to the filter of the open dialog or the page; pressed again there, the browser's own find opens.
     this._onKey = e => {
-      const filter = this.shadowRoot.querySelector("dialog[open] .filter input") ?? (this.shadowRoot.querySelector("dialog[open]") ? null : this.shadowRoot.querySelector(".filter input"));
+      const filter = this.shadowRoot.querySelector("dialog[open] .fy-filter input") ?? (this.shadowRoot.querySelector("dialog[open]") ? null : this.shadowRoot.querySelector(".fy-filter input"));
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && filter && this.shadowRoot.activeElement !== filter) {
         e.preventDefault();
         filter.focus();
@@ -106,7 +106,7 @@ class AdminUsers extends HTMLElement {
   _filter(placeholder, value, onInput) {
     const input = element("input", { className: "fy-input", placeholder, ariaLabel: placeholder, value });
     input.addEventListener("input", () => onInput(input.value));
-    return element("label", { className: "filter" }, icon(icons.filter), input, element("span", {}, element("kbd", { textContent: "Ctrl" }), element("kbd", { textContent: "F" })));
+    return element("label", { className: "fy-filter" }, icon(icons.filter), input, element("span", {}, element("kbd", { textContent: "Ctrl" }), element("kbd", { textContent: "F" })));
   }
 
   _groupChips(groups) {
@@ -183,7 +183,7 @@ class AdminUsers extends HTMLElement {
 
   _render() {
     const typing = this.shadowRoot.activeElement?.localName === "input" && !this.shadowRoot.querySelector("dialog[open]");
-    const page = element("div", { className: "fy fy-stack", style: "gap: 20px" },
+    const page = element("div", { className: "fy fy-stack" },
       element("h1", { style: "margin: 0; font-size: 22px; line-height: 28px; font-weight: 600", textContent: "Users and groups" }),
       this._error ? element("p", { className: "fy-help", style: "margin: 0; color: var(--danger)", role: "alert", textContent: this._error }) : null,
       ...(this._summary ? [this._tiles(), this._tabs(), ...(this._tab === "users" ? this._usersView() : this._groupsView())] : []));
@@ -195,7 +195,7 @@ class AdminUsers extends HTMLElement {
     }
     this._page = page;
     if (typing) {
-      const input = this.shadowRoot.querySelector(".filter input");
+      const input = this.shadowRoot.querySelector(".fy-filter input");
       input?.focus();
       input?.setSelectionRange(input.value.length, input.value.length);
     }

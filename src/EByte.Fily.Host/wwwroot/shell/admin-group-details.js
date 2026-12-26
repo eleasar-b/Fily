@@ -31,12 +31,11 @@ export async function showGroup(page, group) {
         element("div", { style: "min-width: 0" },
           element("div", { className: "who-name" }, element("h2", { className: "fy-dialog__title fy-truncate", id: titleId, textContent: group.name }),
             group.isAdminGroup ? element("span", { className: "fy-badge fy-badge--admin" }, icon(userIcons.shield, "width: 12px; height: 12px"), "Admin group") : null),
-          element("div", { className: "who-mail", textContent: `${plural(members.length, "member")} · ${formatSize(group.usedBytes)}` }))),
-      element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon", ariaLabel: "Close", title: "Close", onclick: () => dialog.close() }, icon(icons.close))),
+          element("div", { className: "who-mail", textContent: `${plural(members.length, "member")} · ${formatSize(group.usedBytes)}` })))),
     element("div", { className: "fy-dialog__body", style: "max-height: 70vh; overflow: auto" },
       collapsible("Members", new Set(), element("div", { className: "fy-stack", style: "gap: 8px" },
         element("div", { className: "fy-row", style: "justify-content: flex-end" },
-          element("label", { className: "filter" }, icon(icons.filter), input, element("span", {}, element("kbd", { textContent: "Ctrl" }), element("kbd", { textContent: "F" })))),
+          element("label", { className: "fy-filter" }, icon(icons.filter), input, element("span", {}, element("kbd", { textContent: "Ctrl" }), element("kbd", { textContent: "F" })))),
         list), { muted: false, gap: 10 })),
     element("div", { className: "fy-dialog__foot" }, element("button", { className: "fy-btn fy-btn--primary", textContent: "Done", onclick: () => dialog.close() })));
   dialog.setAttribute("aria-labelledby", titleId);

@@ -34,6 +34,25 @@
 .fy-help { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
 .fy-field--error .fy-input { border-color: var(--danger); }
 .fy-field--error .fy-help { color: var(--danger); }
+/* Icon and message below a field; one line stays free without a message, so a dialog does not jump when one appears */
+.fy-field__problem { display: flex; gap: 6px; min-height: 18px; }
+.fy-field__problem .fy-icon { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+
+/* Checkbox: empty, checked (check mark) or indeterminate (dash, for some of a list) */
+.fy-check { appearance: none; display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--border-strong); border-radius: 5px; background: transparent; cursor: pointer; transition: background-color .12s, border-color .12s; }
+.fy-check:hover { border-color: var(--primary); background: var(--primary-subtle); }
+.fy-check:is(:checked, :indeterminate) { border-color: var(--primary); background: var(--primary); }
+.fy-check:is(:checked, :indeterminate):hover { border-color: var(--primary-hover); background: var(--primary-hover); }
+.fy-check:is(:checked, :indeterminate)::after { content: ""; width: 12px; height: 12px; background: var(--on-primary); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.1 5 8.6 9.5 3.4'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.fy-check:indeterminate::after { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.75 6h6.5'/%3E%3C/svg%3E"); }
+.fy-check:disabled { opacity: .45; cursor: not-allowed; }
+@media (forced-colors: active) { .fy-check { appearance: auto; } }
+
+/* Filter field of a list: <label class="fy-filter">icon, .fy-input, <span> with the shortcut's <kbd> keys */
+.fy-filter { position: relative; display: block; width: 280px; max-width: 100%; }
+.fy-filter > .fy-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--ink-muted); pointer-events: none; }
+.fy-filter > .fy-input { padding-left: 34px; padding-right: 72px; }
+.fy-filter > span { display: flex; gap: 4px; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 
 /* Text cut off with an ellipsis, such as a long file name; give the element a title with the full text */
 .fy-truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -50,16 +69,31 @@
 /* Breadcrumbs */
 .fy-crumbs { display: flex; align-items: center; gap: var(--space-1); min-width: 0; font-size: 16px; line-height: 24px; }
 .fy-crumbs a, .fy-crumbs [aria-current] { flex: 0 1 auto; min-width: 3em; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fy-crumbs .fy-sep, .fy-crumbs > :first-child { flex: none; }
+/* The shown folder gets the room; the folders above it are cut off first */
+.fy-crumbs > a { flex-shrink: 3; }
+.fy-crumbs .fy-sep { flex: none; }
+/* A name of a few letters can be narrower than the minimum width, which would leave a gap after it; it is never cut off instead */
+.fy-crumbs > [data-short] { flex: none; min-width: 0; }
 .fy-crumbs a { color: var(--ink-muted); text-decoration: none; padding: 2px 6px; border-radius: var(--radius-md); }
 .fy-crumbs a:hover { background: var(--surface-100); color: var(--ink); }
 .fy-crumbs [aria-current] { font-weight: 600; color: var(--ink); padding: 2px 6px; }
 .fy-crumbs .fy-sep { color: var(--ink-muted); }
+/* A path that is the page's title: as big as the other titles, its text on the same line at the left */
+.fy-crumbs--title { font-size: 22px; line-height: 28px; margin-left: -6px; }
+.fy-crumbs--title > a { max-width: 240px; }
+.fy-crumbs--title > h1 { margin: 0; font-size: inherit; line-height: inherit; }
+.fy-crumbs--title > [aria-current] { min-width: 5em; max-width: none; }
+.fy-crumbs__more { position: relative; flex: none; }
+.fy-crumbs__more > .fy-btn { width: 36px; height: 32px; padding: 0; font-size: inherit; font-weight: 400; color: var(--ink-muted); }
+.fy-crumbs__more > .fy-menu { top: calc(100% + 4px); left: 0; width: 280px; font-size: 14px; line-height: 20px; }
+.fy-crumbs__more [role="menuitem"] { max-width: none; }
+.fy-crumbs__more [role="menuitem"] .fy-icon { color: var(--primary); }
 
 /* File list */
 .fy-files { width: 100%; border-collapse: collapse; }
 .fy-files th { text-align: left; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); padding: 8px var(--space-3); border-bottom: 1px solid var(--border); }
 .fy-files td { height: var(--row-height); padding: 0 var(--space-3); border-bottom: 1px solid var(--border); font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
+.fy-files tbody tr:last-child td { border-bottom: 0; }
 /* max-width: 0 makes the name column take only the space left, so a long name is cut off instead of widening the table */
 .fy-files td.fy-name { font-size: 14px; color: var(--ink); width: 100%; max-width: 0; }
 .fy-files .fy-name span { display: inline-flex; align-items: center; gap: var(--space-2); }
@@ -71,12 +105,27 @@
 .fy-files tr:hover td { background: var(--surface-50); }
 .fy-files tr[aria-selected="true"] td { background: var(--primary-subtle); }
 .fy-files .fy-folder { color: var(--primary); }
-.fy-files .fy-check { width: 16px; height: 16px; accent-color: var(--primary); }
+.fy-files :is(td, th):has(> .fy-check) { line-height: 0; }
 .fy-files .fy-name a { color: inherit; text-decoration: none; }
 .fy-files .fy-name a:hover { text-decoration: underline; }
-/* Where files dragged in from the desktop can be dropped */
-.fy-dropzone { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); color: var(--ink-muted); }
-.fy-dropzone[data-active] { border-color: var(--primary); background: var(--primary-subtle); color: var(--ink); }
+/* Covers a list (.fy-droptarget) while files from the desktop are dragged over the page. The label is centered in the
+   list, in a long one in the part that is in view */
+.fy-droptarget { position: relative; min-height: 240px; }
+.fy-dropoverlay { position: absolute; inset: 0; z-index: 2; border: 2px dashed var(--primary); border-radius: var(--radius-md); background: color-mix(in srgb, var(--primary-subtle) 90%, transparent); pointer-events: none; }
+.fy-empty > .fy-dropoverlay { background: var(--primary-subtle); }
+.fy-dropoverlay__label { position: sticky; top: 0; height: min(100%, 100vh - var(--topbar-height) - 2 * var(--space-6)); padding: var(--space-4); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; }
+.fy-dropoverlay__label > .fy-truncate { max-width: 100%; }
+.fy-dropoverlay__icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--radius-full); background: var(--primary); color: var(--on-primary); }
+.fy-dropoverlay__icon .fy-icon { width: 28px; height: 28px; }
+
+/* The row above a list: actions for the selected rows on the left (icons only where the labels do not fit), the filter on the right */
+.fy-listbar { container-type: inline-size; display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-height); }
+.fy-listbar__actions { display: flex; gap: var(--space-3); flex: none; }
+.fy-listbar > .fy-filter { margin-left: auto; min-width: 0; }
+@container (max-width: 800px) {
+  .fy-listbar__actions .fy-btn { width: var(--control-height); padding: 0; }
+  .fy-listbar__label { display: none; }
+}
 
 /* Empty state: a centered icon with a title and one line of help, in place of an empty list */
 .fy-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-12) var(--space-4); text-align: center; color: var(--ink-muted); }
@@ -84,10 +133,6 @@
 .fy-empty__icon .fy-icon { width: 28px; height: 28px; }
 .fy-empty__title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--ink); }
 .fy-empty p { margin: 0; max-width: 420px; }
-/* An empty folder that takes dropped files looks like the drop zone */
-.fy-empty--drop { border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); }
-.fy-empty--drop[data-active] { border-color: var(--primary); background: var(--primary-subtle); color: var(--ink); }
-.fy-empty--drop[data-active] .fy-empty__icon { background: var(--surface-0); color: var(--primary); }
 
 /* Upload progress (tus) */
 .fy-upload { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
@@ -130,7 +175,7 @@
 .fy-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: var(--radius-full); background: var(--surface-0); transition: left .15s; }
 .fy-toggle:checked { background: var(--primary); }
 .fy-toggle:checked::after { left: 18px; }
-.fy-seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--border-strong); border-radius: var(--radius-md); overflow: hidden; }
+.fy-seg { display: inline-flex; height: var(--control-height); align-self: flex-start; border: 1px solid var(--border-strong); border-radius: var(--radius-md); overflow: hidden; }
 .fy-seg button { font: inherit; border: 0; background: var(--surface-0); color: var(--ink); padding: 6px var(--space-3); cursor: pointer; }
 .fy-seg button + button { border-left: 1px solid var(--border-strong); }
 .fy-seg button[aria-pressed="true"] { background: var(--primary-subtle); color: var(--ink); font-weight: 600; }
@@ -159,6 +204,8 @@
 .fy-shell__bar:has(> .fy-crumbs) { flex-wrap: wrap; }
 .fy-shell__bar > .fy-crumbs { flex: 1 1 0; min-width: min(240px, 100%); }
 .fy-shell__bar > :not(.fy-crumbs) { flex: none; }
+/* Buttons next to each other are as far apart as from the row below */
+.fy-shell__bar > .fy-row { gap: var(--space-3); }
 .fy-avatar { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--surface-100); color: var(--ink); font-size: 12px; font-weight: 600; }
 /* The signed-in person at the bottom of the sidebar: a ring of used storage around the initials; opens the account menu upwards */
 .fy-account { position: relative; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
@@ -193,7 +240,7 @@
 .fy-shell__search .fy-input { padding-left: 38px; padding-right: 72px; }
 .fy-shell__searchicon { position: absolute; left: var(--space-3); top: calc(var(--control-height) / 2); transform: translateY(-50%); color: var(--ink-muted); pointer-events: none; }
 /* The keyboard shortcut, inside the field while it is empty and not focused */
-.fy-kbd { font-family: var(--font-sans); font-size: 12px; line-height: 16px; color: var(--ink-muted); background: var(--surface-50); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1px 6px; }
+.fy-kbd, .fy-filter kbd { font-family: var(--font-sans); font-size: 12px; line-height: 16px; color: var(--ink-muted); background: var(--surface-50); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1px 6px; }
 .fy-shell__shortcut { display: flex; gap: 4px; position: absolute; right: var(--space-2); top: calc(var(--control-height) / 2); transform: translateY(-50%); pointer-events: none; }
 .fy-shell__search .fy-input:is(:focus, :not(:placeholder-shown)) ~ .fy-shell__shortcut { display: none; }
 .fy-search__results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; margin: 0; padding: var(--space-1); list-style: none; max-height: 400px; overflow-y: auto; background: var(--surface-0); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); }
