@@ -84,10 +84,10 @@ class FolderDialog extends LitElement {
           <table class="fy-files">
             <tbody>
               ${this._folders.map(folder => html`
-                <tr>
+                <tr style="cursor: pointer" @click=${e => { e.preventDefault(); this._open(folder.id); }}>
                   <td class="fy-name">
                     <span><span class="fy-folder">${icon(icons.folder)}</span>
-                    <a class="fy-truncate" href="#" style="color: inherit" title=${folder.name} @click=${e => { e.preventDefault(); this._open(folder.id); }}>${folder.name}</a></span>
+                    <a class="fy-truncate" href="#" style="color: inherit" title=${folder.name}>${folder.name}</a></span>
                   </td>
                 </tr>`)}
             </tbody>
