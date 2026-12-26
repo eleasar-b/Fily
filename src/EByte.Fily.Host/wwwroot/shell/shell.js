@@ -15,7 +15,8 @@ let loadingApp = null;
 const importedApps = new Set();
 const nav = document.getElementById("nav");
 // Tells screen readers about short confirmations such as "Copied".
-const announcer = Object.assign(document.createElement("div"), { role: "status", style: "position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)" });
+// Pinned to the top: at its natural place below the full-height shell it would make the page scroll by a pixel.
+const announcer = Object.assign(document.createElement("div"), { role: "status", style: "position: absolute; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)" });
 document.body.append(announcer);
 const checkPath = "M5 12.5l4.5 4.5L19 7.5";
 const copiedButtons = new WeakMap();

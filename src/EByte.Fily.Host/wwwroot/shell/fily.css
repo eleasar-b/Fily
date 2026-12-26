@@ -136,7 +136,7 @@
 .fy-seg button[aria-pressed="true"] { background: var(--primary-subtle); color: var(--ink); font-weight: 600; }
 
 /* App shell */
-.fy-shell { display: grid; grid-template-columns: var(--sidebar-width) 1fr; grid-template-rows: var(--topbar-height) 1fr; height: 100%; min-height: 480px; }
+.fy-shell { display: grid; grid-template-columns: var(--sidebar-width) 1fr; grid-template-rows: var(--topbar-height) 1fr; height: 100%; }
 .fy-shell__brand { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); background: var(--surface-50); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); font-weight: 600; font-size: 16px; }
 .fy-shell__brand b { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: var(--primary); color: var(--on-primary); font-size: 15px; }
 .fy-shell__top { display: grid; grid-template-columns: 1fr minmax(0, 420px) 1fr; align-items: center; gap: var(--space-3); padding: 0 var(--space-6); border-bottom: 1px solid var(--border); }
