@@ -42,7 +42,7 @@ class SharePage extends LitElement {
         await this._loadFolder();
       }
     } catch (error) {
-      this._error = error.status === 404 ? "This link does not exist or has expired. Ask the person who sent it for a new one." : error.message;
+      this._error = error.message;
     }
   }
 

@@ -20,6 +20,9 @@ internal static class HostProblems
     /// <summary>A custom quota has no number of bytes.</summary>
     public static readonly ProblemType QuotaBytes = new ProblemType("fily.quota-bytes", 400, "A custom quota needs a size of zero or more.");
 
+    /// <summary>An upload sent more than it announced.</summary>
+    public static readonly ProblemType UploadTooLong = new ProblemType("fily.upload-too-long", 400, "The upload is longer than announced.");
+
     /// <summary>An infrastructure plug-in cannot be loaded or unloaded while Fily runs.</summary>
     public static readonly ProblemType InfrastructurePlugin = new ProblemType("fily.infrastructure-plugin", 409, "Infrastructure plug-ins are always loaded; a new version needs a restart.");
 

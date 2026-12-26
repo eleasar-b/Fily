@@ -34,7 +34,7 @@ public sealed class ZipDownloadTests
         Assert.Equal("download.zip", selectionName);
         Assert.Equal(5, folder.Count);
         Assert.Equal("Docs.zip", folderName);
-        Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+        await ProblemTests.AssertProblemAsync(none, 400, "fily.invalid-input");
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 

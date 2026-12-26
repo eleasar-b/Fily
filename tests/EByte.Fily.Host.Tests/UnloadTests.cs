@@ -41,6 +41,14 @@ public sealed class UnloadTests
             Assert.Equal(HttpStatusCode.NoContent, renamed.StatusCode);
         }
 
+        // Errors carry problem types that the plug-in declares; the host must not keep them.
+        using (var badName = await httpClient.PatchAsJsonAsync($"/api/files/{file.Id}", new { name = "a/b" }))
+        using (var badUpload = await httpClient.SendAsync(TusTestClient.CreateUploadRequest("a/b", 1, null)))
+        {
+            await ProblemTests.AssertProblemAsync(badName, 400, "fily.invalid-input");
+            await ProblemTests.AssertProblemAsync(badUpload, 400, "fily.invalid-input");
+        }
+
         await FileOperationTests.DeleteAsync(httpClient, file.Id);
         Assert.Single((await httpClient.GetFromJsonAsync<TrashItemResponse[]>("/api/files/trash"))!);
         using (var restored = await httpClient.PostAsync($"/api/files/trash/{file.Id}/restore", null))

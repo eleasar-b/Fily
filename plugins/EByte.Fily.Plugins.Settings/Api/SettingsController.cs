@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Problems;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -25,7 +26,7 @@ public sealed class SettingsController : ControllerBase
     {
         if (!HttpContext.GetUserAccount().IsAdmin)
         {
-            return StatusCode(StatusCodes.Status403Forbidden);
+            throw new ProblemException(FilyProblems.Forbidden);
         }
 
         return Ok(_settingsService.GetSections());
@@ -35,17 +36,17 @@ public sealed class SettingsController : ControllerBase
     /// <param name="section">The configuration section, such as <c>Fily:S3Blobs</c>.</param>
     /// <param name="saveSettingsRequest">The new values.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns>204; 400 with the problems, each with the <c>keys</c> of its settings and a <c>message</c>; 403 for people who are not administrators.</returns>
+    /// <returns>204; 400 with an entry in <c>errors</c> for each setting that is wrong, its key as the <c>field</c>; 403 for people who are not administrators.</returns>
     [HttpPut("{section}")]
     public async Task<IActionResult> SaveSettings(string section, SaveSettingsRequest saveSettingsRequest, CancellationToken cancellationToken)
     {
         var userAccount = HttpContext.GetUserAccount();
         if (!userAccount.IsAdmin)
         {
-            return StatusCode(StatusCodes.Status403Forbidden);
+            throw new ProblemException(FilyProblems.Forbidden);
         }
 
-        var problems = await _settingsService.SaveAsync(section, saveSettingsRequest.Values, userAccount, cancellationToken);
-        return problems.Count > 0 ? BadRequest(problems) : NoContent();
+        await _settingsService.SaveAsync(section, saveSettingsRequest.Values, userAccount, cancellationToken);
+        return NoContent();
     }
 }

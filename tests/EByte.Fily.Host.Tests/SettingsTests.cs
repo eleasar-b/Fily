@@ -123,15 +123,15 @@ public sealed class SettingsTests : IDisposable
         // Each problem names the settings it is about, so the page shows it under those fields.
         using (var response = await admin.PutAsJsonAsync("/api/settings/" + Section, new { values = new Dictionary<string, string?> { ["Fily:SettingsProbe:Limit"] = "8", ["Fily:SettingsProbe:MaxLimit"] = "6" } }))
         {
-            var problem = Assert.Single((await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
-            Assert.Equal(["Fily:SettingsProbe:Limit", "Fily:SettingsProbe:MaxLimit"], problem.GetProperty("keys").EnumerateArray().Select(k => k.GetString()));
+            var fieldProblems = (await ProblemTests.AssertProblemAsync(response, 400, "fily.invalid-input")).GetProperty("errors").EnumerateArray();
+            Assert.Equal(["Fily:SettingsProbe:Limit", "Fily:SettingsProbe:MaxLimit"], fieldProblems.Select(p => p.GetProperty("field").GetString()));
         }
 
         Assert.Empty(await LoadStoredAsync(filyTestServer));
         // The required API key is hidden while it is not used, so it does not block other values.
         await SaveAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = "Howdy" });
         using var notFound = await admin.PutAsJsonAsync("/api/settings/Fily:Nothing", new { values = new Dictionary<string, string?> { ["Fily:Nothing:A"] = "x" } });
-        Assert.Equal(HttpStatusCode.BadRequest, notFound.StatusCode);
+        await ProblemTests.AssertProblemAsync(notFound, 404, "fily.not-found");
     }
 
     /// <summary>Only administrators see and change settings.</summary>

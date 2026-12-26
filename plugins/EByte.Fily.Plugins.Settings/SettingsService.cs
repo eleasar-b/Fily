@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Plugins.Settings.Api;
 using EByte.Fily.Plugins.Settings.Storage;
@@ -45,23 +46,20 @@ public sealed class SettingsService
     /// <param name="values">The new values by configuration key; <see langword="null"/> resets one.</param>
     /// <param name="userAccount">Who saves them.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>Each problem with the settings it is about; empty when the values were saved.</returns>
-    public async Task<IReadOnlyList<SettingProblem>> SaveAsync(string section, IReadOnlyDictionary<string, string?> values, UserAccount userAccount, CancellationToken cancellationToken)
+    /// <returns>A task that completes when the values are saved.</returns>
+    /// <exception cref="ProblemException">There is no such section, or some values cannot be saved.</exception>
+    public async Task SaveAsync(string section, IReadOnlyDictionary<string, string?> values, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var settingsSection = _settingsLayer.Sections.FirstOrDefault(s => string.Equals(s.Section, section, StringComparison.OrdinalIgnoreCase));
-        if (settingsSection is null)
-        {
-            return [new SettingProblem([], $"There is no settings section {section}.")];
-        }
-
-        var problems = new List<SettingProblem>();
+        var settingsSection = _settingsLayer.Sections.FirstOrDefault(s => string.Equals(s.Section, section, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ProblemException(FilyProblems.NotFound);
+        var problems = new List<FieldProblem>();
         var changes = new Dictionary<SettingDefinition, string?>();
         foreach (var (key, value) in values)
         {
             var settingDefinition = settingsSection.Settings.FirstOrDefault(d => string.Equals(d.Key, key, StringComparison.OrdinalIgnoreCase));
             if (settingDefinition is null)
             {
-                problems.Add(new SettingProblem([key], $"{key} is not a setting of {settingsSection.Section}."));
+                problems.Add(new FieldProblem(key, SettingsProblems.UnknownSetting, new ProblemParameter("key", key)));
             }
             else if (settingDefinition.IsSecret && value == "")
             {
@@ -70,11 +68,15 @@ public sealed class SettingsService
             }
             else if (settingDefinition.IsBootstrap)
             {
-                problems.Add(new SettingProblem([settingDefinition.Key], $"{settingDefinition.Title} can only be set by the deployment, with {settingDefinition.Key.Replace(":", "__", StringComparison.Ordinal)}."));
+                problems.Add(new FieldProblem(
+                    settingDefinition.Key,
+                    SettingsProblems.DeploymentOnly,
+                    new ProblemParameter("title", settingDefinition.Title),
+                    new ProblemParameter("variable", settingDefinition.Key.Replace(":", "__", StringComparison.Ordinal))));
             }
             else if (_settingsLayer.Describe(settingDefinition.Key).LockedBy is { } lockedBy)
             {
-                problems.Add(new SettingProblem([settingDefinition.Key], $"{settingDefinition.Title} is set by {lockedBy}."));
+                problems.Add(new FieldProblem(settingDefinition.Key, SettingsProblems.Locked, new ProblemParameter("title", settingDefinition.Title), new ProblemParameter("source", lockedBy)));
             }
             else
             {
@@ -87,9 +89,14 @@ public sealed class SettingsService
             problems.AddRange(_settingsLayer.Validate(settingsSection.Section, changes.ToDictionary(c => c.Key.Key, c => c.Value)));
         }
 
-        if (problems.Count > 0 || changes.Count == 0)
+        if (problems.Count > 0)
         {
-            return problems;
+            throw new ProblemException([.. problems]);
+        }
+
+        if (changes.Count == 0)
+        {
+            return;
         }
 
         var saved = changes.Where(c => c.Value is not null)
@@ -99,7 +106,6 @@ public sealed class SettingsService
         var version = await _settingsStore.SaveAsync(saved, removed, userAccount.Name, cancellationToken);
         await _settingsSync.ReloadAsync(cancellationToken);
         await _eventBus.PublishAsync(SettingsSync.ChangedTopic, $"{{\"version\":{version}}}", cancellationToken);
-        return [];
     }
 
     private SettingFieldResponse ToField(SettingDefinition settingDefinition)

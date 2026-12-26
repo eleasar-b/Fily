@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Threading.RateLimiting;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Plugins.Files.Access;
 using Microsoft.AspNetCore.DataProtection;
@@ -11,12 +12,11 @@ namespace EByte.Fily.Plugins.Files.Sharing;
 
 /// <summary>
 /// Opens share links for anyone who has one, without sign-in. A link works while it has not expired and
-/// its creator may still share the node; otherwise it does not exist (<see cref="NodeNotFoundException"/>).
+/// its creator may still share the node; otherwise it does not exist (<see cref="FilesProblems.LinkNotFound"/>).
 /// A link with a password opens with an unlock ticket, which the visitor gets for the right password.
 /// </summary>
 public sealed class PublicShareService : IDisposable
 {
-    private const string NotFoundMessage = "This link does not exist or has expired.";
     private static readonly TimeSpan _unlockLifetime = TimeSpan.FromHours(12);
 
     private readonly IMetadataStore _metadataStore;
@@ -53,7 +53,7 @@ public sealed class PublicShareService : IDisposable
     /// <param name="unlockTicket">The visitor's unlock ticket, if they have one.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The shared node and whether the visitor must enter the password first.</returns>
-    /// <exception cref="NodeNotFoundException">The link does not work.</exception>
+    /// <exception cref="ProblemException">The link does not work.</exception>
     public async Task<PublicShare> GetShareAsync(string token, string? unlockTicket, CancellationToken cancellationToken)
     {
         var (shareLink, path, creator) = await ResolveAsync(token, cancellationToken);
@@ -65,9 +65,7 @@ public sealed class PublicShareService : IDisposable
     /// <param name="password">The password the visitor entered.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The ticket, valid for some hours and until the password changes.</returns>
-    /// <exception cref="NodeNotFoundException">The link does not work.</exception>
-    /// <exception cref="TooManyAttemptsException">The link got too many attempts lately.</exception>
-    /// <exception cref="ShareLinkLockedException">The password is wrong.</exception>
+    /// <exception cref="ProblemException">The link does not work. The link got too many attempts lately. The password is wrong.</exception>
     public async Task<string> UnlockAsync(string token, string password, CancellationToken cancellationToken)
     {
         var (shareLink, _, _) = await ResolveAsync(token, cancellationToken);
@@ -79,12 +77,12 @@ public sealed class PublicShareService : IDisposable
         using var rateLimitLease = _unlockRateLimiter.AttemptAcquire(token);
         if (!rateLimitLease.IsAcquired)
         {
-            throw new TooManyAttemptsException("Too many attempts. Wait a few minutes and try again.");
+            throw new ProblemException(FilesProblems.TooManyAttempts);
         }
 
         if (_passwordHasher.VerifyHashedPassword(shareLink, shareLink.PasswordHash, password) == PasswordVerificationResult.Failed)
         {
-            throw new ShareLinkLockedException("The password is wrong.");
+            throw new ProblemException(FilesProblems.WrongPassword);
         }
 
         return CreateTicket(shareLink);
@@ -96,8 +94,7 @@ public sealed class PublicShareService : IDisposable
     /// <param name="unlockTicket">The visitor's unlock ticket, if they have one.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The folder.</returns>
-    /// <exception cref="NodeNotFoundException">The link does not work, or there is no such folder in it.</exception>
-    /// <exception cref="ShareLinkLockedException">The visitor has not entered the password.</exception>
+    /// <exception cref="ProblemException">The link does not work, or there is no such folder in it. The visitor has not entered the password.</exception>
     public async Task<PublicFolder> GetFolderAsync(string token, Guid folderId, string? unlockTicket, CancellationToken cancellationToken)
     {
         var (path, start, grants, creator) = await GetNodeInLinkAsync(token, folderId, NodeKind.Folder, unlockTicket, cancellationToken);
@@ -125,8 +122,7 @@ public sealed class PublicShareService : IDisposable
     /// <param name="unlockTicket">The visitor's unlock ticket, if they have one.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The file and its content; the caller disposes the stream.</returns>
-    /// <exception cref="NodeNotFoundException">The link does not work, or there is no such file in it.</exception>
-    /// <exception cref="ShareLinkLockedException">The visitor has not entered the password.</exception>
+    /// <exception cref="ProblemException">The link does not work, or there is no such file in it. The visitor has not entered the password.</exception>
     public async Task<(Node File, Stream Content)> OpenFileAsync(string token, Guid fileId, string? unlockTicket, CancellationToken cancellationToken)
     {
         var file = (await GetNodeInLinkAsync(token, fileId, NodeKind.File, unlockTicket, cancellationToken)).Path[^1];
@@ -146,7 +142,7 @@ public sealed class PublicShareService : IDisposable
         var shareLink = await _shareLinkStore.GetAsync(token, cancellationToken);
         if (shareLink is null || shareLink.Expires <= _timeProvider.GetUtcNow())
         {
-            throw new NodeNotFoundException(NotFoundMessage);
+            throw new ProblemException(FilesProblems.LinkNotFound);
         }
 
         var path = await metadata.GetPathAsync(shareLink.NodeId, cancellationToken);
@@ -154,18 +150,18 @@ public sealed class PublicShareService : IDisposable
         {
             // The node is gone for good, so its link can never work again.
             await _shareLinkStore.RemoveByTokenAsync(shareLink.Token, cancellationToken);
-            throw new NodeNotFoundException(NotFoundMessage);
+            throw new ProblemException(FilesProblems.LinkNotFound);
         }
 
         var creator = await _userStore.GetUserAsync(shareLink.CreatedBy, cancellationToken);
         if (creator is null || creator.IsDisabled)
         {
-            throw new NodeNotFoundException(NotFoundMessage);
+            throw new ProblemException(FilesProblems.LinkNotFound);
         }
 
         var grants = path[^1].OwnerId == creator.Id ? [] : await metadata.GetGrantsAsync([.. path.Select(n => n.Id)], cancellationToken);
         return AccessResolver.Resolve(path, grants, creator) < AccessLevel.Share
-            ? throw new NodeNotFoundException(NotFoundMessage)
+            ? throw new ProblemException(FilesProblems.LinkNotFound)
             : (shareLink, path, creator);
     }
 
@@ -186,7 +182,7 @@ public sealed class PublicShareService : IDisposable
         var (shareLink, _, creator) = await ResolveAsync(token, cancellationToken);
         if (!IsUnlocked(shareLink, unlockTicket))
         {
-            throw new ShareLinkLockedException("Enter the link's password first.");
+            throw new ProblemException(FilesProblems.PasswordRequired);
         }
 
         var metadata = _metadataStore;
@@ -194,7 +190,7 @@ public sealed class PublicShareService : IDisposable
         var start = path.Select(n => n.Id).ToList().IndexOf(shareLink.NodeId);
         IReadOnlyList<Grant> grants = start < 0 || path[^1].OwnerId == creator.Id ? [] : await metadata.GetGrantsAsync([.. path.Select(n => n.Id)], cancellationToken);
         return start < 0 || (nodeKind is not null && path[^1].Kind != nodeKind) || AccessResolver.Resolve(path, grants, creator) < AccessLevel.Share
-            ? throw new NodeNotFoundException($"There is no {nodeKind?.ToString().ToLowerInvariant() ?? "folder or file"} with id {nodeId} in this link.")
+            ? throw new ProblemException(FilyProblems.NotFound)
             : (path, start, grants, creator);
     }
 

@@ -118,6 +118,7 @@ public sealed class UploadTests
 
         using var httpResponseMessage = await httpClient.SendAsync(httpRequestMessage);
 
-        Assert.Equal(HttpStatusCode.BadRequest, httpResponseMessage.StatusCode);
+        var fieldProblem = Assert.Single((await ProblemTests.AssertProblemAsync(httpResponseMessage, 400, "fily.invalid-input")).GetProperty("errors").EnumerateArray());
+        Assert.Equal(("filename", "files.name-missing"), (fieldProblem.GetProperty("field").GetString(), fieldProblem.GetProperty("code").GetString()));
     }
 }

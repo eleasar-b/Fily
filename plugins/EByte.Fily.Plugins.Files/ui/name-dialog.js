@@ -63,7 +63,7 @@ class NameDialog extends LitElement {
         this.dispatchEvent(new CustomEvent("saved"));
       } catch (error) {
         if (save === this._save) {
-          this._problem = error.status === 409 ? "This name is already taken. Choose another one." : error.message;
+          this._problem = error.message;
         }
       } finally {
         if (this._saving === save) {

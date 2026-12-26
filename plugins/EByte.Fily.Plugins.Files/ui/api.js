@@ -1,4 +1,5 @@
 // Calls to the Files plug-in's API below /api/files.
+import { problemText } from "./problem.js";
 
 async function request(path, init) {
   const response = await fetch(path.startsWith("/api/") ? path : `/api/files${path}`, init);
@@ -8,7 +9,7 @@ async function request(path, init) {
   }
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
-    throw Object.assign(new Error(problem?.detail ?? `${response.status} ${response.statusText}`), { status: response.status });
+    throw new Error(problemText(problem) ?? `${response.status} ${response.statusText}`);
   }
   if (init?.method) {
     // Most changes (copy, delete, restore, purge) change the storage the shell shows; the others cost one extra request.
