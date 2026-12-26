@@ -1,12 +1,13 @@
 import { LitElement, html } from "lit";
 import { live } from "lit/directives/live.js";
 import { formatDate, formatSize } from "./format.js";
-import { contentUrl, copyNode, createFolder, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode, zipUrl } from "./api.js";
+import { contentUrl, copyNode, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode, zipUrl } from "./api.js";
 import { folderName } from "./folder-path.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
 import "./access-dialog.js";
 import "./folder-dialog.js";
+import "./new-folder-dialog.js";
 import "./replace-dialog.js";
 import "./share-dialog.js";
 import "./upload-list.js";
@@ -18,7 +19,7 @@ const canShare = node => ["Share", "Manage"].includes(node?.access);
 const dragType = "application/x-fily-nodes";
 
 /**
- * The Files app: a folder with its files, its path, a filter, a new-folder form, uploads, the manage-access
+ * The Files app: a folder with its files, its path, a filter, uploads, the new-folder, manage-access
  * and share dialogs, and rename, move, copy and delete for the selected rows (moves also by dragging
  * rows onto a folder or a breadcrumb). Route: "" (the person's home folder) or "/{folderId}".
  */
@@ -28,7 +29,6 @@ class FilesApp extends LitElement {
     _path: { state: true },
     _children: { state: true },
     _error: { state: true },
-    _creating: { state: true },
     _loadedRoute: { state: true },
     _selected: { state: true },
     _renaming: { state: true },
@@ -48,7 +48,7 @@ class FilesApp extends LitElement {
     // Ctrl+F goes to the filter; pressed again while there, or with a dialog open, the browser's own find opens.
     this._onKey = e => {
       const input = this.renderRoot.querySelector(".fy-filter input");
-      const dialogOpen = [...this.renderRoot.querySelectorAll("fily-access-dialog, fily-share-dialog, fily-folder-dialog, fily-replace-dialog")]
+      const dialogOpen = [...this.renderRoot.querySelectorAll("fily-access-dialog, fily-share-dialog, fily-folder-dialog, fily-new-folder-dialog, fily-replace-dialog")]
         .some(d => d.renderRoot.querySelector("dialog[open]"));
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && input && !dialogOpen && this.shadowRoot.activeElement !== input) {
         e.preventDefault();
@@ -101,22 +101,8 @@ class FilesApp extends LitElement {
     }
   }
 
-  async _startCreating() {
-    this._creating = true;
-    await this.updateComplete;
-    this.renderRoot.querySelector("input[name=name]").focus();
-  }
-
-  async _createFolder(e) {
-    e.preventDefault();
-    const input = e.target.elements.name;
-    try {
-      await createFolder(this._folder.id, input.value.trim());
-      this._creating = false;
-      await this._load();
-    } catch (error) {
-      this._error = error.message;
-    }
+  _newFolder() {
+    this.renderRoot.querySelector("fily-new-folder-dialog").open(this._folder.id);
   }
 
   _pickFiles() {
@@ -381,7 +367,7 @@ class FilesApp extends LitElement {
               <button class="fy-btn fy-btn--secondary fy-btn--icon" aria-label="Share this folder" title="Share this folder" @click=${() => this._share(this._folder)}>${icon(icons.link)}</button>` : null}
             ${this._folder?.access === "Manage" && this._folder.parentId ? html`
               <button class="fy-btn fy-btn--secondary fy-btn--icon" aria-label="Manage access to this folder" title="Manage access to this folder" @click=${() => this._manageAccess(this._folder)}>${icon(icons.people)}</button>` : null}
-            <button class="fy-btn fy-btn--secondary" @click=${this._startCreating} ?disabled=${!canWrite(this._folder)}>
+            <button class="fy-btn fy-btn--secondary" @click=${this._newFolder} ?disabled=${!canWrite(this._folder)}>
               ${icon(icons.plus)}New folder
             </button>
             <button class="fy-btn fy-btn--primary" @click=${this._pickFiles} ?disabled=${!canWrite(this._folder)}>
@@ -391,12 +377,6 @@ class FilesApp extends LitElement {
           <input type="file" multiple hidden @change=${this._filesPicked}>
         </div>
         ${this._error ? html`<p class="fy-help" style="color: var(--danger)" role="alert">${this._error}</p>` : null}
-        ${this._creating ? html`
-          <form class="fy-row" @submit=${this._createFolder}>
-            <input class="fy-input" style="max-width: 320px" name="name" aria-label="Folder name" placeholder="Folder name" required maxlength="255">
-            <button class="fy-btn fy-btn--primary" ?disabled=${!canWrite(this._folder)}>Create</button>
-            <button class="fy-btn fy-btn--ghost" type="button" @click=${() => { this._creating = false; }}>Cancel</button>
-          </form>` : null}
         <!-- The upload panel floats, so its element must not take a gap of the stack. -->
         <fily-upload-list style="display: contents" @uploaded=${this._load}></fily-upload-list>
         ${this._loadedRoute === undefined ? null : this._folder && this._children.length === 0 ? html`
@@ -439,6 +419,7 @@ class FilesApp extends LitElement {
         <fily-access-dialog></fily-access-dialog>
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
         <fily-folder-dialog></fily-folder-dialog>
+        <fily-new-folder-dialog @created=${this._load}></fily-new-folder-dialog>
         <fily-replace-dialog></fily-replace-dialog>
       </div>`;
   }

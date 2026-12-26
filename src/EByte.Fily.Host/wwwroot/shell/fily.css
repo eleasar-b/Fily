@@ -34,6 +34,9 @@
 .fy-help { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
 .fy-field--error .fy-input { border-color: var(--danger); }
 .fy-field--error .fy-help { color: var(--danger); }
+/* Icon and message below a field; one line stays free without a message, so a dialog does not jump when one appears */
+.fy-field__problem { display: flex; gap: 6px; min-height: 18px; }
+.fy-field__problem .fy-icon { width: 14px; height: 14px; flex: none; margin-top: 2px; }
 
 /* Checkbox: empty, checked (check mark) or indeterminate (dash, for some of a list) */
 .fy-check { appearance: none; display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--border-strong); border-radius: 5px; background: transparent; cursor: pointer; transition: background-color .12s, border-color .12s; }
