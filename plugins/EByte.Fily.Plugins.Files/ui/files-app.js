@@ -1,14 +1,13 @@
 import { LitElement, html } from "lit";
 import { live } from "lit/directives/live.js";
 import { formatDate, formatSize } from "./format.js";
-import { contentUrl, copyNode, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode, zipUrl } from "./api.js";
+import { contentUrl, copyNode, createFolder, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode, zipUrl } from "./api.js";
 import { folderName } from "./folder-path.js";
 import { icons } from "./icons.js";
-import { problemLine, refusedProblem, typedProblem } from "./name-problem.js";
 import { icon } from "./svg-icon.js";
 import "./access-dialog.js";
 import "./folder-dialog.js";
-import "./new-folder-dialog.js";
+import "./name-dialog.js";
 import "./replace-dialog.js";
 import "./share-dialog.js";
 import "./upload-list.js";
@@ -20,7 +19,7 @@ const canShare = node => ["Share", "Manage"].includes(node?.access);
 const dragType = "application/x-fily-nodes";
 
 /**
- * The Files app: a folder with its files, its path, a filter, uploads, the new-folder, manage-access
+ * The Files app: a folder with its files, its path, a filter, uploads, the name, manage-access
  * and share dialogs, and rename, move, copy and delete for the selected rows (moves also by dragging
  * rows onto a folder or a breadcrumb). Route: "" (the person's home folder) or "/{folderId}".
  */
@@ -32,8 +31,6 @@ class FilesApp extends LitElement {
     _error: { state: true },
     _loadedRoute: { state: true },
     _selected: { state: true },
-    _renaming: { state: true },
-    _renameProblem: { state: true },
     _dropTarget: { state: true },
     _busy: { state: true },
     _dropping: { state: true },
@@ -50,7 +47,7 @@ class FilesApp extends LitElement {
     // Ctrl+F goes to the filter; pressed again while there, or with a dialog open, the browser's own find opens.
     this._onKey = e => {
       const input = this.renderRoot.querySelector(".fy-filter input");
-      const dialogOpen = [...this.renderRoot.querySelectorAll("fily-access-dialog, fily-share-dialog, fily-folder-dialog, fily-new-folder-dialog, fily-replace-dialog")]
+      const dialogOpen = [...this.renderRoot.querySelectorAll("fily-access-dialog, fily-share-dialog, fily-folder-dialog, fily-name-dialog, fily-replace-dialog")]
         .some(d => d.renderRoot.querySelector("dialog[open]"));
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && input && !dialogOpen && this.shadowRoot.activeElement !== input) {
         e.preventDefault();
@@ -91,7 +88,7 @@ class FilesApp extends LitElement {
       // A later navigation won the race: its load shows its own folder.
       if (route === this.route) {
         if (route !== this._loadedRoute) {
-          [this._selected, this._renaming, this._query] = [new Set(), null, ""];
+          [this._selected, this._query] = [new Set(), ""];
         }
         [this._path, this._children, this._error, this._loadedRoute] = [path, children, null, route];
         this._dropHiddenFromSelection();
@@ -104,7 +101,8 @@ class FilesApp extends LitElement {
   }
 
   _newFolder() {
-    this.renderRoot.querySelector("fily-new-folder-dialog").open(this._folder.id);
+    const folderId = this._folder.id;
+    this.renderRoot.querySelector("fily-name-dialog").open({ title: "New folder", action: "Create", save: name => createFolder(folderId, name) });
   }
 
   _pickFiles() {
@@ -192,40 +190,17 @@ class FilesApp extends LitElement {
     }
   }
 
-  async _startRenaming() {
-    [this._renaming, this._renameProblem] = [this._selectedNodes[0].id, null];
-    await this.updateComplete;
-    const input = this.renderRoot.querySelector("input[name=rename]");
-    input.focus();
-    // Select the name without its extension, as file managers do.
-    const dot = input.value.lastIndexOf(".");
-    input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
-  }
-
-  async _rename(e, node) {
-    e.preventDefault();
-    const name = e.target.elements.rename.value.trim();
-    if (name === node.name) {
-      this._renaming = null;
-      return;
-    }
-
-    this._renameProblem = name ? typedProblem(name) : "Enter a name.";
-    if (this._renameProblem || this._busy) {
-      return;
-    }
-
-    this._busy = true;
-    try {
-      await moveNode(node.id, { name });
-      this._renaming = null;
-      await this._load();
-    } catch (error) {
-      // Without the field, left meanwhile, the page itself has to say it.
-      this[this._renaming === node.id ? "_renameProblem" : "_error"] = refusedProblem(error);
-    } finally {
-      this._busy = false;
-    }
+  _rename() {
+    const { id, name, kind } = this._selectedNodes[0];
+    // Select a file's name without its extension, as file managers do.
+    const dot = kind === "File" ? name.lastIndexOf(".") : -1;
+    this.renderRoot.querySelector("fily-name-dialog").open({
+      title: html`Rename “<span class="fy-truncate" title=${name}>${name}</span>”`,
+      action: "Rename",
+      name,
+      selected: dot > 0 ? dot : name.length,
+      save: newName => moveNode(id, { name: newName }),
+    });
   }
 
   async _moveOrCopy(copy) {
@@ -319,7 +294,7 @@ class FilesApp extends LitElement {
       <button class="fy-btn fy-btn--${style}" aria-label=${label} title=${label} ?disabled=${!enabled} @click=${action}>${icon(path)}<span class="fy-listbar__label">${label}</span></button>`;
     return html`
       <div class="fy-listbar__actions" role="toolbar" aria-label="${nodes.length} selected">
-        ${button("Rename", icons.rename, removable && nodes.length === 1, this._startRenaming)}
+        ${button("Rename", icons.rename, removable && nodes.length === 1, this._rename)}
         ${button("Move", icons.move, removable, () => this._moveOrCopy(false))}
         ${button("Copy", icons.copy, !this._busy, () => this._moveOrCopy(true))}
         <a class="fy-btn fy-btn--secondary" style="text-decoration: none" download aria-label="Download" title="Download"
@@ -350,16 +325,6 @@ class FilesApp extends LitElement {
   }
 
   _nameCell(node) {
-    if (this._renaming === node.id) {
-      return html`
-        <form class="fy-field ${this._renameProblem ? "fy-field--error" : ""}" style=${this._renameProblem ? "padding: var(--space-2) 0" : ""} novalidate @submit=${e => this._rename(e, node)}>
-          <input class="fy-input" style="max-width: 320px" name="rename" aria-label="New name for ${node.name}" maxlength="255" .value=${node.name}
-            aria-invalid=${this._renameProblem ? "true" : "false"} aria-describedby="problem" @input=${e => { this._renameProblem = typedProblem(e.target.value); }}
-            @keydown=${e => { if (e.key === "Escape") { this._renaming = null; } }} @blur=${() => { this._renaming = null; }}>
-          ${this._renameProblem ? problemLine(this._renameProblem) : null}
-        </form>`;
-    }
-
     return html`
       ${node.kind === "Folder"
         ? html`<span><span class="fy-folder">${icon(icons.folder)}</span><a class="fy-truncate" href="/files/${node.id}" title=${node.name}>${node.name}</a>${this._badge(node)}</span>`
@@ -440,7 +405,7 @@ class FilesApp extends LitElement {
         <fily-access-dialog></fily-access-dialog>
         <fily-share-dialog @changed=${this._load}></fily-share-dialog>
         <fily-folder-dialog></fily-folder-dialog>
-        <fily-new-folder-dialog @created=${this._load}></fily-new-folder-dialog>
+        <fily-name-dialog @saved=${this._load}></fily-name-dialog>
         <fily-replace-dialog></fily-replace-dialog>
       </div>`;
   }
