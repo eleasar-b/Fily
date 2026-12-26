@@ -8,7 +8,7 @@ const documentUrl = "/api/apidocs/openapi.json";
 const pageStyles = new CSSStyleSheet();
 pageStyles.replaceSync(`
   :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-  iframe { flex: 1; min-height: 480px; width: 100%; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-0); }
+  iframe { flex: 1; min-height: 240px; width: 100%; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-0); }
 `);
 
 function element(name, properties = {}, ...children) {
