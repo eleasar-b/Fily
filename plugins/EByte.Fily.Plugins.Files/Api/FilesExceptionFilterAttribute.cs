@@ -26,8 +26,16 @@ internal sealed class FilesExceptionFilterAttribute : ExceptionFilterAttribute
         };
         if (statusCode is not null)
         {
-            var problemDetails = new ProblemDetails { Status = statusCode, Detail = context.Exception.Message };
+            var problemDetails = new ProblemDetails { Status = statusCode, Detail = GetDetail(context.Exception) };
             context.Result = new ObjectResult(problemDetails) { StatusCode = statusCode };
         }
+    }
+
+    /// <summary>The exception's message, without the parameter name that .NET appends to an <see cref="ArgumentException"/>'s: people read it.</summary>
+    private static string GetDetail(Exception exception)
+    {
+        var message = exception.Message;
+        var suffix = exception is ArgumentException { ParamName: { } paramName } ? $" (Parameter '{paramName}')" : string.Empty;
+        return message.EndsWith(suffix, StringComparison.Ordinal) ? message[..^suffix.Length] : message;
     }
 }

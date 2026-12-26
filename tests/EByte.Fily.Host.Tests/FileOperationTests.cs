@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using EByte.Fily.Host.Storage;
 using EByte.Fily.Host.Tests.Fakes;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -32,6 +33,8 @@ public sealed class FileOperationTests
         Assert.Equal(HttpStatusCode.NoContent, moved.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, intoItself.StatusCode);
+        // People read the detail, so it must not name the .NET parameter.
+        Assert.Equal("A folder cannot move into itself or into a folder below it.", (await intoItself.Content.ReadFromJsonAsync<ProblemDetails>())!.Detail);
         Assert.Equal(HttpStatusCode.BadRequest, home.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, badName.StatusCode);
         Assert.Empty((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{photos.Id}/children"))!);

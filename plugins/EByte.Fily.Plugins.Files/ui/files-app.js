@@ -210,6 +210,7 @@ class FilesApp extends LitElement {
       title: html`${copy ? "Copy" : "Move"} ${what} to`,
       action: copy ? "Copy here" : "Move here",
       folderId: this._folder.id,
+      blockedIds: nodes.map(n => n.id),
     });
     if (folderId) {
       await this._forEach(nodes, n => (copy ? copyNode(n.id, folderId) : moveNode(n.id, { parentId: folderId })));

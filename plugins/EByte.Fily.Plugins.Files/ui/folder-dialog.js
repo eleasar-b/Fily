@@ -8,7 +8,7 @@ const canWrite = node => ["Write", "Share", "Manage"].includes(node?.access);
 
 /**
  * Lets the person pick a folder to move or copy into. Open it with
- * pick({ title, action, folderId }); it resolves to the chosen folder's id, or null if cancelled.
+ * pick({ title, action, folderId, blockedIds }); it resolves to the chosen folder's id, or null if cancelled.
  */
 class FolderDialog extends LitElement {
   static properties = {
@@ -17,6 +17,7 @@ class FolderDialog extends LitElement {
     _path: { state: true },
     _folders: { state: true },
     _error: { state: true },
+    _blockedIds: { state: true },
   };
 
   constructor() {
@@ -31,8 +32,8 @@ class FolderDialog extends LitElement {
     this.shadowRoot.adoptedStyleSheets = [window.fily.styles];
   }
 
-  async pick({ title, action, folderId }) {
-    [this._title, this._action, this._path, this._folders, this._error] = [title, action, [], [], null];
+  async pick({ title, action, folderId, blockedIds }) {
+    [this._title, this._action, this._path, this._folders, this._error, this._blockedIds] = [title, action, [], [], null, blockedIds];
     await this.updateComplete;
     const dialog = this.renderRoot.querySelector("dialog");
     dialog.returnValue = "";
@@ -84,7 +85,12 @@ class FolderDialog extends LitElement {
             </div>` : html`
           <table class="fy-files">
             <tbody>
-              ${this._folders.map(folder => html`
+              ${this._folders.map(folder => this._blockedIds.includes(folder.id) ? html`
+                <tr aria-disabled="true" style="cursor: not-allowed; opacity: .45" title="A folder can’t go into itself">
+                  <td class="fy-name">
+                    <span><span class="fy-folder">${icon(icons.folder)}</span><span class="fy-truncate">${folder.name}</span></span>
+                  </td>
+                </tr>` : html`
                 <tr style="cursor: pointer" @click=${e => { e.preventDefault(); this._open(folder.id); }}>
                   <td class="fy-name">
                     <span><span class="fy-folder">${icon(icons.folder)}</span>
