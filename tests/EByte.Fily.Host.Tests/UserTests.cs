@@ -257,12 +257,14 @@ public sealed class UserTests
 
         using var disabled = await admin.PostAsync($"/api/admin/users/{adaId}/disable", null);
         using var adaWhileDisabled = await ada.GetAsync("/api/me");
+        using var adaOpensAPage = await ada.GetAsync("/files");
         using var selfDisabled = await admin.PostAsync($"/api/admin/users/{adminId}/disable", null);
         using var enabled = await admin.PostAsync($"/api/admin/users/{adaId}/enable", null);
         using var adaAfterwards = await ada.GetAsync("/api/me");
 
         Assert.True((await disabled.Content.ReadFromJsonAsync<AdminUserResponse>())!.IsDisabled);
-        Assert.Equal(HttpStatusCode.Forbidden, adaWhileDisabled.StatusCode);
+        await ProblemTests.AssertProblemAsync(adaWhileDisabled, 403, "fily.account-disabled");
+        Assert.Equal((HttpStatusCode.Forbidden, "Your Fily account is disabled. Ask an administrator to enable it."), (adaOpensAPage.StatusCode, await adaOpensAPage.Content.ReadAsStringAsync()));
         Assert.Equal(HttpStatusCode.BadRequest, selfDisabled.StatusCode);
         Assert.False((await enabled.Content.ReadFromJsonAsync<AdminUserResponse>())!.IsDisabled);
         Assert.Equal(HttpStatusCode.OK, adaAfterwards.StatusCode);

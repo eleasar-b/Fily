@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Contracts.Search;
+using EByte.Fily.Host.Problems;
 using EByte.Splicer;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,7 +34,7 @@ internal sealed class SearchController(PluginHost pluginHost, ILogger<SearchCont
         var text = q?.Trim();
         if (string.IsNullOrEmpty(text) || text.Length > MaxTextLength)
         {
-            return Problem($"Search for 1 to {MaxTextLength} characters.", statusCode: StatusCodes.Status400BadRequest);
+            throw new ProblemException(new FieldProblem("q", HostProblems.SearchTextLength, new ProblemParameter("max", MaxTextLength)));
         }
 
         var searchProviders = HttpContext.RequestServices.GetServices<ISearchProvider>().Concat(pluginHost.GetServices<ISearchProvider>()).ToList();

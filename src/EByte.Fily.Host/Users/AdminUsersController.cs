@@ -1,6 +1,8 @@
 using System.Globalization;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Problems;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EByte.Fily.Host.Users;
@@ -48,9 +50,14 @@ internal sealed class AdminUsersController : ControllerBase
     public async Task<ActionResult<AdminUserPage>> GetUsersAsync(UserSegment? segment, string? q, string? cursor, int? limit, CancellationToken cancellationToken)
     {
         var offset = 0;
-        if ((cursor is not null && !int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out offset)) || limit is < 1 or > MaxPageSize)
+        if (cursor is not null && !int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out offset))
         {
-            return Problem($"cursor must be one from an earlier page, and limit 1 to {MaxPageSize}.", statusCode: StatusCodes.Status400BadRequest);
+            throw new ProblemException(new FieldProblem("cursor", FilyProblems.InvalidValue));
+        }
+
+        if (limit is < 1 or > MaxPageSize)
+        {
+            throw new ProblemException(new FieldProblem("limit", HostProblems.PageSize, new ProblemParameter("max", MaxPageSize)));
         }
 
         var query = q?.Trim() ?? "";
@@ -82,17 +89,14 @@ internal sealed class AdminUsersController : ControllerBase
     [HttpPut("users/{userId:guid}/quota")]
     public async Task<ActionResult<AdminUser>> SetQuotaAsync(Guid userId, SetQuotaRequest setQuotaRequest, CancellationToken cancellationToken)
     {
-        Quota? quota = setQuotaRequest switch
+        var quota = setQuotaRequest switch
         {
             { Kind: QuotaKind.Default } => Quota.Default,
             { Kind: QuotaKind.NoLimit } => Quota.NoLimit,
             { Kind: QuotaKind.Custom, Bytes: >= 0 and var bytes } => Quota.Custom(bytes),
-            _ => null,
+            { Kind: QuotaKind.Custom } => throw new ProblemException(new FieldProblem("bytes", HostProblems.QuotaBytes)),
+            _ => throw new ProblemException(new FieldProblem("kind", FilyProblems.InvalidValue)),
         };
-        if (quota is null)
-        {
-            return Problem("kind must be Default, Custom or NoLimit; a custom quota needs a number of bytes, zero or more.", statusCode: StatusCodes.Status400BadRequest);
-        }
 
         return await _userStore.SetQuotaAsync(userId, quota, cancellationToken) ? await GetUserAsync(userId, cancellationToken) : NotFound();
     }
@@ -106,7 +110,7 @@ internal sealed class AdminUsersController : ControllerBase
     {
         if (userId == HttpContext.GetUserAccount().Id)
         {
-            return Problem("You cannot disable your own account.", statusCode: StatusCodes.Status400BadRequest);
+            throw new ProblemException(HostProblems.OwnAccount);
         }
 
         return await _userStore.SetDisabledAsync(userId, true, cancellationToken) ? await GetUserAsync(userId, cancellationToken) : NotFound();

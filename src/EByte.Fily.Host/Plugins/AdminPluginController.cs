@@ -2,7 +2,9 @@ using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Plugins;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Host.Hosting;
+using EByte.Fily.Host.Problems;
 using EByte.Fily.Host.Roles;
 using EByte.Fily.Host.Settings;
 using EByte.Splicer;
@@ -135,18 +137,18 @@ internal sealed class AdminPluginController(PluginManager pluginManager, PluginH
 
         if (PluginHostExtensions.IsInfrastructure(pluginDescriptor))
         {
-            return Refuse("Infrastructure plug-ins are always loaded; a new version needs a restart.");
+            throw new ProblemException(HostProblems.InfrastructurePlugin);
         }
 
         if (pluginManager.IsSwitchedOffByDeployment(pluginDescriptor.Key))
         {
-            return Refuse($"The deployment switches this plug-in off with {PluginManager.DisabledKey.Replace(":", "__", StringComparison.Ordinal)}.");
+            throw new ProblemException(HostProblems.PluginSwitchedOff, new ProblemParameter("setting", PluginManager.DisabledKey.Replace(":", "__", StringComparison.Ordinal)));
         }
 
         var (_, roleSelection) = pluginManager.ReadRoles();
         if (roleSelection.InactiveReason(pluginDescriptor.Key) is { } inactiveReason)
         {
-            return Refuse(inactiveReason);
+            throw new ProblemException(HostProblems.PluginInactive, new ProblemParameter("reason", inactiveReason));
         }
 
         if (loaded)
@@ -154,7 +156,7 @@ internal sealed class AdminPluginController(PluginManager pluginManager, PluginH
             var desiredStates = (await pluginManager.PluginStates.GetDesiredStatesAsync(cancellationToken)).ToDictionary(d => d.PluginId);
             if (reload && desiredStates.TryGetValue(id, out var desiredState) && !desiredState.Loaded)
             {
-                return Refuse("The plug-in is unloaded; load it instead.");
+                throw new ProblemException(HostProblems.PluginUnloaded);
             }
 
             // Asked without the plug-in itself, which is about to be switched on.
@@ -162,7 +164,8 @@ internal sealed class AdminPluginController(PluginManager pluginManager, PluginH
             var blockedBy = pluginManager.Blocked(features, desiredStates.Where(d => d.Key != id).ToDictionary(), roleSelection).GetValueOrDefault(id);
             if (blockedBy is { Count: > 0 })
             {
-                return Refuse($"The plug-in needs {string.Join(", ", features.Where(f => blockedBy.Contains(f.Id)).Select(f => f.DisplayName))}; load that first.");
+                var pluginNames = string.Join(", ", features.Where(f => blockedBy.Contains(f.Id)).Select(f => f.DisplayName));
+                throw new ProblemException(HostProblems.PluginNeedsOthers, new ProblemParameter("plugins", pluginNames));
             }
         }
 
@@ -172,7 +175,7 @@ internal sealed class AdminPluginController(PluginManager pluginManager, PluginH
             var loadedPlugins = plugins.Where(p => pluginHost.IsLoaded(p.Key)).ToList();
             if (RoleGuard.UnloadBlockedReason(roleCatalog, loadedPlugins, [pluginDescriptor.Key, .. pluginHost.GetDependents(pluginDescriptor.Key), .. unloading], HttpContext.RequestServices) is { } reason)
             {
-                return Refuse(reason);
+                throw new ProblemException(HostProblems.PluginInUse, new ProblemParameter("reason", reason));
             }
         }
 
@@ -196,11 +199,6 @@ internal sealed class AdminPluginController(PluginManager pluginManager, PluginH
     {
         var switchedOff = (await pluginManager.PluginStates.GetDesiredStatesAsync(cancellationToken)).Where(d => !d.Loaded).Select(d => d.PluginId).ToHashSet();
         return pluginManager.Inspect().Where(p => switchedOff.Contains(p.Id)).Select(p => p.Key).ToList();
-    }
-
-    private ObjectResult Refuse(string detail)
-    {
-        return Problem(detail, statusCode: StatusCodes.Status409Conflict);
     }
 
     // Each dependent hangs below a plug-in it needs, so the page can draw what goes with the unload as a tree.

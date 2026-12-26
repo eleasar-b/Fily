@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Roles;
 using Microsoft.AspNetCore.Authentication;
 
@@ -50,7 +51,7 @@ internal sealed class SignInProviderAuthenticationHandler : IAuthenticationReque
     /// <inheritdoc />
     public Task ChallengeAsync(AuthenticationProperties? properties)
     {
-        if (IsApiRequest(HttpContext.Request))
+        if (HttpContext.Request.IsApiRequest())
         {
             HttpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return Task.CompletedTask;
@@ -72,10 +73,5 @@ internal sealed class SignInProviderAuthenticationHandler : IAuthenticationReque
     public Task SignOutAsync(AuthenticationProperties? properties)
     {
         return _featureRoleLookup.Require<ISignInProvider>().SignOutAsync(HttpContext, properties ?? new AuthenticationProperties());
-    }
-
-    private static bool IsApiRequest(HttpRequest httpRequest)
-    {
-        return httpRequest.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase);
     }
 }
