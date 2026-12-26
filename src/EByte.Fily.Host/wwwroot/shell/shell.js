@@ -30,8 +30,9 @@ const [css, meResponse] = await Promise.all([
 ]);
 styles.replaceSync(css);
 if (!meResponse.ok) {
-  // A disabled account gets 403 with a sentence that says so.
-  main.textContent = meResponse.status === 403 ? await meResponse.text() : `Fily could not load your account (${meResponse.status}).`;
+  // For example a disabled account; the server's sentence says so.
+  const problem = await meResponse.json().catch(() => null);
+  main.textContent = problem?.detail ?? `Fily could not load your account (${meResponse.status}).`;
   throw new Error(main.textContent);
 }
 const user = await meResponse.json();

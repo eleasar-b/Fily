@@ -8,6 +8,7 @@ using EByte.Fily.Host.DataProtection;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Identity;
 using EByte.Fily.Host.Plugins;
+using EByte.Fily.Host.Problems;
 using EByte.Fily.Host.Roles;
 using EByte.Fily.Host.Search;
 using EByte.Fily.Host.Settings;
@@ -52,6 +53,7 @@ internal sealed class Program
                 .SharedAssemblies.Add("EByte.Fily.Contracts"))
             .AddPluginControllers();
         services.AddControllers().PartManager.FeatureProviders.Add(new HostControllerFeatureProvider());
+        services.AddFilyProblems();
         services.AddHealthChecks();
         services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(jsonOptions => jsonOptions.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.ConfigureHttpJsonOptions(jsonOptions => jsonOptions.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -106,6 +108,7 @@ internal sealed class Program
     private static void UsePipeline(WebApplication webApplication)
     {
         webApplication.UseFilyReverseProxy();
+        webApplication.UseFilyProblems();
         // The shell's own files are public: they hold no data, and the browser needs them before sign-in finishes.
         webApplication.UseStaticFiles();
         webApplication.UseAuthentication();

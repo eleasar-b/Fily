@@ -522,6 +522,30 @@ page (API documentation plug-in): `GET /api/apidocs/openapi.json` returns it as 
 document, built anew for each request, so plug-ins loaded or unloaded since then show up or go away.
 It leaves out the tus endpoint below.
 
+A failed request answers with Problem Details (RFC 9457, `application/problem+json`). Clients act on `code`,
+which never changes its meaning, and translate it; `detail` is the English sentence to show without a
+translation, `params` holds the values in it, and `traceId` finds the request in the log. Wrong values list
+their fields in `errors`:
+
+```json
+{
+  "type": "urn:fily:problem:fily.invalid-input",
+  "status": 400,
+  "detail": "Some values are not valid.",
+  "code": "fily.invalid-input",
+  "errors": [
+    { "field": "q", "code": "fily.search-text-length", "detail": "Search for 1 to 255 characters.", "params": { "max": 255 } }
+  ],
+  "traceId": "00-…"
+}
+```
+
+A plug-in declares its errors as static `ProblemType` fields (`EByte.Fily.Contracts.Problems`), with codes that
+start with its key in kebab case, and throws them from anywhere in a request:
+`throw new ProblemException(FilesProblems.NameTaken, new ProblemParameter("name", name))`. `FilyProblems` has
+the general ones. Any other exception is a bug: it is logged and answers 500 `fily.unexpected`. The Files and
+settings plug-ins and the tus endpoint do not send codes yet.
+
 | Method and path | What |
 | --- | --- |
 | `GET /api/me` | The signed-in person: `id`, `name`, `email`, `isAdmin`, `groups`, `created`, `quotaBytes` (null for no limit), `storage` (`filesBytes`, `trashBytes`, `uploadBytes`, `totalBytes`), `sessions` (`id`, `created`, `lastActive`, `client`, `isCurrent`; this browser first), `accountPageUrl` |
