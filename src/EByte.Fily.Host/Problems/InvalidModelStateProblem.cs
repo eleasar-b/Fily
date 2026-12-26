@@ -29,10 +29,11 @@ internal static class InvalidModelStateProblem
         return new ObjectResult(problemDetails) { StatusCode = problemDetails.Status, ContentTypes = { ProblemResponse.ContentType } };
     }
 
-    // "$.name" (from the JSON reader) and "Name" (from validation) are both the JSON property "name".
+    // "$.name" (from the JSON reader) is already spelled as the client sent it; "Name" (from validation) is the C# property.
     private static string ToField(string key)
     {
-        var segments = key.Split('.').Where(s => s != "$").Select(JsonNamingPolicy.CamelCase.ConvertName);
-        return string.Join('.', segments);
+        return key.StartsWith('$')
+            ? key.TrimStart('$').TrimStart('.')
+            : string.Join('.', key.Split('.').Select(JsonNamingPolicy.CamelCase.ConvertName));
     }
 }

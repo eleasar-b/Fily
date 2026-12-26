@@ -13,7 +13,8 @@ internal static class ProblemApplicationExtensions
     public static void AddFilyProblems(this IServiceCollection services)
     {
         services.AddExceptionHandler<ProblemExceptionHandler>();
-        services.Configure<ExceptionHandlerOptions>(exceptionHandlerOptions => exceptionHandlerOptions.ExceptionHandler = WriteUnexpectedAsync);
+        // The exception middleware does not start without a fallback, although the handler above answers everything.
+        services.AddProblemDetails();
         services.Configure<ApiBehaviorOptions>(apiBehaviorOptions =>
         {
             // Results like NotFound() stay empty here and get their body from the status code pages, as all empty answers do.
@@ -28,14 +29,6 @@ internal static class ProblemApplicationExtensions
     {
         webApplication.UseExceptionHandler();
         webApplication.UseStatusCodePages(WriteEmptyResponseAsync);
-    }
-
-    private static Task WriteUnexpectedAsync(HttpContext httpContext)
-    {
-        // The exception middleware has logged the exception; this ties it to the id the client reports.
-        var logger = httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ProblemResponse));
-        ProblemLog.RequestFailed(logger, httpContext.Request.Method, httpContext.Request.Path, ProblemResponse.GetTraceId(httpContext));
-        return ProblemResponse.WriteAsync(httpContext, new ProblemException(FilyProblems.Unexpected));
     }
 
     private static Task WriteEmptyResponseAsync(StatusCodeContext statusCodeContext)

@@ -5,10 +5,11 @@ using Microsoft.AspNetCore.Diagnostics;
 namespace EByte.Fily.Host.Problems;
 
 /// <summary>
-/// Answers the expected errors that controllers, middleware and the tus endpoint throw, in the host and in
-/// plug-ins. Everything else is left to the exception middleware, which logs it.
+/// Answers what controllers, middleware and the tus endpoint throw, in the host and in plug-ins: expected errors
+/// with their code, everything else as <see cref="FilyProblems.Unexpected"/>, logged with the trace id the client gets.
 /// </summary>
-internal sealed class ProblemExceptionHandler : IExceptionHandler
+/// <param name="logger">Logs unexpected errors.</param>
+internal sealed class ProblemExceptionHandler(ILogger<ProblemExceptionHandler> logger) : IExceptionHandler
 {
     /// <inheritdoc />
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
@@ -17,16 +18,20 @@ internal sealed class ProblemExceptionHandler : IExceptionHandler
         {
             case ProblemException problemException:
                 await ProblemResponse.WriteAsync(httpContext, problemException);
-                return true;
+                break;
             case DataConflictException:
                 await ProblemResponse.WriteAsync(httpContext, new ProblemException(FilyProblems.Conflict));
-                return true;
+                break;
             case BadHttpRequestException badHttpRequestException:
                 // The server's own refusals, such as a body over the size limit.
                 await ProblemResponse.WriteAsync(httpContext, new ProblemException(FilyProblems.InvalidRequest), badHttpRequestException.StatusCode);
-                return true;
+                break;
             default:
-                return false;
+                ProblemLog.RequestFailed(logger, ProblemResponse.GetTraceId(httpContext), exception);
+                await ProblemResponse.WriteAsync(httpContext, new ProblemException(FilyProblems.Unexpected));
+                break;
         }
+
+        return true;
     }
 }

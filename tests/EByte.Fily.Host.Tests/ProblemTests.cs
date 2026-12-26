@@ -5,7 +5,9 @@ using System.Text.Json;
 using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Host.Tests.Fakes;
 using EByte.Splicer;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace EByte.Fily.Host.Tests;
@@ -77,6 +79,39 @@ public sealed class ProblemTests : IDisposable
         await Task.Yield();
         var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload(ProbeKey);
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
+    }
+
+    /// <summary>An unexpected error is one log entry with the exception and the client's trace id, without the path: a share link's token must not get into the log.</summary>
+    [Fact]
+    public async Task LogsUnexpectedErrorsWithTheTraceIdAndWithoutThePath()
+    {
+        TestPlugins.CopyTo(_pluginDirectory, TestPlugins.SettingsProbe);
+        using var errorLog = new ErrorLog();
+        using var filyTestServer = new FilyTestServer(_pluginDirectory, new Dictionary<string, string>(), fakeMetadataAndLeases: true, fakeBlobs: true);
+        using var withErrorLog = filyTestServer.WithWebHostBuilder(webHostBuilder => webHostBuilder.ConfigureLogging(loggingBuilder => loggingBuilder.AddProvider(errorLog)));
+        using var httpClient = withErrorLog.CreateClient();
+
+        using var bug = await httpClient.GetAsync(ProbePath + "/bug");
+
+        var traceId = (await AssertProblemAsync(bug, 500, "fily.unexpected")).GetProperty("traceId").GetString()!;
+        var entry = Assert.Single(errorLog.Entries);
+        Assert.Contains(traceId, entry, StringComparison.Ordinal);
+        Assert.Contains("An internal detail", entry, StringComparison.Ordinal);
+        Assert.DoesNotContain(ProbePath, entry, StringComparison.Ordinal);
+    }
+
+    /// <summary>A field is named exactly as the client sent it, also when its name is a settings key.</summary>
+    [Fact]
+    public async Task FieldsKeepTheClientsSpelling()
+    {
+        TestPlugins.CopyTo(_pluginDirectory, TestPlugins.Settings);
+        using var filyTestServer = new FilyTestServer(_pluginDirectory, new Dictionary<string, string>(), fakeMetadataAndLeases: true, fakeBlobs: true);
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+        using var stringContent = new StringContent("""{"values":{"Fily:Trash:RetentionDays":7}}""", Encoding.UTF8, "application/json");
+
+        using var numberInsteadOfText = await admin.PutAsync("/api/settings/Fily:Trash", stringContent);
+
+        Assert.Equal(["values.Fily:Trash:RetentionDays"], await ReadFieldsAsync(numberInsteadOfText));
     }
 
     /// <summary>Codes are kebab case with an owner, and only error statuses are accepted.</summary>
