@@ -115,7 +115,7 @@
 
 /* The row above a list: actions for the selected rows on the left (icons only where the labels do not fit), the filter on the right */
 .fy-listbar { container-type: inline-size; display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-height); }
-.fy-listbar__actions { display: flex; gap: var(--space-2); flex: none; }
+.fy-listbar__actions { display: flex; gap: var(--space-3); flex: none; }
 .fy-listbar > .fy-filter { margin-left: auto; min-width: 0; }
 @container (max-width: 800px) {
   .fy-listbar__actions .fy-btn { width: var(--control-height); padding: 0; }
@@ -199,6 +199,8 @@
 .fy-shell__bar:has(> .fy-crumbs) { flex-wrap: wrap; }
 .fy-shell__bar > .fy-crumbs { flex: 1 1 0; min-width: min(240px, 100%); }
 .fy-shell__bar > :not(.fy-crumbs) { flex: none; }
+/* Buttons next to each other are as far apart as from the row below */
+.fy-shell__bar > .fy-row { gap: var(--space-3); }
 .fy-avatar { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--surface-100); color: var(--ink); font-size: 12px; font-weight: 600; }
 /* The signed-in person at the bottom of the sidebar: a ring of used storage around the initials; opens the account menu upwards */
 .fy-account { position: relative; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
