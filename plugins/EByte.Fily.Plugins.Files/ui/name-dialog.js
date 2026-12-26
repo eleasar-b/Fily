@@ -50,17 +50,25 @@ class NameDialog extends LitElement {
       this._close();
       return;
     }
-    // A second Enter while the first request runs would report the name just saved as taken.
-    if (!this._problem && !this._saving) {
-      this._saving = true;
+    // A second Enter while the first request runs would report the name just saved as taken. Each open() brings
+    // its own save, so a request still running for a cancelled dialog leaves the next one alone.
+    const save = this._save;
+    if (!this._problem && this._saving !== save) {
+      this._saving = save;
       try {
-        await this._save(name);
-        this._close();
+        await save(name);
+        if (save === this._save) {
+          this._close();
+        }
         this.dispatchEvent(new CustomEvent("saved"));
       } catch (error) {
-        this._problem = error.status === 409 ? "This name is already taken. Choose another one." : error.message;
+        if (save === this._save) {
+          this._problem = error.status === 409 ? "This name is already taken. Choose another one." : error.message;
+        }
       } finally {
-        this._saving = false;
+        if (this._saving === save) {
+          this._saving = null;
+        }
       }
     }
     if (this._problem) {

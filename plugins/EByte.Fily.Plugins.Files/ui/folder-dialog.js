@@ -45,12 +45,18 @@ class FolderDialog extends LitElement {
   }
 
   async _open(folderId) {
+    this._openingId = folderId;
     try {
       const [path, children] = await Promise.all([getPath(folderId), getChildren(folderId)]);
-      [this._path, this._folders, this._error] = [path, children.filter(n => n.kind === "Folder"), null];
-      this.renderRoot.querySelector(".list").scrollTop = 0;
+      // A folder clicked later won the race: its load shows that one.
+      if (folderId === this._openingId) {
+        [this._path, this._folders, this._error] = [path, children.filter(n => n.kind === "Folder"), null];
+        this.renderRoot.querySelector(".list").scrollTop = 0;
+      }
     } catch (error) {
-      this._error = error.message;
+      if (folderId === this._openingId) {
+        this._error = error.message;
+      }
     }
   }
 
