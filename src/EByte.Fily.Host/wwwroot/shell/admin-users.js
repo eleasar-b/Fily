@@ -183,7 +183,7 @@ class AdminUsers extends HTMLElement {
 
   _render() {
     const typing = this.shadowRoot.activeElement?.localName === "input" && !this.shadowRoot.querySelector("dialog[open]");
-    const page = element("div", { className: "fy fy-stack", style: "gap: 20px" },
+    const page = element("div", { className: "fy fy-stack" },
       element("h1", { style: "margin: 0; font-size: 22px; line-height: 28px; font-weight: 600", textContent: "Users and groups" }),
       this._error ? element("p", { className: "fy-help", style: "margin: 0; color: var(--danger)", role: "alert", textContent: this._error }) : null,
       ...(this._summary ? [this._tiles(), this._tabs(), ...(this._tab === "users" ? this._usersView() : this._groupsView())] : []));
