@@ -47,6 +47,7 @@ class FolderDialog extends LitElement {
     try {
       const [path, children] = await Promise.all([getPath(folderId), getChildren(folderId)]);
       [this._path, this._folders, this._error] = [path, children.filter(n => n.kind === "Folder"), null];
+      this.renderRoot.querySelector(".list").scrollTop = 0;
     } catch (error) {
       this._error = error.message;
     }
@@ -71,9 +72,16 @@ class FolderDialog extends LitElement {
           <h2 class="fy-dialog__title" id="title">${this._title}</h2>
         </div>
         <div class="fy-dialog__body">
-          <fily-folder-path class="fy-crumbs" style="margin-left: -6px" role="navigation" aria-label="Folder path"
+          <fily-folder-path class="fy-crumbs" style="margin-left: -6px; min-height: 32px" role="navigation" aria-label="Folder path"
             .path=${this._path} .openFolder=${folder => this._open(folder.id)}></fily-folder-path>
-          <div style="max-height: 50vh; overflow: auto">
+          <!-- One height for every folder, so the buttons stay in place; the half row at the end shows that a list goes on. -->
+          <div class="list" style="height: min(242px, 50vh); overflow: auto">
+          ${this._error ? html`<p class="fy-help" style="color: var(--danger); margin: 0" role="alert">${this._error}</p>` : null}
+          ${this._folder && this._folders.length === 0 ? html`
+            <div class="fy-empty" style="height: 100%; padding: 0; justify-content: center">
+              <span class="fy-empty__icon">${icon(icons.folder)}</span>
+              <p class="fy-empty__title">No folders in here</p>
+            </div>` : html`
           <table class="fy-files">
             <tbody>
               ${this._folders.map(folder => html`
@@ -84,10 +92,8 @@ class FolderDialog extends LitElement {
                   </td>
                 </tr>`)}
             </tbody>
-          </table>
+          </table>`}
           </div>
-          ${this._folder && this._folders.length === 0 ? html`<p class="fy-muted" style="margin: 0">No folders in here.</p>` : null}
-          ${this._error ? html`<p class="fy-help" style="color: var(--danger); margin: 0" role="alert">${this._error}</p>` : null}
         </div>
         <div class="fy-dialog__foot">
           <button type="button" class="fy-btn fy-btn--ghost" @click=${this._close}>Cancel</button>
