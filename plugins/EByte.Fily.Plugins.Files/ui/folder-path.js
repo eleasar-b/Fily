@@ -9,7 +9,7 @@ export function folderName(folder) {
 }
 
 /**
- * The path to the shown folder as the page's title. With more than four folders, those between the
+ * The path to the shown folder, as the page's title or, with openFolder, in a dialog. With more than four folders, those between the
  * first and the last two go into a menu. Renders into the light DOM, so the app's styles apply; the
  * app gives the element the breadcrumb classes.
  */
@@ -21,12 +21,15 @@ class FolderPath extends LitElement {
     dropHandlers: { attribute: false },
     /** The id of the folder that rows are dragged over now. */
     dropTarget: { attribute: false },
+    /** Called with a folder of the path that is clicked, in place of going to its page. */
+    openFolder: { attribute: false },
     _open: { state: true },
   };
 
   constructor() {
     super();
     this.path = [];
+    this.dropHandlers = () => ({});
     this._closeOutside = e => {
       if (!e.composedPath().includes(this.querySelector(".fy-crumbs__more"))) {
         this._open = false;
@@ -63,6 +66,8 @@ class FolderPath extends LitElement {
   _menuKey(e) {
     const items = [...this.querySelectorAll('[role="menuitem"]')];
     if (e.key === "Escape") {
+      // Closes only the menu, not a dialog around it.
+      e.preventDefault();
       this._open = false;
       this.querySelector(".fy-crumbs__more button").focus();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -73,10 +78,17 @@ class FolderPath extends LitElement {
     }
   }
 
+  _clicked(e, folder) {
+    if (this.openFolder) {
+      e.preventDefault();
+      this.openFolder(folder);
+    }
+  }
+
   _link(folder) {
     const { dragover, dragleave, drop } = this.dropHandlers(folder);
     return html`<a href="/files/${folder.id}" title=${folderName(folder)} ?data-short=${isShortName(folderName(folder))} style=${this.dropTarget === folder.id ? "outline: 2px solid var(--primary)" : ""}
-      @dragover=${dragover} @dragleave=${dragleave} @drop=${drop}>${folderName(folder)}</a><span class="fy-sep">/</span>`;
+      @click=${e => this._clicked(e, folder)} @dragover=${dragover} @dragleave=${dragleave} @drop=${drop}>${folderName(folder)}</a><span class="fy-sep">/</span>`;
   }
 
   _more(folders) {
@@ -87,7 +99,7 @@ class FolderPath extends LitElement {
         ${this._open ? html`
           <div class="fy-menu" role="menu" @keydown=${this._menuKey}>
             ${folders.map(folder => html`
-              <a role="menuitem" href="/files/${folder.id}" title=${folderName(folder)}>${icon(icons.folder)}<span class="fy-truncate">${folderName(folder)}</span></a>`)}
+              <a role="menuitem" href="/files/${folder.id}" title=${folderName(folder)} @click=${e => this._clicked(e, folder)}>${icon(icons.folder)}<span class="fy-truncate">${folderName(folder)}</span></a>`)}
           </div>` : null}
       </span><span class="fy-sep">/</span>`;
   }
@@ -99,7 +111,9 @@ class FolderPath extends LitElement {
     const above = this.path.slice(0, -1);
     const hidden = above.length > 3 ? above.slice(1, -1) : [];
     const name = folderName(this.path.at(-1));
-    return html`${above.slice(0, 1).map(folder => this._link(folder))}${hidden.length > 0 ? this._more(hidden) : null}${above.slice(1 + hidden.length).map(folder => this._link(folder))}<h1 aria-current="page" title=${name}>${name}</h1>`;
+    return html`${above.slice(0, 1).map(folder => this._link(folder))}${hidden.length > 0 ? this._more(hidden) : null}${above.slice(1 + hidden.length).map(folder => this._link(folder))}${this.openFolder
+      ? html`<span aria-current="page" style="max-width: none" title=${name}>${name}</span>`
+      : html`<h1 aria-current="page" title=${name}>${name}</h1>`}`;
   }
 }
 

@@ -1,8 +1,8 @@
 import { LitElement, html } from "lit";
 import { getChildren, getPath } from "./api.js";
-import { isShortName } from "./format.js";
 import { icons } from "./icons.js";
 import { icon } from "./svg-icon.js";
+import "./folder-path.js";
 
 const canWrite = node => ["Write", "Share", "Manage"].includes(node?.access);
 
@@ -56,10 +56,6 @@ class FolderDialog extends LitElement {
     return this._path.at(-1);
   }
 
-  _crumb(folder) {
-    return folder.parentId ? folder.name : folder.ownerId === window.fily.user.id ? "My files" : "Shared";
-  }
-
   _choose() {
     this.renderRoot.querySelector("dialog").close(this._folder.id);
   }
@@ -70,17 +66,14 @@ class FolderDialog extends LitElement {
 
   render() {
     return html`
-      <dialog class="fy fy-dialog" style="width: 480px; padding: 0" aria-labelledby="title">
+      <dialog class="fy fy-dialog" style="width: 480px; padding: 0; overflow: visible" aria-labelledby="title">
         <div class="fy-dialog__head">
           <h2 class="fy-dialog__title" id="title">${this._title}</h2>
-          <button type="button" class="fy-btn fy-btn--ghost fy-btn--icon" aria-label="Close" @click=${this._close}>${icon(icons.close)}</button>
         </div>
         <div class="fy-dialog__body">
-          <nav class="fy-crumbs" aria-label="Folder path">
-            ${this._path.map((folder, i) => i === this._path.length - 1
-              ? html`<span aria-current="page" title=${this._crumb(folder)}>${this._crumb(folder)}</span>`
-              : html`<a href="#" @click=${e => { e.preventDefault(); this._open(folder.id); }} title=${this._crumb(folder)} ?data-short=${isShortName(this._crumb(folder))}>${this._crumb(folder)}</a><span class="fy-sep">/</span>`)}
-          </nav>
+          <fily-folder-path class="fy-crumbs" style="margin-left: -6px" role="navigation" aria-label="Folder path"
+            .path=${this._path} .openFolder=${folder => this._open(folder.id)}></fily-folder-path>
+          <div style="max-height: 50vh; overflow: auto">
           <table class="fy-files">
             <tbody>
               ${this._folders.map(folder => html`
@@ -92,6 +85,7 @@ class FolderDialog extends LitElement {
                 </tr>`)}
             </tbody>
           </table>
+          </div>
           ${this._folder && this._folders.length === 0 ? html`<p class="fy-muted" style="margin: 0">No folders in here.</p>` : null}
           ${this._error ? html`<p class="fy-help" style="color: var(--danger); margin: 0" role="alert">${this._error}</p>` : null}
         </div>

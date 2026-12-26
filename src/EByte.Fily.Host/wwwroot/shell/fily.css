@@ -69,17 +69,18 @@
 /* Breadcrumbs */
 .fy-crumbs { display: flex; align-items: center; gap: var(--space-1); min-width: 0; font-size: 16px; line-height: 24px; }
 .fy-crumbs a, .fy-crumbs [aria-current] { flex: 0 1 auto; min-width: 3em; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fy-crumbs .fy-sep, .fy-crumbs > :first-child { flex: none; }
+/* The shown folder gets the room; the folders above it are cut off first */
+.fy-crumbs > a { flex-shrink: 3; }
+.fy-crumbs .fy-sep { flex: none; }
 /* A name of a few letters can be narrower than the minimum width, which would leave a gap after it; it is never cut off instead */
 .fy-crumbs > [data-short] { flex: none; min-width: 0; }
 .fy-crumbs a { color: var(--ink-muted); text-decoration: none; padding: 2px 6px; border-radius: var(--radius-md); }
 .fy-crumbs a:hover { background: var(--surface-100); color: var(--ink); }
 .fy-crumbs [aria-current] { font-weight: 600; color: var(--ink); padding: 2px 6px; }
 .fy-crumbs .fy-sep { color: var(--ink-muted); }
-/* A path that is the page's title: as big as the other titles, its text on the same line at the left. The
-   shown folder gets the room; the folders above it are cut off first, and some move into a menu */
+/* A path that is the page's title: as big as the other titles, its text on the same line at the left */
 .fy-crumbs--title { font-size: 22px; line-height: 28px; margin-left: -6px; }
-.fy-crumbs--title > a { flex-shrink: 3; max-width: 240px; }
+.fy-crumbs--title > a { max-width: 240px; }
 .fy-crumbs--title > h1 { margin: 0; font-size: inherit; line-height: inherit; }
 .fy-crumbs--title > [aria-current] { min-width: 5em; max-width: none; }
 .fy-crumbs__more { position: relative; flex: none; }

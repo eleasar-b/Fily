@@ -17,7 +17,6 @@ export const icons = {
   roles: "M7 7a3 3 0 1 0 0-.01M17 17a3 3 0 1 0 0-.01M17 4v6M14 7h6M4 17h6",
   filter: "M4 5h16l-6 7.5V19l-4 2v-8.5z",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
-  close: "M6 6l12 12M18 6L6 18",
   warning: "M12 4l9 16H3zM12 10v4M12 17h0",
 };
 

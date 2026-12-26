@@ -4,6 +4,7 @@ import { formatDate, formatSize } from "./format.js";
 import { contentUrl, copyNode, deleteNode, getChildren, getFolder, getPath, getRoot, moveNode, zipUrl } from "./api.js";
 import { folderName } from "./folder-path.js";
 import { icons } from "./icons.js";
+import { problemLine, refusedProblem, typedProblem } from "./name-problem.js";
 import { icon } from "./svg-icon.js";
 import "./access-dialog.js";
 import "./folder-dialog.js";
@@ -32,6 +33,7 @@ class FilesApp extends LitElement {
     _loadedRoute: { state: true },
     _selected: { state: true },
     _renaming: { state: true },
+    _renameProblem: { state: true },
     _dropTarget: { state: true },
     _busy: { state: true },
     _dropping: { state: true },
@@ -191,7 +193,7 @@ class FilesApp extends LitElement {
   }
 
   async _startRenaming() {
-    this._renaming = this._selectedNodes[0].id;
+    [this._renaming, this._renameProblem] = [this._selectedNodes[0].id, null];
     await this.updateComplete;
     const input = this.renderRoot.querySelector("input[name=rename]");
     input.focus();
@@ -203,9 +205,26 @@ class FilesApp extends LitElement {
   async _rename(e, node) {
     e.preventDefault();
     const name = e.target.elements.rename.value.trim();
-    this._renaming = null;
-    if (name !== node.name) {
-      await this._forEach([node], n => moveNode(n.id, { name }));
+    if (name === node.name) {
+      this._renaming = null;
+      return;
+    }
+
+    this._renameProblem = name ? typedProblem(name) : "Enter a name.";
+    if (this._renameProblem || this._busy) {
+      return;
+    }
+
+    this._busy = true;
+    try {
+      await moveNode(node.id, { name });
+      this._renaming = null;
+      await this._load();
+    } catch (error) {
+      // Without the field, left meanwhile, the page itself has to say it.
+      this[this._renaming === node.id ? "_renameProblem" : "_error"] = refusedProblem(error);
+    } finally {
+      this._busy = false;
     }
   }
 
@@ -333,9 +352,11 @@ class FilesApp extends LitElement {
   _nameCell(node) {
     if (this._renaming === node.id) {
       return html`
-        <form @submit=${e => this._rename(e, node)}>
-          <input class="fy-input" style="max-width: 320px" name="rename" aria-label="New name for ${node.name}" required maxlength="255" .value=${node.name}
+        <form class="fy-field ${this._renameProblem ? "fy-field--error" : ""}" style=${this._renameProblem ? "padding: var(--space-2) 0" : ""} novalidate @submit=${e => this._rename(e, node)}>
+          <input class="fy-input" style="max-width: 320px" name="rename" aria-label="New name for ${node.name}" maxlength="255" .value=${node.name}
+            aria-invalid=${this._renameProblem ? "true" : "false"} aria-describedby="problem" @input=${e => { this._renameProblem = typedProblem(e.target.value); }}
             @keydown=${e => { if (e.key === "Escape") { this._renaming = null; } }} @blur=${() => { this._renaming = null; }}>
+          ${this._renameProblem ? problemLine(this._renameProblem) : null}
         </form>`;
     }
 

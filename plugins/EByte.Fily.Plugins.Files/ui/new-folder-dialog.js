@@ -1,7 +1,6 @@
 import { LitElement, html } from "lit";
 import { createFolder } from "./api.js";
-import { icons } from "./icons.js";
-import { icon } from "./svg-icon.js";
+import { problemLine, refusedProblem, typedProblem } from "./name-problem.js";
 
 /**
  * Asks for a name and creates a folder in the folder with the id given to open(folderId). Fires "created" once
@@ -34,7 +33,7 @@ class NewFolderDialog extends LitElement {
   }
 
   _typed() {
-    this._problem = /[/\\]/.test(this._input.value) ? "A name can’t contain / or \\." : null;
+    this._problem = typedProblem(this._input.value);
   }
 
   async _create(e) {
@@ -52,7 +51,7 @@ class NewFolderDialog extends LitElement {
         this._close();
         this.dispatchEvent(new CustomEvent("created"));
       } catch (error) {
-        this._problem = error.status === 409 ? "This name is already taken. Choose another one." : error.message;
+        this._problem = refusedProblem(error);
       } finally {
         this._creating = false;
       }
@@ -72,7 +71,7 @@ class NewFolderDialog extends LitElement {
               <label class="fy-label" for="name">Name</label>
               <input class="fy-input" id="name" autocomplete="off" maxlength="255" autofocus
                 aria-invalid=${this._problem ? "true" : "false"} aria-describedby="problem" @input=${this._typed}>
-              <span class="fy-help fy-field__problem" id="problem" role="alert">${this._problem ? html`${icon(icons.alert)}${this._problem}` : null}</span>
+              ${problemLine(this._problem)}
             </div>
           </div>
           <div class="fy-dialog__foot">

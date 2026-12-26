@@ -84,7 +84,6 @@ export function showDetails(page, plugin) {
       element("div", { className: "fy-row", style: "gap: 10px; flex: 1; min-width: 0; flex-wrap: nowrap" },
         element("h2", { className: "fy-dialog__title fy-truncate", id: titleId, textContent: plugin.name }),
         stateBadge(state)),
-      element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon", ariaLabel: "Close", title: "Close", onclick: () => dialog.close() }, icon(icons.close)),
     ],
     [
       plugin.description ? element("p", { style: "margin: 0", textContent: plugin.description }) : null,
