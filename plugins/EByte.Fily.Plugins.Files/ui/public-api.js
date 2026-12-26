@@ -1,12 +1,11 @@
 // Calls to the public API of share links below /api/files/public/{token}, without sign-in.
+import { problemText } from "./problem.js";
 
 async function request(path, init) {
   const response = await fetch(path, init);
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
-    const error = new Error(problem?.detail ?? `${response.status} ${response.statusText}`);
-    error.status = response.status;
-    throw error;
+    throw new Error(problemText(problem) ?? `${response.status} ${response.statusText}`);
   }
   return response.status === 204 ? null : response.json();
 }

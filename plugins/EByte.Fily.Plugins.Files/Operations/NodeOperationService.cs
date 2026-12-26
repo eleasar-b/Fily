@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Plugins.Files.Access;
 
 namespace EByte.Fily.Plugins.Files.Operations;
@@ -41,19 +42,12 @@ public sealed class NodeOperationService
     /// <param name="userAccount">The person.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the node has moved.</returns>
-    /// <exception cref="ArgumentException">The name is not allowed, or the target is the node itself, below it or in another space.</exception>
-    /// <exception cref="NodeNotFoundException">The node or the target folder does not exist for the person.</exception>
-    /// <exception cref="AccessDeniedException">The person may not write to the node's folder or the target.</exception>
-    /// <exception cref="NameConflictException">The target already holds a node with that name.</exception>
+    /// <exception cref="ProblemException">The name is not allowed, or the target is the node itself, below it or in another space. The node or the target folder does not exist for the person. The person may not write to the node's folder or the target. The target already holds a node with that name.</exception>
     public async Task MoveAsync(Guid nodeId, Guid? parentId, string? name, UserAccount userAccount, CancellationToken cancellationToken)
     {
         var node = (await GetRemovableAsync(nodeId, userAccount, cancellationToken)).Node;
         name ??= node.Name;
-        var problem = NodeName.Validate(name);
-        if (problem is not null)
-        {
-            throw new ArgumentException(problem, nameof(name));
-        }
+        NodeName.Validate(name, nameof(name));
 
         var targetId = parentId ?? node.ParentId!.Value;
         if (targetId != node.ParentId)
@@ -62,7 +56,7 @@ public sealed class NodeOperationService
             if (target.Node.OwnerId != node.OwnerId)
             {
                 // shortcut: moves between spaces would have to move quota too; copy and delete does it for now.
-                throw new ArgumentException("Folders and files can only move within one person's space; copy them instead.", nameof(parentId));
+                throw new ProblemException(FilesProblems.OtherSpace);
             }
         }
 
@@ -70,9 +64,9 @@ public sealed class NodeOperationService
         switch (moveResult)
         {
             case MoveResult.NameTaken:
-                throw new NameConflictException($"The folder already holds a node named '{name}'.");
+                throw new ProblemException(FilesProblems.NameTaken);
             case MoveResult.Refused:
-                throw new ArgumentException("A folder cannot move into itself or into a folder below it.", nameof(parentId));
+                throw new ProblemException(FilesProblems.IntoItself);
         }
     }
 
@@ -86,22 +80,19 @@ public sealed class NodeOperationService
     /// <param name="userAccount">The person; they need read access to the node.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The copy.</returns>
-    /// <exception cref="ArgumentException">The node is a home folder or too big to copy at once, or the target is the node itself or below it.</exception>
-    /// <exception cref="NodeNotFoundException">The node or the target folder does not exist for the person.</exception>
-    /// <exception cref="AccessDeniedException">The person may not write to the target.</exception>
-    /// <exception cref="QuotaExceededException">The copy does not fit into the quota of the target's owner.</exception>
+    /// <exception cref="ProblemException">The node is a home folder or too big to copy at once, or the target is the node itself or below it. The node or the target folder does not exist for the person. The person may not write to the target. The copy does not fit into the quota of the target's owner.</exception>
     public async Task<NodeItem> CopyAsync(Guid nodeId, Guid parentId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         var source = (await _fileService.GetAccessAsync(nodeId, null, userAccount, AccessLevel.Read, cancellationToken)).Node;
         if (source.ParentId is null)
         {
-            throw new ArgumentException("A home folder cannot be copied; copy what it holds instead.", nameof(nodeId));
+            throw new ProblemException(FilesProblems.HomeFolder);
         }
 
         var target = await _fileService.GetAccessAsync(parentId, NodeKind.Folder, userAccount, AccessLevel.Write, cancellationToken);
         if (target.Path.Any(n => n.Id == nodeId))
         {
-            throw new ArgumentException("A folder cannot be copied into itself or into a folder below it.", nameof(parentId));
+            throw new ProblemException(FilesProblems.IntoItself);
         }
 
         var owner = await _userStore.GetUserAsync(target.Node.OwnerId, cancellationToken);
@@ -117,13 +108,13 @@ public sealed class NodeOperationService
                     // A new node has no grants of its own, so it has the target's access.
                     return NodeItem.From(source with { Id = copyId, ParentId = parentId, OwnerId = target.Node.OwnerId, Name = name, Created = now }, target.AccessLevel);
                 case CopyResult.QuotaExceeded:
-                    throw new QuotaExceededException($"The copy of '{source.Name}' does not fit into the storage quota.");
+                    throw new ProblemException(target.Node.OwnerId == userAccount.Id ? FilyProblems.QuotaExceeded : FilyProblems.OwnerQuotaExceeded);
                 case CopyResult.TooLarge:
-                    throw new ArgumentException($"'{source.Name}' holds more than {MaxCopyNodes} folders and files; copy its parts one by one.", nameof(nodeId));
+                    throw new ProblemException(FilesProblems.CopyTooLarge, new ProblemParameter("name", source.Name), new ProblemParameter("max", MaxCopyNodes));
             }
         }
 
-        throw new NameConflictException($"Found no free name for '{source.Name}'.");
+        throw new ProblemException(FilesProblems.NameTaken);
     }
 
     /// <summary>Moves a node to the trash, from where it can be restored until the trash is emptied.</summary>
@@ -131,9 +122,7 @@ public sealed class NodeOperationService
     /// <param name="userAccount">The person.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the node is in the trash.</returns>
-    /// <exception cref="ArgumentException">The node is a home folder.</exception>
-    /// <exception cref="NodeNotFoundException">The node does not exist for the person.</exception>
-    /// <exception cref="AccessDeniedException">The person may not write to the node's folder.</exception>
+    /// <exception cref="ProblemException">The node is a home folder. The node does not exist for the person. The person may not write to the node's folder.</exception>
     public async Task TrashAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         await GetRemovableAsync(nodeId, userAccount, cancellationToken);
@@ -146,12 +135,12 @@ public sealed class NodeOperationService
         var nodeAccess = await _fileService.GetAccessAsync(nodeId, null, userAccount, AccessLevel.Read, cancellationToken);
         if (nodeAccess.Node.ParentId is null)
         {
-            throw new ArgumentException("A home folder cannot be renamed, moved or deleted.", nameof(nodeId));
+            throw new ProblemException(FilesProblems.HomeFolder);
         }
 
         if (AccessResolver.Resolve(nodeAccess.Path.Take(nodeAccess.Path.Count - 1).ToList(), nodeAccess.Grants, userAccount) < AccessLevel.Write)
         {
-            throw new AccessDeniedException($"You need Write access to the folder that holds '{nodeAccess.Node.Name}' for this.");
+            throw new ProblemException(FilesProblems.ParentAccessNeeded, new ProblemParameter("name", nodeAccess.Node.Name));
         }
 
         return nodeAccess;

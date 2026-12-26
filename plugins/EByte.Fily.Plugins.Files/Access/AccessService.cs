@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Problems;
 
 namespace EByte.Fily.Plugins.Files.Access;
 
@@ -73,13 +74,13 @@ public sealed class AccessService
     /// <param name="userAccount">The person; they need manage access.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>Who has access now.</returns>
-    /// <exception cref="ArgumentException">The person or group or the level is not valid.</exception>
+    /// <exception cref="ProblemException">The person or group or the level is not valid.</exception>
     public async Task<AccessList> SetGrantAsync(Guid nodeId, SetGrantRequest setGrantRequest, UserAccount userAccount, CancellationToken cancellationToken)
     {
         var nodeAccess = await _fileService.GetAccessAsync(nodeId, null, userAccount, AccessLevel.Manage, cancellationToken);
         if (setGrantRequest.AccessLevel is <= AccessLevel.None or > AccessLevel.Manage)
         {
-            throw new ArgumentException("Choose Read, Write, Share or Manage.", nameof(setGrantRequest));
+            throw new ProblemException(new FieldProblem("accessLevel", FilyProblems.InvalidValue));
         }
 
         var principalId = await ValidatePrincipalAsync(setGrantRequest, nodeAccess.Node.OwnerId, cancellationToken);
@@ -113,7 +114,7 @@ public sealed class AccessService
         {
             var groupName = setGrantRequest.PrincipalId?.Trim();
             return string.IsNullOrEmpty(groupName) || groupName.Length > MaxGroupNameLength
-                ? throw new ArgumentException($"A group name must have 1 to {MaxGroupNameLength} characters.", nameof(setGrantRequest))
+                ? throw new ProblemException(new FieldProblem("principalId", FilesProblems.GroupNameLength, new ProblemParameter("max", MaxGroupNameLength)))
                 : groupName;
         }
 
@@ -121,11 +122,11 @@ public sealed class AccessService
             || !Guid.TryParse(setGrantRequest.PrincipalId, out var userId)
             || await _userStore.GetUserAsync(userId, cancellationToken) is null)
         {
-            throw new ArgumentException("There is no such person.", nameof(setGrantRequest));
+            throw new ProblemException(new FieldProblem("principalId", FilesProblems.UnknownPerson));
         }
 
         return userId == ownerId
-            ? throw new ArgumentException("The owner always has manage access.", nameof(setGrantRequest))
+            ? throw new ProblemException(new FieldProblem("principalId", FilesProblems.OwnerAccess))
             : userId.ToString();
     }
 }

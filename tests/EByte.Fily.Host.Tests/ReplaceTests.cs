@@ -50,7 +50,7 @@ public sealed class ReplaceTests
         await ReplaceAsync(httpClient, file.Id, "abcde"u8.ToArray());
         using var tooLarge = await httpClient.SendAsync(TusTestClient.CreateUploadRequest("a.txt", 6, null, file.Id));
 
-        Assert.Equal(HttpStatusCode.BadRequest, tooLarge.StatusCode);
+        await ProblemTests.AssertProblemAsync(tooLarge, 507, "fily.quota-exceeded");
     }
 
     /// <summary>Replacing needs write access to the file, and a file: read access or a folder id is refused.</summary>
@@ -70,8 +70,8 @@ public sealed class ReplaceTests
         await AccessTests.SetAccessAsync(ada, folder.Id, "User", bobId, "Write");
         await ReplaceAsync(bob, file.Id, "b"u8.ToArray());
 
-        Assert.Equal(HttpStatusCode.BadRequest, readOnly.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, aFolder.StatusCode);
+        await ProblemTests.AssertProblemAsync(readOnly, 403, "files.access-needed");
+        await ProblemTests.AssertProblemAsync(aFolder, 404, "fily.not-found");
         Assert.Equal("b"u8.ToArray(), await ada.GetByteArrayAsync($"/api/files/{file.Id}/content"));
     }
 

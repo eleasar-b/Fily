@@ -423,7 +423,7 @@ setting.
   upload is checked when it starts, against the files and the unfinished uploads (sent bytes in the
   last 24 hours) of the target folder's owner, so an upload into a shared folder counts against the
   owner. The check and the new upload are one step across all pods (a PostgreSQL advisory lock per
-  owner); an upload that does not fit gets 400 before any byte is sent. Only the person who started
+  owner); an upload that does not fit gets 507 before any byte is sent. Only the person who started
   an upload can continue it, and only while it is active: 24 hours without bytes and it answers 404,
   and the client starts over. Once an hour one pod discards such uploads and their bytes.
 - **Disabled accounts** get 403 on every request.
@@ -542,9 +542,9 @@ their fields in `errors`:
 
 A plug-in declares its errors as static `ProblemType` fields (`EByte.Fily.Contracts.Problems`), with codes that
 start with its key in kebab case, and throws them from anywhere in a request:
-`throw new ProblemException(FilesProblems.NameTaken, new ProblemParameter("name", name))`. `FilyProblems` has
-the general ones. Any other exception is a bug: it is logged and answers 500 `fily.unexpected`. The Files and
-settings plug-ins and the tus endpoint do not send codes yet.
+`throw new ProblemException(FilesProblems.ParentAccessNeeded, new ProblemParameter("name", name))`. `FilyProblems` has
+the general ones. Any other exception is a bug: it is logged and answers 500 `fily.unexpected`. Refused
+uploads answer like this too; only errors of the tus protocol itself, such as a wrong offset, are plain text.
 
 | Method and path | What |
 | --- | --- |
@@ -578,7 +578,7 @@ settings plug-ins and the tus endpoint do not send codes yet.
 | `POST /api/admin/plugins/{id}/load` | Administrators: loads a feature plug-in on every pod, or tries again after it failed (202; 409 when it needs a switched-off plug-in) |
 | `POST /api/admin/plugins/{id}/reload` | Administrators: reloads a feature plug-in and its dependents on every pod from the same files (202) |
 | `GET /api/settings` | Administrators: every setting the loaded plug-ins declare by section, with `value` (never for secrets), `source` (`Default`, `File`, `Ui`, `Deployment`), `lockedBy` and `environmentVariable` |
-| `PUT /api/settings/{section}` `{"values": {"Fily:Mail:Port": "2525"}}` | Administrators: saves values of one section, all or none (204, or 400 with the problems); `null` resets one |
+| `PUT /api/settings/{section}` `{"values": {"Fily:Mail:Port": "2525"}}` | Administrators: saves values of one section, all or none (204, or 400 with the settings' keys as `field` in `errors`); `null` resets one |
 | `GET /api/shell/apps` | The plug-in frontends for the web UI |
 | `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint of the host. The files plug-in checks and completes uploads: metadata `filename` (required), `parentId` (default: the uploader's home folder; needs `Write`). A taken name gets a number: `report (2).pdf`. |
 

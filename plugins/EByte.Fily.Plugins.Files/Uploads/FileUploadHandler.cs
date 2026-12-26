@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
 using EByte.Fily.Plugins.Files.Access;
@@ -42,42 +43,22 @@ internal sealed class FileUploadHandler : IUploadHandler
     /// <inheritdoc />
     public async Task<UploadValidation> ValidateAsync(IReadOnlyDictionary<string, string> metadata, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        var problem = NodeName.Validate(metadata.GetValueOrDefault(FileNameKey));
-        if (problem is not null)
+        NodeName.Validate(metadata.GetValueOrDefault(FileNameKey), FileNameKey);
+        if (metadata.TryGetValue(ReplaceKey, out var fileIdText))
         {
-            return UploadValidation.Refuse($"Metadata '{FileNameKey}': {problem}");
+            var fileId = ParseId(fileIdText, ReplaceKey);
+            var file = (await _fileService.GetAccessAsync(fileId, NodeKind.File, userAccount, AccessLevel.Write, cancellationToken)).Node;
+            return new UploadValidation(file.OwnerId, file.Size);
         }
 
-        try
+        if (!metadata.TryGetValue(ParentIdKey, out var parentIdText))
         {
-            if (metadata.TryGetValue(ReplaceKey, out var fileIdText))
-            {
-                if (!Guid.TryParse(fileIdText, out var fileId))
-                {
-                    return UploadValidation.Refuse($"Metadata '{ReplaceKey}' is not a file id.");
-                }
-
-                var file = (await _fileService.GetAccessAsync(fileId, NodeKind.File, userAccount, AccessLevel.Write, cancellationToken)).Node;
-                return UploadValidation.Accept(file.OwnerId, file.Size);
-            }
-
-            if (!metadata.TryGetValue(ParentIdKey, out var parentIdText))
-            {
-                return UploadValidation.Accept((await _fileService.GetHomeAsync(userAccount, cancellationToken)).OwnerId);
-            }
-
-            if (!Guid.TryParse(parentIdText, out var parentId))
-            {
-                return UploadValidation.Refuse($"Metadata '{ParentIdKey}' is not a folder id.");
-            }
-
-            var parentAccess = await _fileService.GetAccessAsync(parentId, NodeKind.Folder, userAccount, AccessLevel.Write, cancellationToken);
-            return UploadValidation.Accept(parentAccess.Node.OwnerId);
+            return new UploadValidation((await _fileService.GetHomeAsync(userAccount, cancellationToken)).OwnerId);
         }
-        catch (Exception ex) when (ex is NodeNotFoundException or AccessDeniedException)
-        {
-            return UploadValidation.Refuse(ex.Message);
-        }
+
+        var parentId = ParseId(parentIdText, ParentIdKey);
+        var parentAccess = await _fileService.GetAccessAsync(parentId, NodeKind.Folder, userAccount, AccessLevel.Write, cancellationToken);
+        return new UploadValidation(parentAccess.Node.OwnerId);
     }
 
     /// <inheritdoc />
@@ -107,6 +88,11 @@ internal sealed class FileUploadHandler : IUploadHandler
         }
 
         await _fileService.AddUploadedFileAsync(uploadSession, parentId, metadata[FileNameKey], blobId, cancellationToken);
+    }
+
+    private static Guid ParseId(string text, string field)
+    {
+        return Guid.TryParse(text, out var id) ? id : throw new ProblemException(new FieldProblem(field, FilyProblems.InvalidValue));
     }
 
     private async Task DiscardAsync(UploadSession uploadSession, string blobId, CancellationToken cancellationToken)

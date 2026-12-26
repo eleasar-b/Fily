@@ -13,7 +13,6 @@ namespace EByte.Fily.Plugins.Files.Api;
 /// </summary>
 [ApiController]
 [AllowAnonymous]
-[FilesExceptionFilter]
 [Route("public/{token}")]
 public sealed class PublicSharesController : ControllerBase
 {

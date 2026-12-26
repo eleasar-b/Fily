@@ -20,7 +20,7 @@ public sealed class FileApiTests
         var children = await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{root.Id}/children");
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        await ProblemTests.AssertProblemAsync(duplicate, 409, "files.name-taken");
         var folder = Assert.Single(children!);
         Assert.Equal(("Photos", "Folder"), (folder.Name, folder.Kind));
     }
@@ -36,7 +36,8 @@ public sealed class FileApiTests
         using var badName = await httpClient.PostAsJsonAsync($"/api/files/folders/{root!.Id}/children", new { name = "a/b" });
         using var unknown = await httpClient.GetAsync($"/api/files/folders/{Guid.NewGuid()}/children");
 
-        Assert.Equal(HttpStatusCode.BadRequest, badName.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        var fieldProblem = Assert.Single((await ProblemTests.AssertProblemAsync(badName, 400, "fily.invalid-input")).GetProperty("errors").EnumerateArray());
+        Assert.Equal(("name", "files.name-characters"), (fieldProblem.GetProperty("field").GetString(), fieldProblem.GetProperty("code").GetString()));
+        await ProblemTests.AssertProblemAsync(unknown, 404, "fily.not-found");
     }
 }

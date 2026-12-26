@@ -2,10 +2,26 @@ import { LitElement, html } from "lit";
 import { Upload } from "tus-js-client";
 import { formatSize, formatTimeLeft } from "./format.js";
 import { icons } from "./icons.js";
+import { problemText } from "./problem.js";
 import { icon } from "./svg-icon.js";
 
 // Parts small enough for proxies and the server's request size limit; a cut part is resumed.
 const ChunkSize = 16 * 1024 * 1024;
+
+/** The Problem Details of a failed tus request; null if the answer is not from Fily's own code. */
+function problemOf(error) {
+  try {
+    return JSON.parse(error.originalResponse.getBody());
+  } catch {
+    return null;
+  }
+}
+
+/** Whether Fily refused the request for a reason that trying again does not change, such as a full quota. */
+function isRefused(error) {
+  const code = problemOf(error)?.code;
+  return Boolean(code) && code !== "fily.unexpected";
+}
 
 /**
  * Resumable uploads with tus. An upload that stopped (closed tab, lost network, restarted pod)
@@ -42,6 +58,11 @@ class UploadList extends LitElement {
         retryDelays: [0, 1000, 3000, 5000, 10000, 20000],
         metadata: replace ? { filename: file.name, replace } : { filename: file.name, parentId },
         removeFingerprintOnSuccess: true,
+        onShouldRetry: error => {
+          // tus-js-client's own rule would try every 5xx again, also "quota exceeded" (507).
+          const status = error.originalResponse?.getStatus() ?? 0;
+          return navigator.onLine && !isRefused(error) && (status < 400 || status >= 500 || status === 409 || status === 423);
+        },
         onProgress: sent => { this._progress(item, sent); },
         onChunkComplete: (chunkSize, accepted) => { item.saved = accepted; },
         onError: error => {
@@ -87,14 +108,15 @@ class UploadList extends LitElement {
 
   _fail(item, error) {
     const status = error.originalResponse?.getStatus() ?? 0;
-    if (error.originalRequest?.getMethod() === "POST" && status >= 400 && status < 500) {
+    const text = problemText(problemOf(error));
+    if (error.originalRequest?.getMethod() === "POST" && (isRefused(error) || (status >= 400 && status < 500))) {
       // The server refused to create the upload, e.g. because it does not fit into the quota: Resume cannot help.
       item.state = "rejected";
-      item.error = error.originalResponse.getBody()?.trim() || "The server refused this upload.";
+      item.error = text ?? "The server refused this upload.";
     } else {
       item.state = "failed";
       // No response at all: the network or the server went away, and Resume picks up from the last saved part.
-      item.error = !navigator.onLine || !error.originalResponse ? "Connection lost" : error.message;
+      item.error = !navigator.onLine || !error.originalResponse ? "Connection lost" : text ?? error.message;
     }
     this.requestUpdate();
   }

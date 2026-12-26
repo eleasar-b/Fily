@@ -6,7 +6,6 @@ namespace EByte.Fily.Plugins.Files.Api;
 
 /// <summary>The HTTP API of the signed-in person's recently changed files, at <c>/api/files/recent</c>.</summary>
 [ApiController]
-[FilesExceptionFilter]
 [Route("recent")]
 public sealed class RecentController : ControllerBase
 {

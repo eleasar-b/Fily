@@ -15,7 +15,8 @@ public interface IUploadHandler
     /// <param name="metadata">The upload's metadata, decoded as UTF-8.</param>
     /// <param name="userAccount">The person who uploads.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>Whose quota the upload counts against, or why it is refused.</returns>
+    /// <returns>Whose quota the upload counts against.</returns>
+    /// <exception cref="Problems.ProblemException">The upload is refused.</exception>
     Task<UploadValidation> ValidateAsync(IReadOnlyDictionary<string, string> metadata, UserAccount userAccount, CancellationToken cancellationToken);
 
     /// <summary>
