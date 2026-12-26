@@ -39,10 +39,18 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     {
     }
 
-    private FilyTestServer(string ownedDirectory)
-        : this(TestPlugins.CopyTo(ownedDirectory, TestPlugins.Files), new Dictionary<string, string>(), true, true)
+    private FilyTestServer(string ownedDirectory, params string[] pluginNames)
+        : this(TestPlugins.CopyTo(ownedDirectory, [TestPlugins.Files, .. pluginNames]), new Dictionary<string, string>(), true, true)
     {
         _ownedDirectory = ownedDirectory;
+    }
+
+    /// <summary>Creates a server with the files plug-in and other plug-ins, whose stores are all fakes.</summary>
+    /// <param name="pluginNames">The other plug-ins, as in <see cref="TestPlugins"/>.</param>
+    /// <returns>The server.</returns>
+    public static FilyTestServer WithPlugins(params string[] pluginNames)
+    {
+        return new FilyTestServer(Directory.CreateTempSubdirectory("fily-tests-").FullName, pluginNames);
     }
 
     /// <summary>Creates a server that loads plug-ins.</summary>
@@ -94,8 +102,8 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets more configuration settings for the host, on top of those given to the constructor.</summary>
     public IReadOnlyDictionary<string, string> ExtraSettings { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>Gets the clock the host uses, if it is not the system clock.</summary>
-    public TimeProvider? TimeProvider { get; init; }
+    /// <summary>Gets or sets the clock the host uses, if it is not the system clock; set it before the first request.</summary>
+    public TimeProvider? TimeProvider { get; set; }
 
     /// <inheritdoc />
     public override async ValueTask DisposeAsync()

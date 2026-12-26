@@ -42,6 +42,12 @@ internal static class TestPlugins
     /// <summary>The S3 blob store.</summary>
     public const string S3Blobs = "EByte.Fily.Plugins.S3Blobs";
 
+    /// <summary>The test plug-in with fake thumbnail generators; see <c>EByte.Fily.TestPlugins.FakeThumbnails</c>.</summary>
+    public const string FakeThumbnails = "EByte.Fily.TestPlugins.FakeThumbnails";
+
+    /// <summary>The plug-in that makes thumbnails of images.</summary>
+    public const string Thumbnails = "EByte.Fily.Plugins.Thumbnails";
+
     /// <summary>Copies plug-ins into a plug-in folder.</summary>
     /// <param name="pluginDirectory">The folder to copy them into; it is created if needed.</param>
     /// <param name="pluginNames">The plug-ins' folder names.</param>

@@ -4,6 +4,7 @@ using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Plugins.Files.Access;
+using EByte.Fily.Plugins.Files.Previews;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 
@@ -25,6 +26,7 @@ public sealed class PublicShareService : IDisposable
     private readonly ShareLinkStore _shareLinkStore;
     private readonly TimeProvider _timeProvider;
     private readonly ITimeLimitedDataProtector _timeLimitedDataProtector;
+    private readonly ThumbnailService _thumbnailService;
     private readonly PasswordHasher<ShareLink> _passwordHasher = new();
 
     // shortcut: counted per pod, so n pods allow n times the attempts; move to the cache plug-in (Valkey) once there is one.
@@ -38,12 +40,14 @@ public sealed class PublicShareService : IDisposable
     /// <param name="shareLinkStore">The share links.</param>
     /// <param name="timeProvider">The clock for expiry times.</param>
     /// <param name="dataProtectionProvider">Protects unlock tickets with the keys all pods share.</param>
-    public PublicShareService(IMetadataStore metadataStore, IUserStore userStore, IBlobStore blobStore, ShareLinkStore shareLinkStore, TimeProvider timeProvider, IDataProtectionProvider dataProtectionProvider)
+    /// <param name="thumbnailService">Tells which files have thumbnails.</param>
+    public PublicShareService(IMetadataStore metadataStore, IUserStore userStore, IBlobStore blobStore, ShareLinkStore shareLinkStore, TimeProvider timeProvider, IDataProtectionProvider dataProtectionProvider, ThumbnailService thumbnailService)
     {
         _metadataStore = metadataStore;
         _userStore = userStore;
         _blobStore = blobStore;
         _shareLinkStore = shareLinkStore;
+        _thumbnailService = thumbnailService;
         _timeProvider = timeProvider;
         _timeLimitedDataProtector = dataProtectionProvider.CreateProtector("EByte.Fily.Plugins.Files.ShareLinkUnlock").ToTimeLimitedDataProtector();
     }
@@ -57,7 +61,7 @@ public sealed class PublicShareService : IDisposable
     public async Task<PublicShare> GetShareAsync(string token, string? unlockTicket, CancellationToken cancellationToken)
     {
         var (shareLink, path, creator) = await ResolveAsync(token, cancellationToken);
-        return new PublicShare(PublicNode.From(path[^1]), creator.Name, shareLink.Expires, !IsUnlocked(shareLink, unlockTicket));
+        return new PublicShare(PublicNode.From(path[^1]) with { HasThumbnail = _thumbnailService.CreateCheck().HasThumbnail(path[^1]) }, creator.Name, shareLink.Expires, !IsUnlocked(shareLink, unlockTicket));
     }
 
     /// <summary>Checks a link's password and returns an unlock ticket for it.</summary>
@@ -111,12 +115,13 @@ public sealed class PublicShareService : IDisposable
         var visibleChildren = children.Where(n => AccessResolver.Resolve([.. path, n], grants, creator) >= AccessLevel.Share).ToList();
         // shortcut: counts children a closer grant hides from the link, only the number leaks; filter per child if that matters.
         var childCounts = await metadata.GetChildCountsAsync([.. visibleChildren.Where(n => n.Kind == NodeKind.Folder).Select(n => n.Id)], cancellationToken);
+        var thumbnailCheck = _thumbnailService.CreateCheck();
         return new PublicFolder(
             [.. path.Skip(start).Select(PublicNode.From)],
             [.. visibleChildren
                 .OrderBy(n => n.Kind)
                 .ThenBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(n => PublicNode.From(n) with { ItemCount = n.Kind == NodeKind.Folder ? childCounts.GetValueOrDefault(n.Id) : null })]);
+                .Select(n => PublicNode.From(n) with { ItemCount = n.Kind == NodeKind.Folder ? childCounts.GetValueOrDefault(n.Id) : null, HasThumbnail = thumbnailCheck.HasThumbnail(n) })]);
     }
 
     /// <summary>Returns a file inside a link and opens its content.</summary>
@@ -129,8 +134,21 @@ public sealed class PublicShareService : IDisposable
     /// <exception cref="ShareLinkLockedException">The visitor has not entered the password.</exception>
     public async Task<(Node File, Stream Content)> OpenFileAsync(string token, Guid fileId, string? unlockTicket, CancellationToken cancellationToken)
     {
-        var file = (await GetNodeInLinkAsync(token, fileId, NodeKind.File, unlockTicket, cancellationToken)).Path[^1];
+        var file = await GetFileAsync(token, fileId, unlockTicket, cancellationToken);
         return (file, await _blobStore.OpenReadAsync(file.BlobId!, cancellationToken));
+    }
+
+    /// <summary>Returns the shared file or a file below the shared folder.</summary>
+    /// <param name="token">The link's token.</param>
+    /// <param name="fileId">The file's id.</param>
+    /// <param name="unlockTicket">The visitor's unlock ticket, if they have one.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The file.</returns>
+    /// <exception cref="NodeNotFoundException">The link does not work, or there is no such file in it.</exception>
+    /// <exception cref="ShareLinkLockedException">The visitor has not entered the password.</exception>
+    public async Task<Node> GetFileAsync(string token, Guid fileId, string? unlockTicket, CancellationToken cancellationToken)
+    {
+        return (await GetNodeInLinkAsync(token, fileId, NodeKind.File, unlockTicket, cancellationToken)).Path[^1];
     }
 
     /// <inheritdoc />

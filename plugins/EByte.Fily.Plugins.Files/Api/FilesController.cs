@@ -3,6 +3,7 @@ using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
 using EByte.Fily.Plugins.Files.Downloads;
 using EByte.Fily.Plugins.Files.Operations;
+using EByte.Fily.Plugins.Files.Previews;
 using EByte.Fily.Plugins.Files.Sharing;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -23,6 +24,7 @@ public sealed class FilesController : ControllerBase
     private readonly ShareLinkService _shareLinkService;
     private readonly NodeOperationService _nodeOperationService;
     private readonly ZipDownloadService _zipDownloadService;
+    private readonly ThumbnailService _thumbnailService;
 
     /// <summary>Creates the controller.</summary>
     /// <param name="fileService">Reads and changes the file tree.</param>
@@ -30,13 +32,17 @@ public sealed class FilesController : ControllerBase
     /// <param name="shareLinkService">Shows and changes share links.</param>
     /// <param name="nodeOperationService">Renames, moves, copies and deletes.</param>
     /// <param name="zipDownloadService">Builds ZIP downloads.</param>
-    public FilesController(FileService fileService, AccessService accessService, ShareLinkService shareLinkService, NodeOperationService nodeOperationService, ZipDownloadService zipDownloadService)
+    /// <param name="thumbnailService">Makes and opens thumbnails.</param>
+    public FilesController(
+        FileService fileService, AccessService accessService, ShareLinkService shareLinkService, NodeOperationService nodeOperationService,
+        ZipDownloadService zipDownloadService, ThumbnailService thumbnailService)
     {
         _fileService = fileService;
         _accessService = accessService;
         _shareLinkService = shareLinkService;
         _nodeOperationService = nodeOperationService;
         _zipDownloadService = zipDownloadService;
+        _thumbnailService = thumbnailService;
     }
 
     private UserAccount UserAccount => HttpContext.GetUserAccount();
@@ -110,6 +116,17 @@ public sealed class FilesController : ControllerBase
     {
         var (file, content) = await _fileService.OpenFileAsync(fileId, UserAccount, cancellationToken);
         return File(content, "application/octet-stream", file.Name, enableRangeProcessing: content.CanSeek);
+    }
+
+    /// <summary>Returns a file's thumbnail, made first if it is missing.</summary>
+    /// <param name="fileId">The file's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The thumbnail, or 404 if no generator can make one.</returns>
+    [HttpGet("{fileId:guid}/thumbnail")]
+    public async Task<IActionResult> GetThumbnail(Guid fileId, CancellationToken cancellationToken)
+    {
+        var file = await _fileService.GetFileAsync(fileId, UserAccount, cancellationToken);
+        return await ThumbnailResults.ThumbnailAsync(_thumbnailService, Response, file, cancellationToken);
     }
 
     /// <summary>

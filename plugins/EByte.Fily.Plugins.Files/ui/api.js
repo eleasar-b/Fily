@@ -88,6 +88,10 @@ export function contentUrl(fileId) {
   return `/api/files/${fileId}/content`;
 }
 
+export function thumbnailUrl(fileId) {
+  return `/api/files/${fileId}/thumbnail`;
+}
+
 /** One ZIP archive of folders and files, streamed by the server. */
 export function zipUrl(nodeIds) {
   return `/api/files/zip?${nodeIds.map(id => `ids=${id}`).join("&")}`;

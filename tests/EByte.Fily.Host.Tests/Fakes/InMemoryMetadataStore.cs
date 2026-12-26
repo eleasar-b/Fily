@@ -11,6 +11,7 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
     private readonly Dictionary<Guid, UploadSession> _uploadSessions = [];
     private readonly List<Grant> _grants = [];
     private readonly Dictionary<string, DateTimeOffset> _orphanedBlobs = [];
+    private readonly Dictionary<string, BlobThumbnail> _thumbnails = [];
 
     /// <summary>Gets or sets whether the next <see cref="TryCompleteUploadAsync"/> fails, as if the database were gone.</summary>
     public bool FailNextCompletion { get; set; }
@@ -450,8 +451,40 @@ internal sealed class InMemoryMetadataStore : IMetadataStore
     {
         lock (_lock)
         {
-            _orphanedBlobs.Remove(blobId);
+            _orphanedBlobs.Remove(blobId, out var orphaned);
+            if (_thumbnails.Remove(blobId, out var blobThumbnail) && blobThumbnail.ThumbnailBlobId is not null)
+            {
+                _orphanedBlobs.TryAdd(blobThumbnail.ThumbnailBlobId, orphaned);
+            }
+
             return Task.CompletedTask;
+        }
+    }
+
+    public Task<BlobThumbnail?> GetThumbnailAsync(string blobId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(_thumbnails.GetValueOrDefault(blobId));
+        }
+    }
+
+    public Task<bool> SetThumbnailAsync(BlobThumbnail blobThumbnail, DateTimeOffset orphaned, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (!_nodes.Values.Any(n => n.BlobId == blobThumbnail.BlobId))
+            {
+                return Task.FromResult(false);
+            }
+
+            if (_thumbnails.TryGetValue(blobThumbnail.BlobId, out var old) && old.ThumbnailBlobId is not null)
+            {
+                _orphanedBlobs.TryAdd(old.ThumbnailBlobId, orphaned);
+            }
+
+            _thumbnails[blobThumbnail.BlobId] = blobThumbnail;
+            return Task.FromResult(true);
         }
     }
 

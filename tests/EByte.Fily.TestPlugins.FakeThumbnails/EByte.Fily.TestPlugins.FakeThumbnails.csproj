@@ -1,0 +1,9 @@
+<Project Sdk="EByte.Splicer.Sdk">
+  <!-- A plug-in only for tests; it deploys apart from the real plug-ins, so neither the image nor a dev host loads it -->
+  <PropertyGroup>
+    <SplicerDeployDirectory>$(MSBuildThisFileDirectory)../../artifacts/test-plugins</SplicerDeployDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/EByte.Fily.Contracts/EByte.Fily.Contracts.csproj" SplicerShared="true" />
+  </ItemGroup>
+</Project>

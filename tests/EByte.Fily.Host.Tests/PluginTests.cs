@@ -451,6 +451,39 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(["Docs/", "Docs/Sub/", "Docs/Sub/a.txt", "Docs/a.txt"], zipArchive.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// With PostgreSQL, an image's thumbnail is recorded for its blob, and once the image is removed for good the
+    /// cleanup deletes the image's blob and then the thumbnail's.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task DeletesThumbnailsWithTheirImagesWithPostgreSql()
+    {
+        var pluginDirectory = PluginDirectory(TestPlugins.FileSystemBlobs, TestPlugins.PostgreSql, TestPlugins.Thumbnails);
+        var manualTimeProvider = new Fakes.ManualTimeProvider();
+        await using var filyTestServer = new FilyTestServer(pluginDirectory, Settings(), fakeMetadataAndLeases: false, fakeBlobs: false) { TimeProvider = manualTimeProvider };
+        using var httpClient = TestUsers.CreateClient(filyTestServer, "photographer-" + Guid.NewGuid().ToString("N"));
+        var image = await FileOperationTests.UploadAsync(httpClient, null, "photo.png", TestImages.Png600By400);
+        using (var thumbnail = await httpClient.GetAsync($"/api/files/{image.Id}/thumbnail"))
+        {
+            Assert.Equal(System.Net.HttpStatusCode.OK, thumbnail.StatusCode);
+        }
+
+        var blobId = (string)(await ExecuteAsync("select blob_id from fily_nodes where id = @id", ("id", image.Id)))!;
+        var thumbnailBlobId = (string)(await ExecuteAsync("select thumbnail_blob_id from fily_thumbnails where blob_id = @blobId", ("blobId", blobId)))!;
+        await FileOperationTests.DeleteAsync(httpClient, image.Id);
+        using var removed = await httpClient.DeleteAsync($"/api/files/trash/{image.Id}");
+        manualTimeProvider.Advance(TimeSpan.FromHours(2));
+        var storageCleanup = filyTestServer.Services.GetRequiredService<Storage.StorageCleanup>();
+        await storageCleanup.RunOnceAsync(CancellationToken.None);
+        var thumbnailQueued = await ExecuteAsync("select count(*) from fily_orphaned_blobs where blob_id = @blobId", ("blobId", thumbnailBlobId));
+        await storageCleanup.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal(1L, thumbnailQueued);
+        Assert.Equal(0L, await ExecuteAsync("select count(*) from fily_thumbnails where blob_id = @blobId", ("blobId", blobId)));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_workDirectory, "blobs", "blobs")));
+    }
+
     private static async Task<object?> ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
     {
         await using var npgsqlConnection = new NpgsqlConnection(PostgreSqlFactAttribute.ConnectionString);
