@@ -66,7 +66,7 @@ class AccessDialog extends LitElement {
     const initials = entry.name.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
     const detail = isOwner ? `Owner${entry.email ? ` · ${entry.email}` : ""}` : entry.principalKind === "Group" ? "Group" : entry.email ?? "";
     return html`
-      <div style="display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border)">
+      <div style="display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; ${isOwner ? "" : "border-top: 1px solid var(--border)"}">
         <span class="fy-avatar" aria-hidden="true">${initials}</span>
         <span style="flex: 1; min-width: 0">
           <span style="font-weight: 600">${entry.name}</span>
