@@ -194,7 +194,7 @@ class FilesApp extends LitElement {
         ? `“${node.name}” could not be ${done}. ${message}`
         : `${failures.length} of ${nodes.length} items could not be ${done}. “${node.name}”: ${message}`;
       window.fily.toast(text, { kind: "error" });
-    } else if (toFolder && toFolder.id !== this._folder.id) {
+    } else if (toFolder && toFolder.id !== this._folder?.id) {
       window.fily.toast(`${nodes.length === 1 ? `“${nodes[0].name}”` : `${nodes.length} items`} ${done} to “${folderName(toFolder)}”`);
     }
   }
@@ -286,7 +286,13 @@ class FilesApp extends LitElement {
     e.preventDefault();
     this._dropTarget = null;
     const ids = JSON.parse(e.dataTransfer.getData(dragType));
-    await this._forEach(this._children.filter(n => ids.includes(n.id)), "moved", n => moveNode(n.id, { parentId: folder.id }), folder);
+    const nodes = this._children.filter(n => ids.includes(n.id));
+    // Rows dragged from another window that shows another folder; this one does not know them.
+    if (nodes.length === 0) {
+      window.fily.toast("Items cannot be moved from another window; use Move there instead.", { kind: "error" });
+      return;
+    }
+    await this._forEach(nodes, "moved", n => moveNode(n.id, { parentId: folder.id }), folder);
   }
 
   _dropHandlers(folder) {
