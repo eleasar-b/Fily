@@ -1,14 +1,4 @@
 // Calls to the public API of share links below /api/files/public/{token}, without sign-in.
-import { problemText } from "./problem.js";
-
-async function request(path, init) {
-  const response = await fetch(path, init);
-  if (!response.ok) {
-    const problem = await response.json().catch(() => null);
-    throw new Error(problemText(problem) ?? `${response.status} ${response.statusText}`);
-  }
-  return response.status === 204 ? null : response.json();
-}
 
 /** The API of one share link. */
 export function publicApi(token) {
@@ -16,21 +6,20 @@ export function publicApi(token) {
   return {
     /** The shared node and whether the password is needed: { node, sharedBy, expires, locked }. */
     getShare() {
-      return request(base);
+      return window.fily.request(base);
     },
 
     /** Checks the password; the right one lets the browser open the link for some hours. */
     unlock(password) {
-      return request(`${base}/unlock`, {
+      return window.fily.request(`${base}/unlock`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: { password },
       });
     },
 
     /** A folder in the link: { path, children }. */
     getFolder(folderId) {
-      return request(`${base}/folders/${folderId}`);
+      return window.fily.request(`${base}/folders/${folderId}`);
     },
 
     contentUrl(fileId) {

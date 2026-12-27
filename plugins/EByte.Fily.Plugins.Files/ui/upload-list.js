@@ -2,25 +2,26 @@ import { LitElement, html } from "lit";
 import { Upload } from "tus-js-client";
 import { formatSize, formatTimeLeft } from "./format.js";
 import { icons } from "./icons.js";
-import { problemText } from "./problem.js";
 import { icon } from "./svg-icon.js";
 
 // Parts small enough for proxies and the server's request size limit; a cut part is resumed.
 const ChunkSize = 16 * 1024 * 1024;
 
-/** The Problem Details of a failed tus request; null if the answer is not from Fily's own code. */
-function problemOf(error) {
+/** The ApiError for a failed tus request; without a code if the answer is not from Fily's own code. */
+function toApiError(error) {
+  let problem;
   try {
-    return JSON.parse(error.originalResponse.getBody());
+    problem = JSON.parse(error.originalResponse.getBody());
   } catch {
-    return null;
+    // No answer at all, or the tus protocol's plain text.
   }
+  return new window.fily.ApiError(error.originalResponse?.getStatus() ?? null, problem);
 }
 
 /** Whether Fily refused the request for a reason that trying again does not change, such as a full quota. */
 function isRefused(error) {
-  const code = problemOf(error)?.code;
-  return Boolean(code) && code !== "fily.unexpected";
+  const { code } = toApiError(error);
+  return Boolean(code) && code !== "fily.unexpected" && code !== "fily.offline";
 }
 
 /**
@@ -108,15 +109,15 @@ class UploadList extends LitElement {
 
   _fail(item, error) {
     const status = error.originalResponse?.getStatus() ?? 0;
-    const text = problemText(problemOf(error));
+    const { message } = toApiError(error);
     if (error.originalRequest?.getMethod() === "POST" && (isRefused(error) || (status >= 400 && status < 500))) {
       // The server refused to create the upload, e.g. because it does not fit into the quota: Resume cannot help.
       item.state = "rejected";
-      item.error = text ?? "The server refused this upload.";
+      item.error = message;
     } else {
       item.state = "failed";
       // No response at all: the network or the server went away, and Resume picks up from the last saved part.
-      item.error = !navigator.onLine || !error.originalResponse ? "Connection lost" : text ?? error.message;
+      item.error = !navigator.onLine || !error.originalResponse ? "Connection lost" : message;
     }
     this.requestUpdate();
   }
