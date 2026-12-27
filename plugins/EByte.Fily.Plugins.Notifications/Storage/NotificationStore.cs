@@ -115,34 +115,73 @@ public sealed class NotificationStore
         await _clientEvents.RaiseAsync([userId], ChangedEvent);
     }
 
+    /// <summary>Deletes one of a person's notifications; an id that is not theirs or does not exist is ignored.</summary>
+    /// <param name="userId">The person's account id.</param>
+    /// <param name="id">The notification's id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when it is deleted.</returns>
+    public async Task DeleteAsync(Guid userId, string id, CancellationToken cancellationToken)
+    {
+        if (id.Length <= DataCollection<StoredNotification>.MaxKeyLength
+            && await Notifications.GetAsync(id, cancellationToken) is { } storedItem
+            && storedItem.Value.UserId == userId)
+        {
+            await DeleteAsync(storedItem, cancellationToken);
+        }
+
+        await _clientEvents.RaiseAsync([userId], ChangedEvent);
+    }
+
+    /// <summary>Deletes all of a person's notifications, read or not.</summary>
+    /// <param name="userId">The person's account id.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when they are deleted.</returns>
+    public async Task DeleteAllAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await DeleteAsync(Notifications.Query().Where(NotificationData.UserId, userId), cancellationToken);
+        await _clientEvents.RaiseAsync([userId], ChangedEvent);
+    }
+
     /// <summary>Deletes the notifications created before a time, read or not.</summary>
     /// <param name="createdBefore">The time.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when they are deleted.</returns>
-    public async Task DeleteOldAsync(DateTimeOffset createdBefore, CancellationToken cancellationToken)
+    public Task DeleteOldAsync(DateTimeOffset createdBefore, CancellationToken cancellationToken)
     {
-        DataPage<StoredNotification> page;
-        do
-        {
-            page = await Notifications.Query().WhereLessThan(NotificationData.Created, createdBefore).Take(DeleteBatchSize).ToPageAsync(cancellationToken);
-            foreach (var storedItem in page.Items)
-            {
-                // A newer one may have taken its place since; the next round then no longer finds it.
-                try
-                {
-                    await Notifications.DeleteAsync(storedItem.Key, storedItem.Version, cancellationToken);
-                }
-                catch (DataConflictException)
-                {
-                }
-            }
-        }
-        while (page.NextCursor is not null);
+        return DeleteAsync(Notifications.Query().WhereLessThan(NotificationData.Created, createdBefore), cancellationToken);
     }
 
     private IPluginDataQuery<StoredNotification> Unread(Guid userId)
     {
         return Notifications.Query().Where(NotificationData.UserId, userId).Where(NotificationData.IsRead, false);
+    }
+
+    private async Task DeleteAsync(IPluginDataQuery<StoredNotification> pluginDataQuery, CancellationToken cancellationToken)
+    {
+        string? cursor = null;
+        do
+        {
+            var page = await pluginDataQuery.Take(DeleteBatchSize).After(cursor).ToPageAsync(cancellationToken);
+            foreach (var storedItem in page.Items)
+            {
+                await DeleteAsync(storedItem, cancellationToken);
+            }
+
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+    }
+
+    private async Task DeleteAsync(StoredItem<StoredNotification> storedItem, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Notifications.DeleteAsync(storedItem.Key, storedItem.Version, cancellationToken);
+        }
+        catch (DataConflictException)
+        {
+            // A newer notification took its place, which stays, or somebody else was faster.
+        }
     }
 
     private async Task MarkAsReadAsync(StoredItem<StoredNotification> storedItem, CancellationToken cancellationToken)

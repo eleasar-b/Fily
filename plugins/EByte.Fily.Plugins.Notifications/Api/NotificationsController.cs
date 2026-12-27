@@ -81,6 +81,27 @@ public sealed class NotificationsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Deletes one of the person's notifications; an unknown id is ignored.</summary>
+    /// <param name="id">The notification's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>204.</returns>
+    [HttpDelete("{id}")]
+    public async Task<NoContentResult> DeleteNotification(string id, CancellationToken cancellationToken)
+    {
+        await _notificationStore.DeleteAsync(HttpContext.GetUserAccount().Id, id, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Deletes all of the person's notifications, read or not.</summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>204.</returns>
+    [HttpDelete("")]
+    public async Task<NoContentResult> DeleteNotifications(CancellationToken cancellationToken)
+    {
+        await _notificationStore.DeleteAllAsync(HttpContext.GetUserAccount().Id, cancellationToken);
+        return NoContent();
+    }
+
     private static NotificationResponse ToResponse(StoredNotification storedNotification)
     {
         return new NotificationResponse(

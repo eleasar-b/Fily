@@ -521,9 +521,10 @@ their results one after the other; each provider decides itself what the person 
 `INotifier.NotifyAsync` (`EByte.Fily.Contracts.Notifications`), such as "Ada shared “Budget” with you" to a person or a
 group. The host finds the people (never the one who caused it) and hands the notification to every plug-in with an
 `INotificationChannel`. The Notifications plug-in keeps them for 90 days: `GET /api/notifications`,
-`GET /api/notifications/unread-count` and `POST /api/notifications/read` with `{"ids": [...]}`, or `{}` for all. When a
-person's notifications change, their tabs get the event `fily:notifications-changed`. Like errors, a notification has a
-`code` to translate, its values in `params` and an English `detail`.
+`GET /api/notifications/unread-count`, `POST /api/notifications/read` with `{"ids": [...]}`, or `{}` for all, and
+`DELETE /api/notifications/{id}`, or `DELETE /api/notifications` for all. When a person's notifications change, their
+tabs get the event `fily:notifications-changed`. Like errors, a notification has a `code` to translate, its values in
+`params` and an English `detail`.
 
 The other extension points (file actions, New menu, file viewers) come later.
 

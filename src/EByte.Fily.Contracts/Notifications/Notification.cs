@@ -12,6 +12,7 @@ namespace EByte.Fily.Contracts.Notifications;
 /// <param name="Key">
 /// What it is about, such as <c>files.node:{id}</c>: a newer notification with the same key takes the place of
 /// the older one, so repeated changes do not pile up. <see langword="null"/> if it always stands on its own.
+/// No slashes: the key is part of the URL that deletes the notification.
 /// </param>
 public sealed record Notification(string Code, string Detail, string? Link = null, string? Key = null)
 {

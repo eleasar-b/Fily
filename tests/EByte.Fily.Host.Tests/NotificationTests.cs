@@ -67,7 +67,7 @@ public sealed class NotificationTests : IDisposable
         Assert.Empty(await GetAsync(dave));
     }
 
-    /// <summary>Nobody can mark another person's notifications as read, neither by id nor with "all".</summary>
+    /// <summary>Nobody can mark another person's notifications as read or delete them, neither by id nor with "all".</summary>
     [Fact]
     public async Task KeepsPeoplesNotificationsApart()
     {
@@ -79,26 +79,28 @@ public sealed class NotificationTests : IDisposable
 
         await MarkAsReadAsync(ada, notification.Id, "unknown");
         await MarkAsReadAsync(ada);
+        await DeleteAsync(ada, notification.Id);
+        await DeleteAsync(ada);
 
         Assert.Equal(1, await CountUnreadAsync(bob));
     }
 
-    /// <summary>Pages go from the newest to the oldest, "all" marks more than a page, and wrong values are refused.</summary>
+    /// <summary>Pages go from the newest to the oldest, one or all can be deleted, and wrong values are refused.</summary>
     [Fact]
-    public async Task PagesAndMarksAll()
+    public async Task PagesMarksAndDeletes()
     {
         await using var filyTestServer = CreateServer();
-        await PageAndMarkAllAsync(filyTestServer);
+        await PageMarkAndDeleteAsync(filyTestServer);
     }
 
     /// <summary>The same with the real data store, which keeps nothing of the plug-in after unloading.</summary>
     [PostgreSqlFact]
-    public async Task PagesAndMarksAllInPostgreSql()
+    public async Task PagesMarksAndDeletesInPostgreSql()
     {
         var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, "plugins"), TestPlugins.PostgreSql, TestPlugins.Files, TestPlugins.Notifications);
         var settings = new Dictionary<string, string> { ["Fily:PostgreSql:ConnectionString"] = PostgreSqlFactAttribute.ConnectionString ?? string.Empty };
         await using var filyTestServer = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: true);
-        await PageAndMarkAllAsync(filyTestServer);
+        await PageMarkAndDeleteAsync(filyTestServer);
 
         await Task.Yield();
         AssertUnloads(filyTestServer);
@@ -164,7 +166,7 @@ public sealed class NotificationTests : IDisposable
         Directory.Delete(_workDirectory, recursive: true);
     }
 
-    private static async Task PageAndMarkAllAsync(FilyTestServer filyTestServer)
+    private static async Task PageMarkAndDeleteAsync(FilyTestServer filyTestServer)
     {
         using var bob = TestUsers.CreateClient(filyTestServer, "bob-" + Guid.NewGuid().ToString("N"));
         var bobId = await AccessTests.GetUserIdAsync(bob);
@@ -188,6 +190,12 @@ public sealed class NotificationTests : IDisposable
             using var httpResponseMessage = await bob.GetAsync($"/api/notifications?{query}");
             Assert.Equal(HttpStatusCode.BadRequest, httpResponseMessage.StatusCode);
         }
+
+        await DeleteAsync(bob, firstPage.Items[1].Id);
+        await DeleteAsync(bob, firstPage.Items[1].Id);
+        Assert.Equal(["three", "one"], (await GetAsync(bob)).Select(n => n.Detail));
+        await DeleteAsync(bob);
+        Assert.Empty(await GetAsync(bob));
     }
 
     private static Task NotifyAsync(FilyTestServer filyTestServer, Guid userId, string detail)
@@ -208,6 +216,12 @@ public sealed class NotificationTests : IDisposable
     private static async Task MarkAsReadAsync(HttpClient httpClient, params string[] ids)
     {
         using var httpResponseMessage = await httpClient.PostAsJsonAsync("/api/notifications/read", new { ids = ids.Length > 0 ? ids : null });
+        Assert.Equal(HttpStatusCode.NoContent, httpResponseMessage.StatusCode);
+    }
+
+    private static async Task DeleteAsync(HttpClient httpClient, string? id = null)
+    {
+        using var httpResponseMessage = await httpClient.DeleteAsync("/api/notifications" + (id is null ? null : "/" + Uri.EscapeDataString(id)));
         Assert.Equal(HttpStatusCode.NoContent, httpResponseMessage.StatusCode);
     }
 
