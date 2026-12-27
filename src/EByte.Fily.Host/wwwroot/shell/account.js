@@ -3,6 +3,7 @@
 
 import { element } from "./dom.js";
 import { icon } from "./icon.js";
+import { request } from "./request.js";
 import { formatSize, formatUsage, initials, usageLevel } from "./format.js";
 
 const icons = {
@@ -140,9 +141,9 @@ export async function refreshAccount(force = false) {
     return;
   }
   refreshedAt = performance.now();
-  const response = await fetch("/api/me").catch(() => null);
-  if (response?.ok) {
-    showAccount(await response.json());
+  const user = await request("/api/me").catch(() => null);
+  if (user) {
+    showAccount(user);
   }
 }
 

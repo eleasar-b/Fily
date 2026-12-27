@@ -133,13 +133,3 @@ export function quotaText(user, showDefault = true) {
     ? element("span", { className: "qtext" }, used, element("span", { className: "muted", textContent: " · no limit" }))
     : element("span", { className: "qtext" }, `${used} of ${formatSize(user.quotaBytes)}`, showDefault && user.quota === "Default" ? element("span", { className: "muted", textContent: " (default)" }) : null);
 }
-
-// Turns a failed response into its problem text.
-export async function request(path, init) {
-  const response = await fetch(path, init).catch(() => null);
-  if (!response?.ok) {
-    const problem = await response?.json().catch(() => null);
-    throw new Error(problem?.detail ?? `Fily could not do this (${response?.status ?? "no connection"}).`);
-  }
-  return response.json();
-}
