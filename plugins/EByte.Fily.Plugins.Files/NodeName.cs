@@ -1,3 +1,5 @@
+using EByte.Fily.Contracts.Problems;
+
 namespace EByte.Fily.Plugins.Files;
 
 /// <summary>Rules for the names of folders and files.</summary>
@@ -11,30 +13,29 @@ internal static class NodeName
 
     /// <summary>Checks that <paramref name="name"/> can name a folder or file.</summary>
     /// <param name="name">The name to check.</param>
-    /// <returns>Why the name is not allowed; <see langword="null"/> if it is.</returns>
-    public static string? Validate(string? name)
+    /// <param name="field">The field of the request that holds the name.</param>
+    /// <exception cref="ProblemException">The name is not allowed.</exception>
+    public static void Validate(string? name, string field)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            return "The name must not be empty.";
+            throw new ProblemException(new FieldProblem(field, FilesProblems.NameMissing));
         }
 
         if (name.Length > MaxLength)
         {
-            return $"The name must not be longer than {MaxLength} characters.";
+            throw new ProblemException(new FieldProblem(field, FilesProblems.NameTooLong, new ProblemParameter("max", MaxLength)));
         }
 
         if (name is "." or ".." || name != name.Trim())
         {
-            return "The name must not be '.' or '..' and must not start or end with white space.";
+            throw new ProblemException(new FieldProblem(field, FilesProblems.NameNotAllowed));
         }
 
         if (name.Any(c => c is '/' or '\\' || char.IsControl(c)))
         {
-            return "The name must not contain '/', '\\' or control characters.";
+            throw new ProblemException(new FieldProblem(field, FilesProblems.NameCharacters));
         }
-
-        return null;
     }
 
     /// <summary>

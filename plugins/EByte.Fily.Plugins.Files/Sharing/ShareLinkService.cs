@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Plugins.Files.Access;
 using Microsoft.AspNetCore.Identity;
 
@@ -88,19 +89,19 @@ public sealed class ShareLinkService
     /// <param name="userAccount">The person; they need share access.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The link.</returns>
-    /// <exception cref="ArgumentException">The settings are not valid.</exception>
+    /// <exception cref="ProblemException">The settings are not valid.</exception>
     public async Task<ShareLinkItem> SetAsync(Guid nodeId, SetShareLinkRequest setShareLinkRequest, UserAccount userAccount, CancellationToken cancellationToken)
     {
         var nodeAccess = await _fileService.GetAccessAsync(nodeId, null, userAccount, AccessLevel.Share, cancellationToken);
         if (nodeAccess.Node.ParentId is null)
         {
-            throw new ArgumentException("A home folder cannot be shared by link; share a folder in it.", nameof(nodeId));
+            throw new ProblemException(FilesProblems.HomeFolder);
         }
 
         var now = _timeProvider.GetUtcNow();
         if (setShareLinkRequest.Expires <= now)
         {
-            throw new ArgumentException("The expiry date must be in the future.", nameof(setShareLinkRequest));
+            throw new ProblemException(new FieldProblem("expires", FilesProblems.ExpiryPassed));
         }
 
         var existing = await _shareLinkStore.GetByNodesAsync([nodeId], cancellationToken);
@@ -139,11 +140,11 @@ public sealed class ShareLinkService
 
         if (setShareLinkRequest.Password is null)
         {
-            return shareLink.PasswordHash ?? throw new ArgumentException("Enter a password.", nameof(setShareLinkRequest));
+            return shareLink.PasswordHash ?? throw new ProblemException(new FieldProblem("password", FilesProblems.PasswordMissing));
         }
 
         return setShareLinkRequest.Password.Length is 0 or > MaxPasswordLength
-            ? throw new ArgumentException($"A password must have 1 to {MaxPasswordLength} characters.", nameof(setShareLinkRequest))
+            ? throw new ProblemException(new FieldProblem("password", FilesProblems.PasswordLength, new ProblemParameter("max", MaxPasswordLength)))
             : _passwordHasher.HashPassword(shareLink, setShareLinkRequest.Password);
     }
 }

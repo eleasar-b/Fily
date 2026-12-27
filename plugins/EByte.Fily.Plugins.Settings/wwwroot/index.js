@@ -303,8 +303,11 @@ class SectionPanel {
       return;
     }
 
-    const problems = await response?.json().catch(() => null);
-    this._problems = Array.isArray(problems) ? problems : [{ keys: [], message: `Fily could not save the settings (${response?.status ?? "no connection"}).` }];
+    const problem = await response?.json().catch(() => null);
+    // A rule over several settings comes once per setting: together again, editing one of them clears it under all.
+    this._problems = problem?.errors
+      ? [...Map.groupBy(problem.errors, e => e.detail)].map(([message, errors]) => ({ keys: errors.flatMap(e => e.field ?? []), message }))
+      : [{ keys: [], message: problem?.detail ?? `Fily could not save the settings (${response?.status ?? "no connection"}).` }];
     this._update();
   }
 }
