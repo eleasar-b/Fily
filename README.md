@@ -17,7 +17,7 @@ Status: early development.
 | `plugins/EByte.Fily.Plugins.Oidc` | Sign-in with an OpenID Connect identity provider |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
 | `plugins/EByte.Fily.Plugins.S3Blobs` | Blob store in an S3 bucket (Amazon S3, MinIO, Ceph, SeaweedFS, Garage) |
-| `plugins/EByte.Fily.Plugins.Notifications` | Keeps the notifications of each person and their HTTP API |
+| `plugins/EByte.Fily.Plugins.Notifications` | Keeps the notifications of each person, with their HTTP API and the bell in the top bar |
 | `plugins/EByte.Fily.Plugins.Settings` | The settings page's API: shows and saves the settings plug-ins declare |
 | `plugins/EByte.Fily.Plugins.ApiDocs` | The API page for administrators: an OpenAPI document of the host and the loaded plug-ins, shown in Swagger UI (`ui`) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
@@ -493,7 +493,7 @@ A plug-in gets a frontend like the Files plug-in does:
 
 1. `<SplicerNpmBuild>true</SplicerNpmBuild>` in the project: the build runs `npm run build`, which
    writes the module into `wwwroot`. Splicer serves that folder at `/apps/{plug-in key in lower case}/`.
-   A small app needs no build: the settings plug-in keeps a plain module in `wwwroot`.
+   A small app needs no build: the settings and notifications plug-ins keep plain modules in `wwwroot`.
 2. `[assembly: SplicerWebPlugin(FrontendEntry = "index.js")]` names the module.
 3. The module registers itself with the shell through `window.fily`:
 
@@ -501,6 +501,7 @@ A plug-in gets a frontend like the Files plug-in does:
 | --- | --- |
 | `fily.styles` | A `CSSStyleSheet` with the design system; add it to a shadow root (`adoptedStyleSheets`) so the app looks like the rest |
 | `fily.registerNavigation({path, label, icon, element, section})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path. `section: "Administration"` puts it under that heading |
+| `fily.registerTopBarItem({element})` | Adds the custom element `element` to the top bar, left of the theme button, such as the bell of the notifications plug-in |
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
 | `fily.copy(text, button)` | Copies to the clipboard (also on plain HTTP, where the browser has no Clipboard API) and confirms it on the button (green, its icon becomes a check that pops for 1.5 s) and to screen readers; every copy button uses it |
 | `fily.toast(message, {kind})` | Shows a short plain text in the bottom left corner, for the result of an action that the page itself does not show. `kind: "error"` stays until closed; without it the message is a success and closes after 5 seconds. Problems with a field belong below that field, those in a dialog inside the dialog |
