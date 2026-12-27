@@ -5,6 +5,7 @@
 import { icons, pageStyles, element, icon, iconButton, disabledButton, collapsible, stateOf, stateBadge, segmentLabel } from "./admin-plugins-parts.js";
 import { showDetails, confirmUnload } from "./admin-plugin-details.js";
 import { rolesView, isProblem } from "./admin-roles.js";
+import { request } from "./request.js";
 
 class AdminPlugins extends HTMLElement {
   connectedCallback() {
@@ -57,16 +58,11 @@ class AdminPlugins extends HTMLElement {
       this._timer = setTimeout(() => this._load(), 2000);
       return;
     }
-    const [response, rolesResponse] = await Promise.all([
-      fetch("/api/admin/plugins").catch(() => null),
-      fetch("/api/admin/plugins/roles").catch(() => null),
-    ]);
-    if (!response?.ok || !rolesResponse?.ok) {
-      this._loadError = `Fily could not load the plug-ins (${(response?.ok ? rolesResponse : response)?.status ?? "no connection"}).`;
-    } else {
+    try {
+      [this._plugins, this._roles] = await Promise.all([request("/api/admin/plugins"), request("/api/admin/plugins/roles")]);
       this._loadError = null;
-      this._plugins = await response.json();
-      this._roles = await rolesResponse.json();
+    } catch (error) {
+      this._loadError = error.message;
     }
     this._render();
     // While a change is on its way to the instances, look again soon.
@@ -85,10 +81,10 @@ class AdminPlugins extends HTMLElement {
   async change(plugin, action) {
     this._changedId = plugin.id;
     this._errors.delete(plugin.id);
-    const response = await fetch(`/api/admin/plugins/${plugin.id}/${action}`, { method: "POST" }).catch(() => null);
-    if (!response?.ok) {
-      const problem = await response?.json().catch(() => null);
-      this._errors.set(plugin.id, problem?.detail ?? `The plug-in could not be changed (${response?.status ?? "no connection"}).`);
+    try {
+      await request(`/api/admin/plugins/${plugin.id}/${action}`, { method: "POST" });
+    } catch (error) {
+      this._errors.set(plugin.id, error.message);
     }
     await this._load();
   }

@@ -503,7 +503,19 @@ A plug-in gets a frontend like the Files plug-in does:
 | `fily.registerNavigation({path, label, icon, element, section})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path. `section: "Administration"` puts it under that heading |
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
 | `fily.copy(text, button)` | Copies to the clipboard (also on plain HTTP, where the browser has no Clipboard API) and confirms it on the button (green, its icon becomes a check that pops for 1.5 s) and to screen readers; every copy button uses it |
+| `fily.request(path, {method, body})` | Calls the API: sends `body` as JSON, returns the JSON of the answer (or null) and sends the browser through sign-in when the session has ended. A failed call throws a `fily.ApiError` |
+| `fily.ApiError` | `code`, `params`, `errors`, `status` and `traceId` as described in [HTTP API](#http-api), and `message`, the English text to show. Without an answer the code is `fily.offline`; an answer from a proxy has none. For requests sent another way: `new fily.ApiError(status, problemDetails)` |
 | `fily.user` | The signed-in person as the page loaded, see `GET /api/me` |
+
+```js
+try {
+  await fily.request(`/api/files/${id}`, { method: "PATCH", body: { name } });
+} catch (error) {
+  problem.textContent = error.message;
+}
+```
+
+The public page of share links has no shell; there `fily` has only `request` and `ApiError`.
 
 **Live updates.** A visible tab keeps `GET /api/events` open (Server-Sent Events), and a plug-in's backend tells the
 tabs of accounts that something changed with `IClientEvents.RaiseAsync(userIds, "name")` (`EByte.Fily.Contracts.Messaging`),

@@ -3,7 +3,8 @@
 // administrators only; the API checks again.
 
 import { icons, pageStyles, element, icon, segmentLabel, plural } from "./admin-plugins-parts.js";
-import { userIcons, userStyles, formatSize, formatLastActive, avatar, quotaBar, quotaText, request } from "./admin-users-parts.js";
+import { userIcons, userStyles, formatSize, formatLastActive, avatar, quotaBar, quotaText } from "./admin-users-parts.js";
+import { request } from "./request.js";
 import { showUser } from "./admin-user-details.js";
 import { showGroup } from "./admin-group-details.js";
 
