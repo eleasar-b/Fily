@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Plugins.Files.Access;
 using EByte.Fily.Plugins.Files.Sharing;
@@ -46,8 +47,7 @@ public sealed class ZipDownloadService
     /// <param name="userAccount">The person; they need read access to each.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The archive's entries.</returns>
-    /// <exception cref="NodeNotFoundException">A folder or file does not exist for the person.</exception>
-    /// <exception cref="ArgumentException">Nothing or too much is asked for.</exception>
+    /// <exception cref="ProblemException">A folder or file does not exist for the person. Nothing or too much is asked for.</exception>
     public async Task<IReadOnlyList<ZipItem>> CollectAsync(IReadOnlyCollection<Guid> nodeIds, UserAccount userAccount, CancellationToken cancellationToken)
     {
         CheckCount(nodeIds);
@@ -67,9 +67,7 @@ public sealed class ZipDownloadService
     /// <param name="unlockTicket">The ticket from the unlock cookie, if any.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The archive's entries.</returns>
-    /// <exception cref="NodeNotFoundException">A folder or file is not part of the link.</exception>
-    /// <exception cref="ShareLinkLockedException">The link needs its password first.</exception>
-    /// <exception cref="ArgumentException">Nothing or too much is asked for.</exception>
+    /// <exception cref="ProblemException">A folder or file is not part of the link. The link needs its password first. Nothing or too much is asked for.</exception>
     public async Task<IReadOnlyList<ZipItem>> CollectSharedAsync(string token, IReadOnlyCollection<Guid> nodeIds, string? unlockTicket, CancellationToken cancellationToken)
     {
         CheckCount(nodeIds);
@@ -125,7 +123,7 @@ public sealed class ZipDownloadService
     {
         if (nodeIds.Count == 0 || nodeIds.Count > MaxItems)
         {
-            throw new ArgumentException($"Choose between 1 and {MaxItems} folders or files.", nameof(nodeIds));
+            throw new ProblemException(new FieldProblem("ids", FilesProblems.DownloadSelection, new ProblemParameter("max", MaxItems)));
         }
     }
 
@@ -180,7 +178,7 @@ public sealed class ZipDownloadService
     {
         if (zipItems.Count == MaxItems)
         {
-            throw new ArgumentException($"A download holds at most {MaxItems} folders and files. Download fewer at a time.");
+            throw new ProblemException(FilesProblems.DownloadTooLarge, new ProblemParameter("max", MaxItems));
         }
 
         zipItems.Add(zipItem);

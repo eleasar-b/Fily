@@ -14,7 +14,6 @@ namespace EByte.Fily.Plugins.Files.Api;
 /// person: folders and files they may not read answer 404, missing rights 403.
 /// </summary>
 [ApiController]
-[FilesExceptionFilter]
 [Route("")]
 public sealed class FilesController : ControllerBase
 {

@@ -102,7 +102,7 @@ public sealed class PluginTests : IDisposable
         var path = (await member.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{subfolder.Id}/path"))!;
         var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users"))!.Users, u => u.Id == ownerId);
 
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, notFitting.StatusCode);
+        await ProblemTests.AssertProblemAsync(notFitting, 507, "fily.quota-exceeded");
         Assert.Equal((folder.Id, "Write"), (shared.Id, shared.Access));
         Assert.Equal([folder.Id, subfolder.Id], path.Select(n => n.Id));
         Assert.Equal(600, adminUser.Storage.TotalBytes);

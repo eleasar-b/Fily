@@ -32,9 +32,8 @@ public sealed class UserTests
         await TusTestClient.CreateUploadAsync(httpClient, "c.bin", 1000);
         using var expired = await TusTestClient.SendPatchAsync(httpClient, expiring, 0, TusTestClient.RandomBytes(600));
 
-        Assert.Equal(HttpStatusCode.BadRequest, tooLarge.StatusCode);
-        Assert.Contains("quota", await tooLarge.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(HttpStatusCode.BadRequest, notFitting.StatusCode);
+        await ProblemTests.AssertProblemAsync(tooLarge, 507, "fily.quota-exceeded");
+        await ProblemTests.AssertProblemAsync(notFitting, 507, "fily.quota-exceeded");
         Assert.Equal(HttpStatusCode.NotFound, expired.StatusCode);
     }
 
@@ -108,7 +107,7 @@ public sealed class UserTests
         using var notFitting = await SendCreateAsync(httpClient, 500);
         var offset = await TusTestClient.PatchAsync(httpClient, location, 300, TusTestClient.RandomBytes(300));
 
-        Assert.Equal(HttpStatusCode.BadRequest, notFitting.StatusCode);
+        await ProblemTests.AssertProblemAsync(notFitting, 507, "fily.quota-exceeded");
         Assert.Equal(600, offset);
     }
 
@@ -145,7 +144,7 @@ public sealed class UserTests
         using var intoAdasFolder = await SendCreateAsync(bob, 400, folder.Id);
         await TusTestClient.CreateUploadAsync(bob, "b.bin", 900);
 
-        Assert.Equal(HttpStatusCode.BadRequest, intoAdasFolder.StatusCode);
+        await ProblemTests.AssertProblemAsync(intoAdasFolder, 507, "fily.owner-quota-exceeded");
     }
 
     /// <summary>Only administrators list accounts and change quotas; an account's own quota or no limit replaces the default.</summary>
@@ -176,7 +175,7 @@ public sealed class UserTests
         Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), (adaLists.StatusCode, adaSetsQuota.StatusCode));
         Assert.Equal(("Default", 1000L, 3L, "Fily.Test"), (before.Quota, before.QuotaBytes!.Value, before.Storage.FilesBytes, before.SignInPluginKey));
         Assert.Equal(("Custom", 5000L), ReadQuota(await custom.Content.ReadFromJsonAsync<AdminUserResponse>()));
-        Assert.Equal(HttpStatusCode.BadRequest, tooLarge.StatusCode);
+        await ProblemTests.AssertProblemAsync(tooLarge, 507, "fily.quota-exceeded");
         Assert.Equal(("NoLimit", (long?)null), ReadQuota(await noLimit.Content.ReadFromJsonAsync<AdminUserResponse>()));
         Assert.Equal(HttpStatusCode.Created, fitsNow.StatusCode);
         Assert.Equal(("Default", (long?)1000), ReadQuota(await backToDefault.Content.ReadFromJsonAsync<AdminUserResponse>()));

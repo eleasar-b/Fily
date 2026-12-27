@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Plugins.Files.Access;
 using Microsoft.Extensions.Configuration;
 
@@ -74,7 +75,7 @@ public sealed class TrashService
     /// <param name="userAccount">The person.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the node is back.</returns>
-    /// <exception cref="NodeNotFoundException">The node is not in the person's trash.</exception>
+    /// <exception cref="ProblemException">The node is not in the person's trash.</exception>
     public async Task RestoreAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         var node = await GetTrashedAsync(nodeId, userAccount, cancellationToken);
@@ -86,7 +87,7 @@ public sealed class TrashService
             }
         }
 
-        throw new NameConflictException($"Found no free name for '{node.Name}'.");
+        throw new ProblemException(FilesProblems.NameTaken);
     }
 
     /// <summary>Removes a node in the trash for good, with everything below it.</summary>
@@ -94,7 +95,7 @@ public sealed class TrashService
     /// <param name="userAccount">The person.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the node is removed.</returns>
-    /// <exception cref="NodeNotFoundException">The node is not in the person's trash.</exception>
+    /// <exception cref="ProblemException">The node is not in the person's trash.</exception>
     public async Task RemoveAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
     {
         await GetTrashedAsync(nodeId, userAccount, cancellationToken);
@@ -121,7 +122,7 @@ public sealed class TrashService
         var grants = path.Count == 0 ? [] : await metadata.GetGrantsAsync([.. path.Select(n => n.Id)], cancellationToken);
         return IsRestorable(path, grants, userAccount) && (path[^1].OwnerId == userAccount.Id || path[^1].TrashedBy == userAccount.Id)
             ? path[^1]
-            : throw new NodeNotFoundException($"There is no folder or file with id {nodeId} in your trash.");
+            : throw new ProblemException(FilyProblems.NotFound);
     }
 
     /// <summary>Whether the last node of the path is at the top of the trash and the person may write to its folder.</summary>

@@ -26,4 +26,10 @@ public static class FilyProblems
 
     /// <summary>Someone else changed the same data at the same time.</summary>
     public static readonly ProblemType Conflict = new ProblemType("fily.conflict", 409, "Someone else changed this at the same time. Try again.");
+
+    /// <summary>Something does not fit into the storage quota of the person who sent the request.</summary>
+    public static readonly ProblemType QuotaExceeded = new ProblemType("fily.quota-exceeded", 507, "This does not fit into your storage quota.");
+
+    /// <summary>Something does not fit into the storage quota of the owner of the folder it goes to.</summary>
+    public static readonly ProblemType OwnerQuotaExceeded = new ProblemType("fily.owner-quota-exceeded", 507, "This does not fit into the storage quota of the folder’s owner.");
 }
