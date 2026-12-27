@@ -10,7 +10,7 @@ namespace EByte.Fily.Plugins.ApiDocs;
 /// <summary>Describes how requests fail: the shape of the answer and the codes each operation may answer with.</summary>
 internal static class ProblemDocumentation
 {
-    private const string SchemaName = "Problem";
+    private const string SchemaName = "FilyProblem";
 
     /// <summary>Adds the shape of a failed request's answer to the document.</summary>
     /// <param name="openApiDocument">The document.</param>
@@ -65,7 +65,15 @@ internal static class ProblemDocumentation
 
     private static string Describe(IEnumerable<ProblemType> problemTypes)
     {
-        var description = new StringBuilder("The request failed. The codes of this part of the API and the general ones; not every operation uses all of them.\n\n| Status | Code | Detail |\n| --- | --- | --- |\n");
+        var description = new StringBuilder("""
+            The request failed. The codes of this part of the API and the general ones; not every operation uses all of them.
+
+            A code about one field is in `errors`; `code` is then `fily.invalid-input`. The status can differ for `fily.invalid-request` and `fily.unexpected`.
+
+            | Status | Code | Detail |
+            | --- | --- | --- |
+
+            """);
         foreach (var problemType in problemTypes)
         {
             description.Append(null, $"| {problemType.Status} | `{problemType.Code}` | {problemType.Detail.Replace("|", "\\|", StringComparison.Ordinal)} |\n");

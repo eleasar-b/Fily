@@ -68,8 +68,8 @@ public sealed class ApiDocsTests : IDisposable
         Assert.DoesNotContain("`fily.own-account`", filesCodes, StringComparison.Ordinal);
         Assert.Contains("`fily.unexpected`", myCodes, StringComparison.Ordinal);
         Assert.DoesNotContain("`files.", myCodes, StringComparison.Ordinal);
-        Assert.Equal("#/components/schemas/Problem", files.GetProperty("content").GetProperty("application/problem+json").GetProperty("schema").GetProperty("$ref").GetString());
-        Assert.True(jsonDocument.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("Problem").GetProperty("properties").TryGetProperty("code", out _));
+        Assert.Equal("#/components/schemas/FilyProblem", files.GetProperty("content").GetProperty("application/problem+json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.True(jsonDocument.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("FilyProblem").GetProperty("properties").TryGetProperty("code", out _));
     }
 
     /// <summary>Every code exists once and starts with its owner: <c>fily</c> for the host, else the plug-in's key.</summary>
