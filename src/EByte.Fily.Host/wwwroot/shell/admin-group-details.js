@@ -1,7 +1,8 @@
 // The details dialog of one group: all its members with their storage, with a filter.
 
 import { icons, element, icon, collapsible, plural } from "./admin-plugins-parts.js";
-import { userIcons, formatSize, avatar, quotaBar, quotaText, request } from "./admin-users-parts.js";
+import { userIcons, formatSize, avatar, quotaBar, quotaText } from "./admin-users-parts.js";
+import { request } from "./request.js";
 
 // page: the Users and groups page.
 export async function showGroup(page, group) {
