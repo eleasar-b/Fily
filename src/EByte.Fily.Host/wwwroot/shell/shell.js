@@ -9,6 +9,7 @@ import "./search.js";
 import "./theme-switch.js";
 
 const navigationEntries = [];
+const topBarItems = [];
 // The plug-in frontends whose plug-in is loaded now; only their navigation entries show.
 let activeApps = new Set();
 // The plug-in whose module runs right now: what it registers belongs to it.
@@ -75,6 +76,14 @@ window.fily = Object.freeze({
   },
 
   /**
+   * Adds a custom element to the top bar, left of the theme button; it shows while the plug-in is loaded.
+   * @param {{ element: string }} item element: the custom element's name.
+   */
+  registerTopBarItem({ element }) {
+    topBarItems.push({ node: document.createElement(element), app: loadingApp });
+  },
+
+  /**
    * Copies text to the clipboard and shows it on the button that did it: the button turns green
    * and its icon becomes a check for a moment, and screen readers hear "Copied".
    * @param {string} text The text to copy.
@@ -117,6 +126,16 @@ window.fily = Object.freeze({
     render();
   },
 });
+
+function renderTopBar() {
+  for (const { node, app } of topBarItems) {
+    if (!activeApps.has(app)) {
+      node.remove();
+    } else if (!node.isConnected) {
+      document.getElementById("theme").before(node);
+    }
+  }
+}
 
 function render() {
   const path = location.pathname;
@@ -212,6 +231,7 @@ async function refreshApps() {
     }
   }
   activeApps = new Set(apps.map(a => a.key));
+  renderTopBar();
   render();
 }
 
