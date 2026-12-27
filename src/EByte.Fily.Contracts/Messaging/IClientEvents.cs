@@ -11,7 +11,10 @@ namespace EByte.Fily.Contracts.Messaging;
 /// </remarks>
 public interface IClientEvents
 {
-    /// <summary>The event that the storage an account uses has changed; raise it for the owner of the files.</summary>
+    /// <summary>
+    /// The event that the storage an account uses, or its quota, has changed; raise it for the owner of the files.
+    /// It also makes the host warn the owner when their storage is almost full.
+    /// </summary>
     const string StorageChanged = "storage-changed";
 
     /// <summary>

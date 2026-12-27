@@ -525,7 +525,8 @@ group. The host finds the people (never the one who caused it) and hands the not
 `GET /api/notifications/unread-count`, `POST /api/notifications/read` with `{"ids": [...]}`, or `{}` for all, and
 `DELETE /api/notifications/{id}`, or `DELETE /api/notifications` for all. When a person's notifications change, their
 tabs get the event `fily:notifications-changed`. Like errors, a notification has a `code` to translate, its values in
-`params` and an English `detail`.
+`params` and an English `detail`. The host itself notifies people when their storage reaches 90 % of their quota
+(`fily.storage-almost-full`) and when it is full (`fily.storage-full`).
 
 The other extension points (file actions, New menu, file viewers) come later.
 

@@ -97,9 +97,7 @@ public sealed class NotificationTests : IDisposable
     [PostgreSqlFact]
     public async Task PagesMarksAndDeletesInPostgreSql()
     {
-        var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, "plugins"), TestPlugins.PostgreSql, TestPlugins.Files, TestPlugins.Notifications);
-        var settings = new Dictionary<string, string> { ["Fily:PostgreSql:ConnectionString"] = PostgreSqlFactAttribute.ConnectionString ?? string.Empty };
-        await using var filyTestServer = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: true);
+        await using var filyTestServer = CreatePostgreSqlServer();
         await PageMarkAndDeleteAsync(filyTestServer);
 
         await Task.Yield();
@@ -129,6 +127,22 @@ public sealed class NotificationTests : IDisposable
         }
 
         Assert.Equal("new", Assert.Single(notifications).Detail);
+    }
+
+    /// <summary>People hear once when their storage reaches 90 % and once when it is full, and again after they made room.</summary>
+    [Fact]
+    public async Task WarnsWhenStorageIsAlmostFull()
+    {
+        await using var filyTestServer = CreateServer();
+        await FillStorageAsync(filyTestServer);
+    }
+
+    /// <summary>The same with the real store, which remembers what the person has heard.</summary>
+    [PostgreSqlFact]
+    public async Task WarnsWhenStorageIsAlmostFullInPostgreSql()
+    {
+        await using var filyTestServer = CreatePostgreSqlServer();
+        await FillStorageAsync(filyTestServer);
     }
 
     /// <summary>The plug-in unloads completely while a tab is connected, and sharing works without it.</summary>
@@ -198,6 +212,43 @@ public sealed class NotificationTests : IDisposable
         Assert.Empty(await GetAsync(bob));
     }
 
+    private static async Task FillStorageAsync(FilyTestServer filyTestServer)
+    {
+        using var bob = TestUsers.CreateClient(filyTestServer, "bob-" + Guid.NewGuid().ToString("N"));
+        var bobId = await AccessTests.GetUserIdAsync(bob);
+        await filyTestServer.Services.GetRequiredService<IUserStore>().SetQuotaAsync(bobId, Quota.Custom(1000), CancellationToken.None);
+
+        await UploadAsync(bob, "a.bin", 899);
+        Assert.Empty(await GetAsync(bob));
+
+        await UploadAsync(bob, "b.bin", 50);
+        var almostFull = Assert.Single(await GetAsync(bob));
+        Assert.Equal(("fily.storage-almost-full", "Your storage is 94% full", 94, "/account"), (almostFull.Code, almostFull.Detail, almostFull.Params["percent"].GetInt32(), almostFull.Link));
+
+        // Still almost full: nothing new to hear.
+        await DeleteAsync(bob);
+        await UploadAsync(bob, "c.bin", 10);
+        Assert.Empty(await GetAsync(bob));
+
+        await UploadAsync(bob, "d.bin", 41);
+        Assert.Equal("fily.storage-full", Assert.Single(await GetAsync(bob)).Code);
+
+        await DeleteAsync(bob);
+        var bigFile = (await TusTestClient.GetRootChildrenAsync(bob)).Single(n => n.Name == "a.bin");
+        using var trashed = await bob.DeleteAsync($"/api/files/{bigFile.Id}");
+        using var removed = await bob.DeleteAsync($"/api/files/trash/{bigFile.Id}");
+        Assert.True(removed.IsSuccessStatusCode);
+        Assert.Empty(await GetAsync(bob));
+        await UploadAsync(bob, "e.bin", 850);
+        Assert.Equal("Your storage is 95% full", Assert.Single(await GetAsync(bob)).Detail);
+    }
+
+    private static async Task UploadAsync(HttpClient httpClient, string fileName, int length)
+    {
+        var location = await TusTestClient.CreateUploadAsync(httpClient, fileName, length);
+        await TusTestClient.PatchAsync(httpClient, location, 0, TusTestClient.RandomBytes(length));
+    }
+
     private static Task NotifyAsync(FilyTestServer filyTestServer, Guid userId, string detail)
     {
         return filyTestServer.Services.GetRequiredService<INotifier>().NotifyAsync(PrincipalKind.User, userId.ToString(), null, new Notification("test.happened", detail));
@@ -229,6 +280,13 @@ public sealed class NotificationTests : IDisposable
     {
         var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Notifications");
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
+    }
+
+    private FilyTestServer CreatePostgreSqlServer()
+    {
+        var pluginDirectory = TestPlugins.CopyTo(Path.Combine(_workDirectory, "plugins"), TestPlugins.PostgreSql, TestPlugins.Files, TestPlugins.Notifications);
+        var settings = new Dictionary<string, string> { ["Fily:PostgreSql:ConnectionString"] = PostgreSqlFactAttribute.ConnectionString ?? string.Empty };
+        return new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: true);
     }
 
     private FilyTestServer CreateServer(TimeProvider? timeProvider = null)

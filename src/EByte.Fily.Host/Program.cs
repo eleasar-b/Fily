@@ -76,6 +76,7 @@ internal sealed class Program
         services.AddSingleton<IClientEvents>(serviceProvider => serviceProvider.GetRequiredService<ClientEvents>());
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<ClientEvents>());
         services.AddSingleton<INotifier, Notifier>();
+        services.AddSingleton<StorageWarning>();
         services.AddSingleton<LeaseFileLockProvider>();
         services.AddSingleton<ExpiredUploadCleanup>();
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<ExpiredUploadCleanup>());
