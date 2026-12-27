@@ -62,6 +62,12 @@ export function row(notification, onOpen, onDelete) {
     : element("button", { className: "open", type: "button" });
   open.append(element("span", { className: "icon" }, icon(notification.params.actor ? "people" : "bell")), text);
   open.addEventListener("click", onOpen);
+  // The middle button opens a link too, but is no click.
+  open.addEventListener("auxclick", e => {
+    if (notification.link && e.button === 1) {
+      onOpen(e);
+    }
+  });
   const remove = element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm fy-btn--icon delete", type: "button", ariaLabel: "Delete notification", title: "Delete" }, icon("close"));
   remove.addEventListener("click", onDelete);
   const item = element("li", {}, open, notification.isRead ? null : element("i", { role: "img", ariaLabel: "Unread" }), remove);
