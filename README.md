@@ -516,9 +516,13 @@ try {
 
 The public page of share links has no shell; there `fily` has only `request` and `ApiError`.
 
-A plug-in that changes the person's storage (an upload ends, something is deleted) fires
-`dispatchEvent(new Event("fily:storage-changed"))` on `window`; the sidebar then loads the usage again.
-Without it the sidebar catches up at the next page change, at most once a minute.
+**Live updates.** A visible tab keeps `GET /api/events` open (Server-Sent Events), and a plug-in's backend tells the
+tabs of accounts that something changed with `IClientEvents.RaiseAsync(userIds, "name")` (`EByte.Fily.Contracts.Messaging`),
+whichever pod they are connected to. The shell dispatches it on `window` as `fily:name`. An event carries no data:
+the frontend loads what changed through its API. It also loads on `fily:connected`, which comes after every
+(re)connect, when events may have been missed. A plug-in that changes how much storage an account uses raises
+`IClientEvents.StorageChanged` for the files' owner; the sidebar then shows the new usage. A reverse proxy must not
+buffer this response; nginx follows the `X-Accel-Buffering` header that Fily sends.
 
 A plug-in adds results to the search (the field in the top bar, reached with Ctrl+K or Cmd+K, and `GET /api/search`) by registering an
 `ISearchProvider` (`EByte.Fily.Contracts.Search`) in its services. The host asks every provider and lists
