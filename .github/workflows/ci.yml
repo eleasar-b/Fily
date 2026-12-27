@@ -58,6 +58,7 @@ jobs:
           for plugin in plugins/EByte.Fily.Plugins.Files plugins/EByte.Fily.Plugins.ApiDocs; do
             (cd "$plugin" && npm ci --ignore-scripts && npm run lint) || exit 1
           done
+          node --test 'tests/shell/*.test.js'
 
       # Pinned by checksum: Dependabot does not update these two, bump them by hand
       - name: Install Trivy and kubeconform

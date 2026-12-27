@@ -2,8 +2,10 @@
 // register into it through window.fily and render inside the main area. See README "Web UI".
 
 import { refreshAccount, showAccount } from "./account.js";
+import { ApiError } from "./api-error.js";
 import { connect } from "./events.js";
 import { icon } from "./icon.js";
+import { request } from "./request.js";
 import "./my-account.js";
 import "./search.js";
 import "./theme-switch.js";
@@ -24,20 +26,19 @@ const checkPath = "M5 12.5l4.5 4.5L19 7.5";
 const copiedButtons = new WeakMap();
 const main = document.getElementById("main");
 
+// Without the account there is no shell, for example when it is disabled; the server's sentence says so.
+function showLoadError(error) {
+  main.textContent = error.message;
+  throw error;
+}
+
 // The design system's classes as a stylesheet that plug-ins adopt in their shadow roots.
 const styles = new CSSStyleSheet();
-const [css, meResponse] = await Promise.all([
+const [css, user] = await Promise.all([
   fetch("/shell/fily.css").then(response => response.text()),
-  fetch("/api/me"),
+  request("/api/me").catch(showLoadError),
 ]);
 styles.replaceSync(css);
-if (!meResponse.ok) {
-  // For example a disabled account; the server's sentence says so.
-  const problem = await meResponse.json().catch(() => null);
-  main.textContent = problem?.detail ?? `Fily could not load your account (${meResponse.status}).`;
-  throw new Error(main.textContent);
-}
-const user = await meResponse.json();
 
 showAccount(user);
 // My account belongs to the shell; it opens from the account menu, not from the navigation.
@@ -63,6 +64,12 @@ window.fily = Object.freeze({
 
   /** The signed-in person as the page loaded: { id, name, email, isAdmin, groups, ... }, see GET /api/me. */
   user: Object.freeze(user),
+
+  /** Calls Fily's API: JSON in, JSON out, an ApiError when it fails; see request.js. */
+  request,
+
+  /** What request throws; build one for an answer that came another way, see api-error.js. */
+  ApiError,
 
   /**
    * Adds an entry to the navigation.
@@ -192,16 +199,13 @@ document.addEventListener("click", e => {
 addEventListener("popstate", render);
 
 // The heartbeat lets the host check the session with the identity provider in the background, not
-// in a request the person waits for. A 401 means the session ended: reload, to go through sign-in.
+// in a request the person waits for. If the session ended, request reloads the page, to go through sign-in.
 // Only while the tab is visible: a forgotten tab must not keep the session alive past its idle time.
 setInterval(async () => {
   if (document.hidden) {
     return;
   }
-  const response = await fetch("/api/session/heartbeat").catch(() => null);
-  if (response?.status === 401) {
-    location.reload();
-  }
+  await request("/api/session/heartbeat").catch(() => null);
 }, 5 * 60 * 1000);
 
 // The shell's own administration pages first, so they lead that section of the navigation.
@@ -212,11 +216,10 @@ if (user.isAdmin) {
 // Loads the frontends of the plug-ins that are loaded now and hides those of unloaded ones. A browser
 // cannot forget a module, so an app that comes back shows the entries it registered the first time.
 async function refreshApps() {
-  const response = await fetch("/api/shell/apps").catch(() => null);
-  if (!response?.ok) {
+  const apps = await request("/api/shell/apps").catch(() => null);
+  if (!apps) {
     return;
   }
-  const apps = await response.json();
   // One after another, so every entry is put down to the app that registered it.
   for (const app of apps.filter(a => !importedApps.has(a.key))) {
     importedApps.add(app.key);

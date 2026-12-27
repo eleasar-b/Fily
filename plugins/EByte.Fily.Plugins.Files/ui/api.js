@@ -1,17 +1,7 @@
 // Calls to the Files plug-in's API below /api/files.
-import { problemText } from "./problem.js";
 
-async function request(path, init) {
-  const response = await fetch(path.startsWith("/api/") ? path : `/api/files${path}`, init);
-  if (response.status === 401) {
-    // The session ended; reloading sends the browser through sign-in and back here.
-    location.reload();
-  }
-  if (!response.ok) {
-    const problem = await response.json().catch(() => null);
-    throw new Error(problemText(problem) ?? `${response.status} ${response.statusText}`);
-  }
-  return response.status === 204 ? null : response.json();
+async function request(path, options) {
+  return window.fily.request(path.startsWith("/api/") ? path : `/api/files${path}`, options);
 }
 
 export function getRoot() {
@@ -29,8 +19,7 @@ export function getChildren(folderId) {
 export function createFolder(parentId, name) {
   return request(`/folders/${parentId}/children`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: { name },
   });
 }
 
@@ -38,8 +27,7 @@ export function createFolder(parentId, name) {
 export function moveNode(nodeId, change) {
   return request(`/${nodeId}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(change),
+    body: change,
   });
 }
 
@@ -47,8 +35,7 @@ export function moveNode(nodeId, change) {
 export function copyNode(nodeId, parentId) {
   return request(`/${nodeId}/copy`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ parentId }),
+    body: { parentId },
   });
 }
 
@@ -108,8 +95,7 @@ export function getAccess(nodeId) {
 export function setAccess(nodeId, principalKind, principalId, accessLevel) {
   return request(`/${nodeId}/access`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ principalKind, principalId, accessLevel }),
+    body: { principalKind, principalId, accessLevel },
   });
 }
 
@@ -136,8 +122,7 @@ export function getLink(nodeId) {
 export function setLink(nodeId, settings) {
   return request(`/${nodeId}/link`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(settings),
+    body: settings,
   });
 }
 
