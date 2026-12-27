@@ -17,7 +17,7 @@ class NotificationBell extends HTMLElement {
     this._items = [];
     this._nextCursor = null;
     this._unread = 0;
-    this._loads = 0;
+    this._loading = Promise.resolve();
     this._refresh = this._refresh.bind(this);
     this._clickedOutside = this._clickedOutside.bind(this);
     this._keyPressed = this._keyPressed.bind(this);
@@ -32,7 +32,10 @@ class NotificationBell extends HTMLElement {
     this._problem = element("p", { className: "fy-help problem", role: "alert" });
     this._list = element("ul");
     this._showOlder = element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm", type: "button", textContent: "Show older" });
-    this._showOlder.addEventListener("click", () => this._loadOlder());
+    this._showOlder.addEventListener("click", () => {
+      this._showOlder.disabled = true;
+      this._enqueue(() => this._loadOlder());
+    });
     this._foot = element("div", { className: "foot" });
     this._scroll = element("div", { className: "scroll" }, this._list, this._foot);
     this._panel = element("section", { id: "panel", className: "panel", ariaLabel: "Notifications", hidden: true },
@@ -96,16 +99,21 @@ class NotificationBell extends HTMLElement {
   }
 
   /** Loads the number of unread ones and, while the panel is open, as many notifications as it shows. */
-  async _refresh() {
-    const load = ++this._loads;
+  _refresh() {
+    return this._enqueue(() => this._loadNewest());
+  }
+
+  // One load after another: each builds on what the one before it left, and none gets lost.
+  _enqueue(load) {
+    this._loading = this._loading.then(load);
+    return this._loading;
+  }
+
+  async _loadNewest() {
     try {
       // shortcut: with more than 100 shown, the rest needs "Show older" again; load all pages if people keep that many.
       const limit = Math.min(maxPageSize, Math.max(pageSize, this._items.length));
       const [{ count }, page] = await Promise.all([request("/unread-count"), this._panel.hidden ? null : request(`?limit=${limit}`)]);
-      // A later load won the race.
-      if (load !== this._loads) {
-        return;
-      }
       this._unread = count;
       if (page && !this._panel.hidden) {
         [this._items, this._nextCursor] = [page.items, page.nextCursor];
@@ -113,18 +121,16 @@ class NotificationBell extends HTMLElement {
       this._problem.textContent = "";
       this._render(page !== null);
     } catch (error) {
-      if (load === this._loads) {
-        this._problem.textContent = error.message;
-      }
+      this._problem.textContent = error.message;
     }
   }
 
   async _loadOlder() {
-    const load = ++this._loads;
-    this._showOlder.disabled = true;
+    const cursor = this._nextCursor;
     try {
-      const page = await request(`?limit=${pageSize}&cursor=${encodeURIComponent(this._nextCursor)}`);
-      if (load === this._loads) {
+      const page = cursor && await request(`?limit=${pageSize}&cursor=${encodeURIComponent(cursor)}`);
+      // Closing the panel meanwhile emptied the list.
+      if (page && cursor === this._nextCursor) {
         const firstOlder = page.items[0]?.id;
         const wasFocused = this.shadowRoot.activeElement === this._showOlder || this.shadowRoot.activeElement === null;
         this._items = [...this._items, ...page.items];
@@ -158,8 +164,8 @@ class NotificationBell extends HTMLElement {
     if (!notification.isRead) {
       this._change("/read", { method: "POST", body: { ids: [notification.id] } });
     }
-    // With a modifier key the link opens in another tab, and the panel stays.
-    if (notification.link && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+    // With a modifier key or the middle button the link opens in another tab, and the panel stays.
+    if (notification.link && !(e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
       this._toggle(false);
     }
   }
