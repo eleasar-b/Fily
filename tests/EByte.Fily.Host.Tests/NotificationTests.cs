@@ -5,6 +5,7 @@ using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Notifications;
 using EByte.Fily.Host.Tests.Fakes;
+using EByte.Fily.Host.Uploads;
 using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -158,7 +159,49 @@ public sealed class NotificationTests : IDisposable
         Assert.Equal("Your storage is full", Assert.Single(await GetAsync(bob)).Detail);
     }
 
-    /// <summary>The same with the real store, which remembers what the person has heard.</summary>
+    /// <summary>What an administrator changes while an account is disabled does not use up the warning.</summary>
+    [Fact]
+    public async Task WarnsAfterADisabledAccountIsEnabled()
+    {
+        await using var filyTestServer = CreateServer();
+        using var bob = TestUsers.CreateClient(filyTestServer, "bob");
+        await UploadAsync(bob, "a.bin", 950);
+        var bobId = await AccessTests.GetUserIdAsync(bob);
+        var userStore = filyTestServer.Services.GetRequiredService<IUserStore>();
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+
+        await userStore.SetDisabledAsync(bobId, true, CancellationToken.None);
+        using var lowered = await admin.PutAsJsonAsync($"/api/admin/users/{bobId}/quota", new { kind = "Custom", bytes = 1000 });
+        Assert.True(lowered.IsSuccessStatusCode);
+        await userStore.SetDisabledAsync(bobId, false, CancellationToken.None);
+        Assert.Empty(await GetAsync(bob));
+
+        await UploadAsync(bob, "b.bin", 10);
+        Assert.Equal("Your storage is 96% full", Assert.Single(await GetAsync(bob)).Detail);
+    }
+
+    /// <summary>An abandoned upload that is discarded makes room, so people hear again when their storage fills up.</summary>
+    [Fact]
+    public async Task WarnsAgainAfterAnAbandonedUploadIsDiscarded()
+    {
+        var manualTimeProvider = new ManualTimeProvider();
+        await using var filyTestServer = CreateServer(manualTimeProvider);
+        using var bob = TestUsers.CreateClient(filyTestServer, "bob");
+        var bobId = await AccessTests.GetUserIdAsync(bob);
+        await filyTestServer.Services.GetRequiredService<IUserStore>().SetQuotaAsync(bobId, Quota.Custom(1000), CancellationToken.None);
+        await TusTestClient.CreateUploadAsync(bob, "abandoned.bin", 450);
+        await UploadAsync(bob, "a.bin", 500);
+        Assert.Single(await GetAsync(bob));
+        await DeleteAsync(bob);
+
+        manualTimeProvider.Advance(TimeSpan.FromHours(25));
+        Assert.Equal(1, await filyTestServer.Services.GetRequiredService<ExpiredUploadCleanup>().RunOnceAsync(CancellationToken.None));
+        await UploadAsync(bob, "b.bin", 450);
+
+        Assert.Equal("Your storage is 95% full", Assert.Single(await GetAsync(bob)).Detail);
+    }
+
+    /// <summary>The same as <see cref="WarnsWhenStorageIsAlmostFull"/> with the real store, which remembers what the person has heard.</summary>
     [PostgreSqlFact]
     public async Task WarnsWhenStorageIsAlmostFullInPostgreSql()
     {

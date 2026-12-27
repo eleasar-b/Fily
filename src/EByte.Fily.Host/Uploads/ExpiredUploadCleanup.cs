@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
@@ -18,6 +19,7 @@ internal sealed class ExpiredUploadCleanup : BackgroundService
     private readonly ILeaseProvider _leaseProvider;
     private readonly IMetadataStore _metadataStore;
     private readonly IBlobStore _blobStore;
+    private readonly IClientEvents _clientEvents;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ExpiredUploadCleanup> _logger;
 
@@ -25,13 +27,15 @@ internal sealed class ExpiredUploadCleanup : BackgroundService
     /// <param name="leaseProvider">The lease provider.</param>
     /// <param name="metadataStore">The metadata store.</param>
     /// <param name="blobStore">The blob store.</param>
+    /// <param name="clientEvents">Tells people that their storage changed.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="logger">Logs failed runs.</param>
-    public ExpiredUploadCleanup(ILeaseProvider leaseProvider, IMetadataStore metadataStore, IBlobStore blobStore, TimeProvider timeProvider, ILogger<ExpiredUploadCleanup> logger)
+    public ExpiredUploadCleanup(ILeaseProvider leaseProvider, IMetadataStore metadataStore, IBlobStore blobStore, IClientEvents clientEvents, TimeProvider timeProvider, ILogger<ExpiredUploadCleanup> logger)
     {
         _leaseProvider = leaseProvider;
         _metadataStore = metadataStore;
         _blobStore = blobStore;
+        _clientEvents = clientEvents;
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -60,6 +64,8 @@ internal sealed class ExpiredUploadCleanup : BackgroundService
                 await _metadataStore.RemoveUploadSessionAsync(uploadSession.Id, cancellationToken);
                 count++;
             }
+
+            await _clientEvents.RaiseAsync([.. uploadSessions.Select(u => u.OwnerId).Distinct()], IClientEvents.StorageChanged);
         }
         while (uploadSessions.Count == BatchSize);
 

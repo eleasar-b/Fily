@@ -52,8 +52,11 @@ internal sealed class StorageWarning
         try
         {
             // shortcut: sums up an account's storage after every upload, as the quota check does before it; keep a running total when that gets slow.
-            var limits = (await _userStore.GetUsersAsync(userIds, CancellationToken.None)).ToDictionary(u => u.Id, _quotaPolicy.GetQuotaBytes);
-            var storageUsage = await _metadataStore.GetStorageUsageAsync(limits.Keys, _timeProvider.GetUtcNow(), CancellationToken.None);
+            // Disabled accounts get no notification, so their level stays until they are enabled and could hear about it.
+            var limits = (await _userStore.GetUsersAsync(userIds, CancellationToken.None)).Where(u => !u.IsDisabled).ToDictionary(u => u.Id, _quotaPolicy.GetQuotaBytes);
+            // Without a limit the level is always none, whatever is in use.
+            var limitedIds = limits.Where(l => l.Value is not null).Select(l => l.Key).ToList();
+            var storageUsage = await _metadataStore.GetStorageUsageAsync(limitedIds, _timeProvider.GetUtcNow(), CancellationToken.None);
             foreach (var (userId, quotaBytes) in limits)
             {
                 var usedBytes = storageUsage.GetValueOrDefault(userId)?.TotalBytes ?? 0;
