@@ -9,8 +9,7 @@ export async function showGroup(page, group) {
   try {
     members = await request(`/api/admin/groups/members?name=${encodeURIComponent(group.name)}`);
   } catch (error) {
-    page._error = error.message;
-    page._render();
+    window.fily.toast(error.message, { kind: "error" });
     return;
   }
   const titleId = "group-dialog-title";

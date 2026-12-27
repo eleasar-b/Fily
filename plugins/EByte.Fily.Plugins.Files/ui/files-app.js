@@ -172,21 +172,30 @@ class FilesApp extends LitElement {
     this._selected = new Set(this._selected.size === 0 ? this._shown.map(n => n.id) : []);
   }
 
-  /** Runs an action for each node one after another, then reloads; the first failure is shown. */
-  async _forEach(nodes, action) {
+  /**
+   * Runs an action for each node one after another, then reloads. A toast tells the first failure or, with a folder that
+   * is not the shown one, that the nodes are there now. done: what happened to them, such as "moved".
+   */
+  async _forEach(nodes, done, action, toFolder = null) {
     this._busy = true;
     const failures = [];
     for (const node of nodes) {
       try {
         await action(node);
       } catch (error) {
-        failures.push(`${node.name}: ${error.message}`);
+        failures.push({ node, message: error.message });
       }
     }
     this._busy = false;
     await this._load();
     if (failures.length > 0) {
-      this._error = failures.length === 1 ? failures[0] : `${failures.length} items failed. ${failures[0]}`;
+      const [{ node, message }] = failures;
+      const text = nodes.length === 1
+        ? `“${node.name}” could not be ${done}. ${message}`
+        : `${failures.length} of ${nodes.length} items could not be ${done}. “${node.name}”: ${message}`;
+      window.fily.toast(text, { kind: "error" });
+    } else if (toFolder && toFolder.id !== this._folder.id) {
+      window.fily.toast(`${nodes.length === 1 ? `“${nodes[0].name}”` : `${nodes.length} items`} ${done} to “${folderName(toFolder)}”`);
     }
   }
 
@@ -206,19 +215,19 @@ class FilesApp extends LitElement {
   async _moveOrCopy(copy) {
     const nodes = this._selectedNodes;
     const what = nodes.length === 1 ? html`“<span class="fy-truncate" title=${nodes[0].name}>${nodes[0].name}</span>”` : `${nodes.length} items`;
-    const folderId = await this.renderRoot.querySelector("fily-folder-dialog").pick({
+    const folder = await this.renderRoot.querySelector("fily-folder-dialog").pick({
       title: html`${copy ? "Copy" : "Move"} ${what} to`,
       action: copy ? "Copy here" : "Move here",
       folderId: this._folder.id,
       blockedIds: nodes.map(n => n.id),
     });
-    if (folderId) {
-      await this._forEach(nodes, n => (copy ? copyNode(n.id, folderId) : moveNode(n.id, { parentId: folderId })));
+    if (folder) {
+      await this._forEach(nodes, copy ? "copied" : "moved", n => (copy ? copyNode(n.id, folder.id) : moveNode(n.id, { parentId: folder.id })), folder);
     }
   }
 
   async _delete() {
-    await this._forEach(this._selectedNodes, n => deleteNode(n.id));
+    await this._forEach(this._selectedNodes, "deleted", n => deleteNode(n.id));
   }
 
   /** Whether a drag brings files from outside the page, such as from the desktop. */
@@ -251,7 +260,7 @@ class FilesApp extends LitElement {
     const entries = [...e.dataTransfer.items].map(item => item.webkitGetAsEntry?.());
     const files = [...e.dataTransfer.files].filter((_, i) => !entries[i]?.isDirectory);
     if (files.length < e.dataTransfer.files.length) {
-      this._error = "Folders cannot be uploaded yet; drop the files inside them instead.";
+      window.fily.toast("Folders cannot be uploaded yet; drop the files inside them instead.", { kind: "error" });
     }
     if (files.length > 0) {
       await this._upload(files);
@@ -277,7 +286,7 @@ class FilesApp extends LitElement {
     e.preventDefault();
     this._dropTarget = null;
     const ids = JSON.parse(e.dataTransfer.getData(dragType));
-    await this._forEach(this._children.filter(n => ids.includes(n.id)), n => moveNode(n.id, { parentId: folder.id }));
+    await this._forEach(this._children.filter(n => ids.includes(n.id)), "moved", n => moveNode(n.id, { parentId: folder.id }), folder);
   }
 
   _dropHandlers(folder) {

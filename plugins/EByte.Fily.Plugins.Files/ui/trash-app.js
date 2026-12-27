@@ -35,7 +35,7 @@ class TrashApp extends LitElement {
     try {
       await action();
     } catch (error) {
-      this._error = error.message;
+      window.fily.toast(error.message, { kind: "error" });
       return;
     }
     await this._load();
