@@ -2,6 +2,7 @@
 // search provider (ISearchProvider).
 
 import { icon } from "./icon.js";
+import { request } from "./request.js";
 
 const input = document.getElementById("search");
 const list = document.getElementById("search-results");
@@ -80,11 +81,7 @@ async function search(text) {
   controller = new AbortController();
   const signal = controller.signal;
   try {
-    const response = await fetch(`/api/search?${new URLSearchParams({ q: text })}`, { signal });
-    if (response.status === 401) {
-      location.reload();
-    }
-    const items = response.ok ? await response.json() : [];
+    const items = await request(`/api/search?${new URLSearchParams({ q: text })}`, { signal });
     show(items, items.length === 0 ? `Nothing found for “${text}”` : null);
   } catch (error) {
     if (!signal.aborted) {

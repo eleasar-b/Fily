@@ -37,12 +37,11 @@ class SettingsPage extends HTMLElement {
   }
 
   async _load() {
-    const response = await fetch("/api/settings");
-    if (!response.ok) {
-      this.shadowRoot.replaceChildren(element("p", { className: "fy-help", role: "alert", textContent: `Fily could not load the settings (${response.status}).` }));
-      return;
+    try {
+      this._render(await window.fily.request("/api/settings"));
+    } catch (error) {
+      this.shadowRoot.replaceChildren(element("p", { className: "fy-help", role: "alert", textContent: error.message }));
     }
-    this._render(await response.json());
   }
 
   _render(sections) {
@@ -87,8 +86,8 @@ class SettingsPage extends HTMLElement {
     const panel = new SectionPanel(section, async fetchAgain => {
       let fresh = section;
       if (fetchAgain) {
-        const response = await fetch("/api/settings");
-        fresh = response.ok ? (await response.json()).find(s => s.section === section.section) ?? section : section;
+        const sections = await window.fily.request("/api/settings").catch(() => []);
+        fresh = sections.find(s => s.section === section.section) ?? section;
       }
       panel.element.replaceWith(this._panel(fresh).element);
     });
@@ -292,23 +291,18 @@ class SectionPanel {
     const values = Object.fromEntries([...this._changes].filter(([key, value]) => {
       return !(value === "" && this.section.settings.find(f => f.key === key)?.isSecret);
     }));
-    const response = await fetch(`/api/settings/${encodeURIComponent(this.section.section)}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ values }),
-    }).catch(() => null);
-    this._saving = false;
-    if (response?.ok) {
-      this._replace(true);
+    try {
+      await window.fily.request(`/api/settings/${encodeURIComponent(this.section.section)}`, { method: "PUT", body: { values } });
+    } catch (error) {
+      this._saving = false;
+      // A rule over several settings comes once per setting: together again, editing one of them clears it under all.
+      this._problems = error.errors.length > 0
+        ? [...Map.groupBy(error.errors, e => e.detail)].map(([message, errors]) => ({ keys: errors.flatMap(e => e.field ?? []), message }))
+        : [{ keys: [], message: error.message }];
+      this._update();
       return;
     }
-
-    const problem = await response?.json().catch(() => null);
-    // A rule over several settings comes once per setting: together again, editing one of them clears it under all.
-    this._problems = problem?.errors
-      ? [...Map.groupBy(problem.errors, e => e.detail)].map(([message, errors]) => ({ keys: errors.flatMap(e => e.field ?? []), message }))
-      : [{ keys: [], message: problem?.detail ?? `Fily could not save the settings (${response?.status ?? "no connection"}).` }];
-    this._update();
+    this._replace(true);
   }
 }
 

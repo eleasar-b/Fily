@@ -3,6 +3,7 @@
 
 import { element } from "./dom.js";
 import { icon } from "./icon.js";
+import { request } from "./request.js";
 import { formatSize, initials, usageLevel } from "./format.js";
 
 const icons = {
@@ -138,20 +139,18 @@ function signOutOther(session, client, myAccount) {
 // Ends another session; its browser is signed out at its next request.
 async function endSession(session, button, myAccount) {
   button.disabled = true;
-  const response = await fetch(`/api/me/sessions/${session.id}`, { method: "DELETE" }).catch(() => null);
-  if (response?.status === 401) {
-    // This browser's own session has ended meanwhile; reloading sends it through sign-in.
-    location.reload();
-    return;
+  try {
+    await request(`/api/me/sessions/${session.id}`, { method: "DELETE" });
+  } catch (error) {
+    // Gone already (404) is what was wanted too.
+    if (error.status !== 404) {
+      button.disabled = false;
+      button.nextElementSibling?.remove();
+      button.after(element("span", { className: "fy-help", style: "color: var(--danger)", role: "alert", textContent: error.message }));
+      return;
+    }
   }
-  // Gone already (404) is what was wanted too.
-  if (response?.ok || response?.status === 404) {
-    myAccount._load();
-    return;
-  }
-  button.disabled = false;
-  button.nextElementSibling?.remove();
-  button.after(element("span", { className: "fy-help", style: "color: var(--danger)", role: "alert", textContent: "Could not sign out this session. Try again." }));
+  myAccount._load();
 }
 
 // This browser first, with Sign out; then the person's other signed-in browsers and clients, each with Sign out too.
@@ -185,14 +184,10 @@ class MyAccount extends HTMLElement {
   async _load() {
     const page = element("div", { className: "fy page" }, element("h1", { textContent: "My account" }));
     try {
-      const response = await fetch("/api/me");
-      if (!response.ok) {
-        throw new Error(`${response.status} ${response.statusText}`);
-      }
-      const user = await response.json();
+      const user = await request("/api/me");
       page.append(profile(user), storage(user), sessions(user, this));
     } catch (error) {
-      page.append(element("p", { className: "fy-help", style: "color: var(--danger)", role: "alert", textContent: `Fily could not load your account: ${error.message}` }));
+      page.append(element("p", { className: "fy-help", style: "color: var(--danger)", role: "alert", textContent: error.message }));
     }
     this.shadowRoot.replaceChildren(page);
   }

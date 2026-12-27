@@ -2,7 +2,8 @@
 // and disabling or enabling the account (at once, after a confirmation for disabling).
 
 import { icons, element, icon, collapsible, copyButton, code, disabledButton } from "./admin-plugins-parts.js";
-import { userIcons, formatSize, formatDate, avatar, request } from "./admin-users-parts.js";
+import { userIcons, formatSize, formatDate, avatar } from "./admin-users-parts.js";
+import { request } from "./request.js";
 
 const GB = 1024 ** 3;
 const quotaUnits = { MB: 1024 ** 2, GB, TB: 1024 ** 4 };
@@ -179,7 +180,7 @@ export async function showUser(page, userId) {
   const badge = element("span", {}, headBadge(user) ?? "");
   const storage = element("div");
   const applyQuota = async next => {
-    user = await request(`/api/admin/users/${user.id}/quota`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) });
+    user = await request(`/api/admin/users/${user.id}/quota`, { method: "PUT", body: next });
     choice = next;
     drawStorage();
     badge.replaceChildren(headBadge(user) ?? "");
