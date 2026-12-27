@@ -89,9 +89,9 @@ for attempt in $(seq 1 120); do
   if (( offset == size )); then break; fi
   dd if="$work/file" of="$work/part" iflag=skip_bytes,count_bytes skip="$offset" count="$chunk" status=none
   if ! $killed && (( offset > 0 )); then
-    # Send this part slowly, and kill every pod while it is on the wire
+    # Send this part slowly (32 s, a busy runner needs over 8 s to kill the pods), and kill every pod while it is on the wire
     curl -X PATCH "$upload" -H "Tus-Resumable: 1.0.0" -H "Upload-Offset: $offset" \
-      -H "Content-Type: application/offset+octet-stream" --data-binary @"$work/part" --limit-rate 2M -o /dev/null &
+      -H "Content-Type: application/offset+octet-stream" --data-binary @"$work/part" --limit-rate 512K -o /dev/null &
     patch=$!
     sleep 2
     for pod in $(kubectl get pods -l app.kubernetes.io/component=server -o name); do
