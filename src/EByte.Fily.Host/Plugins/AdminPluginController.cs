@@ -23,6 +23,7 @@ namespace EByte.Fily.Host.Plugins;
 [Tags("Fily")]
 [AdminOnly]
 [Route("/api/admin/plugins")]
+[ProducesProblems(typeof(HostProblems))]
 internal sealed class AdminPluginController(PluginManager pluginManager, PluginHost pluginHost, IEventBus eventBus, SettingsLayer settingsLayer, TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Returns the installed plug-ins, contract packages left out, with their state on every instance.</summary>

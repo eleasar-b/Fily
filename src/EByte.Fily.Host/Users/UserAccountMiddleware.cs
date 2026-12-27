@@ -2,7 +2,6 @@ using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Host.Hosting;
-using EByte.Fily.Host.Problems;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Net.Http.Headers;
 
@@ -64,12 +63,12 @@ internal sealed class UserAccountMiddleware
             {
                 if (httpContext.Request.IsApiRequest())
                 {
-                    throw new ProblemException(HostProblems.AccountDisabled);
+                    throw new ProblemException(FilyProblems.AccountDisabled);
                 }
 
                 // A page the browser opened: people see this text itself.
                 httpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await httpContext.Response.WriteAsync(HostProblems.AccountDisabled.Detail);
+                await httpContext.Response.WriteAsync(FilyProblems.AccountDisabled.Detail);
                 return;
             }
 

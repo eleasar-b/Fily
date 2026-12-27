@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Plugins.Files.Access;
 using EByte.Fily.Plugins.Files.Downloads;
 using EByte.Fily.Plugins.Files.Operations;
@@ -15,6 +16,7 @@ namespace EByte.Fily.Plugins.Files.Api;
 /// </summary>
 [ApiController]
 [Route("")]
+[ProducesProblems(typeof(FilesProblems))]
 public sealed class FilesController : ControllerBase
 {
     private readonly FileService _fileService;

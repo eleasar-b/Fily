@@ -1,3 +1,4 @@
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Plugins.Files.Downloads;
 using EByte.Fily.Plugins.Files.Sharing;
 using Microsoft.AspNetCore.Authorization;
@@ -14,6 +15,7 @@ namespace EByte.Fily.Plugins.Files.Api;
 [ApiController]
 [AllowAnonymous]
 [Route("public/{token}")]
+[ProducesProblems(typeof(FilesProblems))]
 public sealed class PublicSharesController : ControllerBase
 {
     private const string UnlockCookieName = "fily_link";

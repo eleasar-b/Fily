@@ -555,7 +555,8 @@ their fields in `errors`:
 A plug-in declares its errors as static `ProblemType` fields (`EByte.Fily.Contracts.Problems`), with codes that
 start with its key in kebab case, and throws them from anywhere in a request:
 `throw new ProblemException(FilesProblems.ParentAccessNeeded, new ProblemParameter("name", name))`. `FilyProblems` has
-the general ones. Any other exception is a bug: it is logged and answers 500 `fily.unexpected`;
+the general ones. With `[ProducesProblems(typeof(FilesProblems))]` on a controller, the API page lists that class's
+errors for each operation, next to the general ones. Any other exception is a bug: it is logged and answers 500 `fily.unexpected`;
 with `ASPNETCORE_ENVIRONMENT=Development` the answer also has the `exception` with its stack trace. Refused
 uploads answer like this too; only errors of the tus protocol itself, such as a wrong offset, are plain text.
 

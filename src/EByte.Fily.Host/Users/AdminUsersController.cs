@@ -13,6 +13,7 @@ namespace EByte.Fily.Host.Users;
 [Tags("Fily")]
 [Route("api/admin")]
 [AdminOnly]
+[ProducesProblems(typeof(HostProblems))]
 internal sealed class AdminUsersController : ControllerBase
 {
     private const int DefaultPageSize = 50;

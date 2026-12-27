@@ -5,9 +5,6 @@ namespace EByte.Fily.Host.Problems;
 /// <summary>Errors that only the host answers with; the general ones are <see cref="FilyProblems"/>.</summary>
 internal static class HostProblems
 {
-    /// <summary>The person's account is disabled.</summary>
-    public static readonly ProblemType AccountDisabled = new ProblemType("fily.account-disabled", 403, "Your Fily account is disabled. Ask an administrator to enable it.");
-
     /// <summary>Administrators cannot disable themselves.</summary>
     public static readonly ProblemType OwnAccount = new ProblemType("fily.own-account", 400, "You cannot disable your own account.");
 

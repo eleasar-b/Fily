@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using EByte.Fily.Contracts.Problems;
 using EByte.Splicer;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -45,6 +47,47 @@ public sealed class ApiDocsTests : IDisposable
         Assert.Equal(["Fily"], TagsOf(paths, "/api/me"));
         Assert.Equal(["Fily"], TagsOf(paths, "/api/admin/plugins"));
         Assert.DoesNotContain("Fily", TagsOf(paths, "/api/files/folders/root"));
+    }
+
+    /// <summary>An operation lists the codes of its controller's problems and the general ones, and no others.</summary>
+    [Fact]
+    public async Task ListsTheProblemCodes()
+    {
+        await using var filyTestServer = Server();
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+        using var httpResponseMessage = await admin.GetAsync(DocumentPath);
+        using var jsonDocument = JsonDocument.Parse(await httpResponseMessage.Content.ReadAsStringAsync());
+        var paths = jsonDocument.RootElement.GetProperty("paths");
+
+        var files = paths.GetProperty("/api/files/folders/root").GetProperty("get").GetProperty("responses").GetProperty("default");
+        var filesCodes = files.GetProperty("description").GetString();
+        var myCodes = paths.GetProperty("/api/me").GetProperty("get").GetProperty("responses").GetProperty("default").GetProperty("description").GetString();
+
+        Assert.Contains("| 409 | `files.name-taken` | This name is already taken. Choose another one. |", filesCodes, StringComparison.Ordinal);
+        Assert.Contains("`fily.unexpected`", filesCodes, StringComparison.Ordinal);
+        Assert.DoesNotContain("`fily.own-account`", filesCodes, StringComparison.Ordinal);
+        Assert.Contains("`fily.unexpected`", myCodes, StringComparison.Ordinal);
+        Assert.DoesNotContain("`files.", myCodes, StringComparison.Ordinal);
+        Assert.Equal("#/components/schemas/Problem", files.GetProperty("content").GetProperty("application/problem+json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.True(jsonDocument.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("Problem").GetProperty("properties").TryGetProperty("code", out _));
+    }
+
+    /// <summary>Every code exists once and starts with its owner: <c>fily</c> for the host, else the plug-in's key.</summary>
+    [Fact]
+    public void ProblemCodesAreUniqueAndNameTheirOwner()
+    {
+        using var filyTestServer = Server();
+        var problemTypes = filyTestServer.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
+            .SelectMany(a => a.EndpointMetadata.OfType<ProducesProblemsAttribute>())
+            .Select(p => p.Problems)
+            .Append(typeof(FilyProblems))
+            .Distinct()
+            .SelectMany(p => p.GetFields().Select(f => (Owner: OwnerOf(p), ((ProblemType)f.GetValue(null)!).Code)))
+            .ToList();
+
+        Assert.Equal(["files", "fily", "settings"], problemTypes.Select(p => p.Owner).Distinct().Order(StringComparer.Ordinal));
+        Assert.All(problemTypes, p => Assert.StartsWith(p.Owner + ".", p.Code, StringComparison.Ordinal));
+        Assert.Equal(problemTypes.Count, problemTypes.Select(p => p.Code).Distinct().Count());
     }
 
     /// <summary>People who are not administrators get no document.</summary>
@@ -109,8 +152,15 @@ public sealed class ApiDocsTests : IDisposable
         return paths.GetProperty(path).GetProperty("get").GetProperty("tags").EnumerateArray().Select(t => t.GetString()).ToList();
     }
 
+    private static string OwnerOf(Type problems)
+    {
+        const string PluginPrefix = "EByte.Fily.Plugins.";
+        var assemblyName = problems.Assembly.GetName().Name!;
+        return assemblyName.StartsWith(PluginPrefix, StringComparison.Ordinal) ? assemblyName[PluginPrefix.Length..].ToLowerInvariant() : "fily";
+    }
+
     private FilyTestServer Server()
     {
-        return new FilyTestServer(TestPlugins.CopyTo(_pluginDirectory, TestPlugins.Files, TestPlugins.ApiDocs), new Dictionary<string, string>(), true, true);
+        return new FilyTestServer(TestPlugins.CopyTo(_pluginDirectory, TestPlugins.Files, TestPlugins.Settings, TestPlugins.ApiDocs), new Dictionary<string, string>(), true, true);
     }
 }

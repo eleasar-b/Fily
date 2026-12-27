@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Plugins.Files.Trash;
 using Microsoft.AspNetCore.Mvc;
 
@@ -7,6 +8,7 @@ namespace EByte.Fily.Plugins.Files.Api;
 /// <summary>The HTTP API of the signed-in person's trash, below <c>/api/files/trash</c>.</summary>
 [ApiController]
 [Route("trash")]
+[ProducesProblems(typeof(FilesProblems))]
 public sealed class TrashController : ControllerBase
 {
     private readonly TrashService _trashService;
