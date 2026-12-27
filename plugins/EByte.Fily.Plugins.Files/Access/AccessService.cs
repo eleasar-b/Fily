@@ -89,7 +89,12 @@ public sealed class AccessService
 
         var principalId = await ValidatePrincipalAsync(setGrantRequest, nodeAccess.Node.OwnerId, cancellationToken);
         await _metadataStore.SetGrantAsync(new Grant(nodeId, setGrantRequest.PrincipalKind, principalId, setGrantRequest.AccessLevel), cancellationToken);
-        await _notifier.NotifyAsync(setGrantRequest.PrincipalKind, principalId, userAccount.Id, SharedNotification(nodeAccess.Node, setGrantRequest.PrincipalKind, principalId, userAccount));
+        // Changing the access of somebody who has the node already is no news to them.
+        if (!nodeAccess.Grants.Any(g => g.NodeId == nodeId && g.PrincipalKind == setGrantRequest.PrincipalKind && g.PrincipalId == principalId))
+        {
+            await _notifier.NotifyAsync(setGrantRequest.PrincipalKind, principalId, userAccount.Id, SharedNotification(nodeAccess.Node, setGrantRequest.PrincipalKind, principalId, userAccount));
+        }
+
         return await GetAccessListAsync(nodeId, userAccount, cancellationToken);
     }
 
