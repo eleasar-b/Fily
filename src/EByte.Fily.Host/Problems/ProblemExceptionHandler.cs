@@ -9,7 +9,8 @@ namespace EByte.Fily.Host.Problems;
 /// with their code, everything else as <see cref="FilyProblems.Unexpected"/>, logged with the trace id the client gets.
 /// </summary>
 /// <param name="logger">Logs unexpected errors.</param>
-internal sealed class ProblemExceptionHandler(ILogger<ProblemExceptionHandler> logger) : IExceptionHandler
+/// <param name="hostEnvironment">Tells whether this is a developer's machine, where clients also get the unexpected exception.</param>
+internal sealed class ProblemExceptionHandler(ILogger<ProblemExceptionHandler> logger, IHostEnvironment hostEnvironment) : IExceptionHandler
 {
     /// <inheritdoc />
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
@@ -28,7 +29,7 @@ internal sealed class ProblemExceptionHandler(ILogger<ProblemExceptionHandler> l
                 break;
             default:
                 ProblemLog.RequestFailed(logger, ProblemResponse.GetTraceId(httpContext), exception);
-                await ProblemResponse.WriteAsync(httpContext, new ProblemException(FilyProblems.Unexpected));
+                await ProblemResponse.WriteAsync(httpContext, new ProblemException(FilyProblems.Unexpected), exceptionText: hostEnvironment.IsDevelopment() ? exception.ToString() : null);
                 break;
         }
 

@@ -7,6 +7,7 @@ using EByte.Fily.Host.Tests.Fakes;
 using EByte.Splicer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -65,15 +66,18 @@ public sealed class ProblemTests : IDisposable
         Assert.Equal(["segment"], await ReadFieldsAsync(noSuchSegment));
     }
 
-    /// <summary>A plug-in's own error, its bugs and unreadable bodies arrive in the same shape without internals, and it unloads afterwards.</summary>
-    [Fact]
-    public async Task PluginErrorsHaveCodesAndDoNotKeepThePluginLoaded()
+    /// <summary>A plug-in's own error, its bugs and unreadable bodies arrive in the same shape, with the exception only in development, and it unloads afterwards.</summary>
+    /// <param name="environment">The host's environment.</param>
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Development")]
+    public async Task PluginErrorsHaveCodesAndDoNotKeepThePluginLoaded(string environment)
     {
         TestPlugins.CopyTo(_pluginDirectory, TestPlugins.SettingsProbe);
-        using var filyTestServer = new FilyTestServer(_pluginDirectory, new Dictionary<string, string>(), fakeMetadataAndLeases: true, fakeBlobs: true);
+        using var filyTestServer = new FilyTestServer(_pluginDirectory, new Dictionary<string, string> { [HostDefaults.EnvironmentKey] = environment }, fakeMetadataAndLeases: true, fakeBlobs: true);
         using var httpClient = filyTestServer.CreateClient();
 
-        await AssertPluginErrorsAsync(httpClient);
+        await AssertPluginErrorsAsync(httpClient, environment == "Development");
 
         // As in UnloadTests: leave the stack frames of the last request first.
         await Task.Yield();
@@ -143,7 +147,7 @@ public sealed class ProblemTests : IDisposable
         return problem;
     }
 
-    private static async Task AssertPluginErrorsAsync(HttpClient httpClient)
+    private static async Task AssertPluginErrorsAsync(HttpClient httpClient, bool isDevelopment)
     {
         using var expected = await httpClient.GetAsync(ProbePath + "/problem");
         using var bug = await httpClient.GetAsync(ProbePath + "/bug");
@@ -155,7 +159,10 @@ public sealed class ProblemTests : IDisposable
         // The value that looks like a placeholder stays as it is.
         Assert.Equal("The {limit} probe allows only 5.", problem.GetProperty("detail").GetString());
         Assert.Equal(5, problem.GetProperty("params").GetProperty("limit").GetInt32());
-        Assert.DoesNotContain("internal detail", (await AssertProblemAsync(bug, 500, "fily.unexpected")).GetRawText(), StringComparison.Ordinal);
+        var unexpected = await AssertProblemAsync(bug, 500, "fily.unexpected");
+        Assert.Equal("Something went wrong. Try again later.", unexpected.GetProperty("detail").GetString());
+        Assert.Equal(isDevelopment, unexpected.GetRawText().Contains("internal detail", StringComparison.Ordinal));
+        Assert.Equal(isDevelopment, unexpected.TryGetProperty("exception", out _));
         Assert.Equal(["limit"], await ReadFieldsAsync(wrongType));
         Assert.DoesNotContain("System.", await wrongType.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         await AssertProblemAsync(malformed, 400, "fily.invalid-request");
