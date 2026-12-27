@@ -137,6 +137,22 @@ public sealed class NotificationTests : IDisposable
         await FillStorageAsync(filyTestServer);
     }
 
+    /// <summary>Lowering a person's quota warns them right away, without waiting for their next upload.</summary>
+    [Fact]
+    public async Task WarnsWhenAnAdministratorLowersTheQuota()
+    {
+        await using var filyTestServer = CreateServer();
+        using var bob = TestUsers.CreateClient(filyTestServer, "bob");
+        using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
+        await UploadAsync(bob, "a.bin", 500);
+        var bobId = await AccessTests.GetUserIdAsync(bob);
+
+        using var lowered = await admin.PutAsJsonAsync($"/api/admin/users/{bobId}/quota", new { kind = "Custom", bytes = 400 });
+
+        Assert.True(lowered.IsSuccessStatusCode);
+        Assert.Equal("Your storage is full", Assert.Single(await GetAsync(bob)).Detail);
+    }
+
     /// <summary>The same with the real store, which remembers what the person has heard.</summary>
     [PostgreSqlFact]
     public async Task WarnsWhenStorageIsAlmostFullInPostgreSql()
