@@ -7,17 +7,8 @@ import { styles } from "./styles.js";
 const pageSize = 20;
 const maxPageSize = 100;
 
-async function request(path, init) {
-  const response = await fetch(`/api/notifications${path}`, init);
-  if (response.status === 401) {
-    // The session ended; reloading sends the browser through sign-in and back here.
-    location.reload();
-  }
-  if (!response.ok) {
-    const problem = await response.json().catch(() => null);
-    throw new Error(problem?.detail ?? `${response.status} ${response.statusText}`);
-  }
-  return response.status === 204 ? null : response.json();
+function request(path, options) {
+  return window.fily.request(`/api/notifications${path}`, options);
 }
 
 class NotificationBell extends HTMLElement {
@@ -35,7 +26,7 @@ class NotificationBell extends HTMLElement {
     this._bell.setAttribute("aria-controls", "panel");
     this._bell.addEventListener("click", () => this._toggle(this._panel.hidden));
     this._markAll = element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm", type: "button", textContent: "Mark all as read" });
-    this._markAll.addEventListener("click", () => this._change("/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }));
+    this._markAll.addEventListener("click", () => this._change("/read", { method: "POST", body: {} }));
     this._clearAll = element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm", type: "button", textContent: "Clear all" });
     this._clearAll.addEventListener("click", () => this._change("", { method: "DELETE" }));
     this._problem = element("p", { className: "fy-help problem", role: "alert" });
@@ -153,9 +144,9 @@ class NotificationBell extends HTMLElement {
   }
 
   /** Changes notifications on the server, then shows what is there now; a failure shows in the panel. */
-  async _change(path, init) {
+  async _change(path, options) {
     try {
-      await request(path, init);
+      await request(path, options);
     } catch (error) {
       this._problem.textContent = error.message;
       return;
@@ -165,7 +156,7 @@ class NotificationBell extends HTMLElement {
 
   _open(e, notification) {
     if (!notification.isRead) {
-      this._change("/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [notification.id] }) });
+      this._change("/read", { method: "POST", body: { ids: [notification.id] } });
     }
     // With a modifier key the link opens in another tab, and the panel stays.
     if (notification.link && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
