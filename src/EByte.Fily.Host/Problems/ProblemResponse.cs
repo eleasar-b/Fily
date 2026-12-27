@@ -46,10 +46,16 @@ internal static class ProblemResponse
     /// <param name="httpContext">The request.</param>
     /// <param name="problemException">The error.</param>
     /// <param name="status">The status code, if it is not the one of the error's type.</param>
+    /// <param name="exceptionText">The unexpected exception with its stack trace, for developers only.</param>
     /// <returns>A task that completes when the response is written.</returns>
-    public static Task WriteAsync(HttpContext httpContext, ProblemException problemException, int? status = null)
+    public static Task WriteAsync(HttpContext httpContext, ProblemException problemException, int? status = null, string? exceptionText = null)
     {
         var problemDetails = Create(httpContext, problemException, status);
+        if (exceptionText is not null)
+        {
+            problemDetails.Extensions["exception"] = exceptionText;
+        }
+
         httpContext.Response.StatusCode = problemDetails.Status!.Value;
         return httpContext.Response.WriteAsJsonAsync(problemDetails, options: null, ContentType, httpContext.RequestAborted);
     }

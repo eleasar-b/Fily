@@ -6,7 +6,6 @@ namespace EByte.Fily.Plugins.Files.Api;
 
 /// <summary>The HTTP API of the signed-in person's trash, below <c>/api/files/trash</c>.</summary>
 [ApiController]
-[FilesExceptionFilter]
 [Route("trash")]
 public sealed class TrashController : ControllerBase
 {

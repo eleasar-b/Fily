@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using EByte.Fily.Contracts;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Users;
@@ -83,13 +84,13 @@ internal sealed class SettingsLayer : ISettingsLayer
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<SettingProblem> Validate(string section, IReadOnlyDictionary<string, string?> values)
+    public IReadOnlyList<FieldProblem> Validate(string section, IReadOnlyDictionary<string, string?> values)
     {
         var settingsSection = Sections.FirstOrDefault(s => string.Equals(s.Section, section, StringComparison.OrdinalIgnoreCase));
         var isHost = settingsSection?.PluginKey == HostKey;
         if (settingsSection is null || (!isHost && !_pluginHost.IsLoaded(settingsSection.PluginKey)))
         {
-            return [new SettingProblem([], $"No loaded plug-in declares the settings section {section}.")];
+            throw new ProblemException(FilyProblems.NotFound);
         }
 
         var proposed = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -134,7 +135,7 @@ internal sealed class SettingsLayer : ISettingsLayer
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static List<SettingProblem> ValidateWith(Type? type, string section, Dictionary<string, string?> proposed)
+    private static List<FieldProblem> ValidateWith(Type? type, string section, Dictionary<string, string?> proposed)
     {
         if (type is null)
         {
@@ -152,7 +153,7 @@ internal sealed class SettingsLayer : ISettingsLayer
         }
 
         // Not Validator.TryValidateObject: its attribute cache would keep the plug-in's type for good.
-        var problems = new List<SettingProblem>();
+        var problems = new List<FieldProblem>();
         foreach (var property in type.GetProperties())
         {
             // A setting the page hides keeps whatever it has: a required password of a switched-off sign-in must not block saving.
@@ -168,7 +169,7 @@ internal sealed class SettingsLayer : ISettingsLayer
             {
                 if (validationAttribute.GetValidationResult(value, validationContext) is { } validationResult)
                 {
-                    problems.Add(new SettingProblem([section + ":" + property.Name], validationResult.ErrorMessage ?? $"{property.Name} is not valid."));
+                    problems.Add(Problem(section + ":" + property.Name, validationResult.ErrorMessage));
                 }
             }
         }
@@ -177,18 +178,18 @@ internal sealed class SettingsLayer : ISettingsLayer
         if (problems.Count == 0 && options is IValidatableObject validatableObject)
         {
             var validationContext = new ValidationContext(options) { DisplayName = type.Name };
-            problems.AddRange(validatableObject.Validate(validationContext).Select(r => new SettingProblem(
-                r.MemberNames.Select(m => section + ":" + m).ToList(),
-                r.ErrorMessage ?? $"The settings of {section} are not valid.")));
+            // A rule over several settings appears once for each of them.
+            problems.AddRange(validatableObject.Validate(validationContext).SelectMany(r =>
+                r.MemberNames.Select(m => section + ":" + m).DefaultIfEmpty().Select(k => Problem(k, r.ErrorMessage))));
         }
 
         return problems;
     }
 
     // Binds one setting at a time, to tell which values do not fit their type, such as "many" for a number.
-    private static List<SettingProblem> FindUnconvertibleValues(Type type, string section, Dictionary<string, string?> proposed)
+    private static List<FieldProblem> FindUnconvertibleValues(Type type, string section, Dictionary<string, string?> proposed)
     {
-        var problems = new List<SettingProblem>();
+        var problems = new List<FieldProblem>();
         foreach (var property in type.GetProperties())
         {
             var key = section + ":" + property.Name;
@@ -200,11 +201,17 @@ internal sealed class SettingsLayer : ISettingsLayer
             catch (InvalidOperationException)
             {
                 var title = property.GetCustomAttribute<SettingAttribute>()?.Title ?? property.Name;
-                problems.Add(new SettingProblem([key], $"{title} must be {Describe(property.PropertyType)}."));
+                problems.Add(Problem(key, $"{title} must be {Describe(property.PropertyType)}."));
             }
         }
 
-        return problems.Count > 0 ? problems : [new SettingProblem([], $"The settings of {section} cannot be read.")];
+        return problems.Count > 0 ? problems : [Problem(null, "These settings cannot be read.")];
+    }
+
+    // The plug-in wrote the sentence, so it stays English under the general code.
+    private static FieldProblem Problem(string? key, string? message)
+    {
+        return new FieldProblem(key, message is null ? FilyProblems.InvalidValue : new ProblemType(FilyProblems.InvalidValue.Code, FilyProblems.InvalidValue.Status, message));
     }
 
     private static string Describe(Type propertyType)

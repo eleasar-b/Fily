@@ -96,8 +96,8 @@ public sealed class ShareLinkTests
         var lockedAgain = await visitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
 
         Assert.True(locked!.Locked);
-        Assert.Equal(HttpStatusCode.Forbidden, lockedFolder.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, wrong.StatusCode);
+        await ProblemTests.AssertProblemAsync(lockedFolder, 403, "files.password-required");
+        await ProblemTests.AssertProblemAsync(wrong, 403, "files.wrong-password");
         Assert.Equal(HttpStatusCode.NoContent, right.StatusCode);
         Assert.False(unlocked!.Locked);
         Assert.Equal(HttpStatusCode.OK, unlockedFolder.StatusCode);
@@ -125,7 +125,7 @@ public sealed class ShareLinkTests
 
         using var limited = await visitor.PostAsJsonAsync($"{link.Api}/unlock", new { password = "correct-horse" });
 
-        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        await ProblemTests.AssertProblemAsync(limited, 429, "files.too-many-attempts");
     }
 
     /// <summary>An expired or removed link does not exist; an expiry in the past is refused.</summary>
@@ -155,7 +155,7 @@ public sealed class ShareLinkTests
         using var pastExpiry = await ada.PutAsJsonAsync($"/api/files/{second.Id}/link", new { expires = DateTimeOffset.UtcNow.AddMinutes(-1), passwordRequired = false });
         using var unknown = await visitor.GetAsync("/api/files/public/no-such-token");
 
-        Assert.Equal(HttpStatusCode.NotFound, expired.StatusCode);
+        await ProblemTests.AssertProblemAsync(expired, 404, "files.link-not-found");
         Assert.Equal(HttpStatusCode.NoContent, remove.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, afterRemove.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, noLink.StatusCode);

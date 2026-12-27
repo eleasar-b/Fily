@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using EByte.Fily.Host.Storage;
 using EByte.Fily.Host.Tests.Fakes;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -32,10 +31,8 @@ public sealed class FileOperationTests
         Assert.Equal(HttpStatusCode.NoContent, renamed.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, moved.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, intoItself.StatusCode);
-        // People read the detail, so it must not name the .NET parameter.
-        Assert.Equal("A folder cannot move into itself or into a folder below it.", (await intoItself.Content.ReadFromJsonAsync<ProblemDetails>())!.Detail);
-        Assert.Equal(HttpStatusCode.BadRequest, home.StatusCode);
+        await ProblemTests.AssertProblemAsync(intoItself, 400, "files.into-itself");
+        await ProblemTests.AssertProblemAsync(home, 400, "files.home-folder");
         Assert.Equal(HttpStatusCode.BadRequest, badName.StatusCode);
         Assert.Empty((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{photos.Id}/children"))!);
         Assert.Equal(["2026", "Taken"], (await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{archive.Id}/children"))!.Select(n => n.Name));
@@ -59,7 +56,7 @@ public sealed class FileOperationTests
 
         Assert.Equal(("Photos (2)", "Manage"), (firstCopy.Name, firstCopy.Access));
         Assert.Equal("a (2).txt", secondCopy.Name);
-        Assert.Equal(HttpStatusCode.BadRequest, intoItself.StatusCode);
+        await ProblemTests.AssertProblemAsync(intoItself, 400, "files.into-itself");
         var copiedInner = Assert.Single((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{firstCopy.Id}/children"))!);
         var copiedFile = Assert.Single((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{copiedInner.Id}/children"))!);
         Assert.NotEqual(file.Id, copiedFile.Id);
@@ -207,8 +204,8 @@ public sealed class FileOperationTests
         using var moved = await ada.PatchAsJsonAsync($"/api/files/{file.Id}", new { parentId = bobFolder.Id });
 
         Assert.Equal(bobFolder.OwnerId, copy.OwnerId);
-        Assert.Equal(HttpStatusCode.InsufficientStorage, overQuota.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, moved.StatusCode);
+        await ProblemTests.AssertProblemAsync(overQuota, 507, "fily.quota-exceeded");
+        await ProblemTests.AssertProblemAsync(moved, 400, "files.other-space");
     }
 
     /// <summary>An upload whose folder is removed for good before it finishes is discarded with its blob.</summary>

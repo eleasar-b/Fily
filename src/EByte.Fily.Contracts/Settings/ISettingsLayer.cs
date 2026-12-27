@@ -1,3 +1,5 @@
+using EByte.Fily.Contracts.Problems;
+
 namespace EByte.Fily.Contracts.Settings;
 
 /// <summary>
@@ -21,8 +23,8 @@ public interface ISettingsLayer
     /// </summary>
     /// <param name="section">The configuration section, such as <c>Fily:S3Blobs</c>.</param>
     /// <param name="values">The new values by configuration key; <see langword="null"/> for a value removed from the settings page.</param>
-    /// <returns>Each problem with the settings it is about; empty when the values are fine.</returns>
-    IReadOnlyList<SettingProblem> Validate(string section, IReadOnlyDictionary<string, string?> values);
+    /// <returns>What is wrong with which setting, by configuration key; empty when the values are fine.</returns>
+    IReadOnlyList<FieldProblem> Validate(string section, IReadOnlyDictionary<string, string?> values);
 
     /// <summary>
     /// Replaces the values of the settings page layer on this pod. Readers of <c>IConfiguration</c> and
