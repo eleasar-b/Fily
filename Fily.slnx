@@ -3,6 +3,7 @@
     <Project Path="plugins/EByte.Fily.Plugins.ApiDocs/EByte.Fily.Plugins.ApiDocs.csproj" />
     <Project Path="plugins/EByte.Fily.Plugins.Files/EByte.Fily.Plugins.Files.csproj" />
     <Project Path="plugins/EByte.Fily.Plugins.FileSystemBlobs/EByte.Fily.Plugins.FileSystemBlobs.csproj" />
+    <Project Path="plugins/EByte.Fily.Plugins.Notifications/EByte.Fily.Plugins.Notifications.csproj" />
     <Project Path="plugins/EByte.Fily.Plugins.Oidc/EByte.Fily.Plugins.Oidc.csproj" />
     <Project Path="plugins/EByte.Fily.Plugins.PostgreSql/EByte.Fily.Plugins.PostgreSql.csproj" />
     <Project Path="plugins/EByte.Fily.Plugins.S3Blobs/EByte.Fily.Plugins.S3Blobs.csproj" />

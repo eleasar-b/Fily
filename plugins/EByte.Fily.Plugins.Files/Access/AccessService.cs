@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Notifications;
 using EByte.Fily.Contracts.Problems;
 
 namespace EByte.Fily.Plugins.Files.Access;
@@ -12,16 +13,19 @@ public sealed class AccessService
     private readonly FileService _fileService;
     private readonly IMetadataStore _metadataStore;
     private readonly IUserStore _userStore;
+    private readonly INotifier _notifier;
 
     /// <summary>Creates the service.</summary>
     /// <param name="fileService">Finds nodes and checks access.</param>
     /// <param name="metadataStore">The metadata store.</param>
     /// <param name="userStore">The store of the people who have signed in.</param>
-    public AccessService(FileService fileService, IMetadataStore metadataStore, IUserStore userStore)
+    /// <param name="notifier">Tells people what was shared with them.</param>
+    public AccessService(FileService fileService, IMetadataStore metadataStore, IUserStore userStore, INotifier notifier)
     {
         _fileService = fileService;
         _metadataStore = metadataStore;
         _userStore = userStore;
+        _notifier = notifier;
     }
 
     /// <summary>Returns who has access to a node.</summary>
@@ -84,7 +88,14 @@ public sealed class AccessService
         }
 
         var principalId = await ValidatePrincipalAsync(setGrantRequest, nodeAccess.Node.OwnerId, cancellationToken);
+        var previousGrants = await _metadataStore.GetGrantsAsync([nodeId], cancellationToken);
         await _metadataStore.SetGrantAsync(new Grant(nodeId, setGrantRequest.PrincipalKind, principalId, setGrantRequest.AccessLevel), cancellationToken);
+        // Changing the access of somebody who has the node already is no news to them.
+        if (!previousGrants.Any(g => g.PrincipalKind == setGrantRequest.PrincipalKind && g.PrincipalId == principalId))
+        {
+            await _notifier.NotifyAsync(setGrantRequest.PrincipalKind, principalId, userAccount.Id, SharedNotification(nodeAccess.Node, setGrantRequest.PrincipalKind, principalId, userAccount));
+        }
+
         return await GetAccessListAsync(nodeId, userAccount, cancellationToken);
     }
 
@@ -106,6 +117,21 @@ public sealed class AccessService
 
         await _metadataStore.RemoveGrantAsync(nodeId, principalKind, principalId, cancellationToken);
         return await GetAccessListAsync(nodeId, userAccount, cancellationToken);
+    }
+
+    private static Notification SharedNotification(Node node, PrincipalKind principalKind, string principalId, UserAccount userAccount)
+    {
+        // A file has no page of its own.
+        var link = node.Kind == NodeKind.Folder ? $"/files/{node.Id}" : "/shared";
+        var key = $"files.node:{node.Id}";
+        var actor = new ProblemParameter("actor", userAccount.Name);
+        var name = new ProblemParameter("name", node.Name);
+        return principalKind == PrincipalKind.User
+            ? new Notification("files.shared-with-you", $"{userAccount.Name} shared “{node.Name}” with you", link, key) { Parameters = [actor, name] }
+            : new Notification("files.shared-with-group", $"{userAccount.Name} shared “{node.Name}” with the group {principalId}", link, key)
+            {
+                Parameters = [actor, name, new ProblemParameter("group", principalId)],
+            };
     }
 
     private async Task<string> ValidatePrincipalAsync(SetGrantRequest setGrantRequest, Guid ownerId, CancellationToken cancellationToken)

@@ -17,6 +17,7 @@ Status: early development.
 | `plugins/EByte.Fily.Plugins.Oidc` | Sign-in with an OpenID Connect identity provider |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
 | `plugins/EByte.Fily.Plugins.S3Blobs` | Blob store in an S3 bucket (Amazon S3, MinIO, Ceph, SeaweedFS, Garage) |
+| `plugins/EByte.Fily.Plugins.Notifications` | Keeps the notifications of each person and their HTTP API |
 | `plugins/EByte.Fily.Plugins.Settings` | The settings page's API: shows and saves the settings plug-ins declare |
 | `plugins/EByte.Fily.Plugins.ApiDocs` | The API page for administrators: an OpenAPI document of the host and the loaded plug-ins, shown in Swagger UI (`ui`) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
@@ -527,6 +528,15 @@ buffer this response; nginx follows the `X-Accel-Buffering` header that Fily sen
 A plug-in adds results to the search (the field in the top bar, reached with Ctrl+K or Cmd+K, and `GET /api/search`) by registering an
 `ISearchProvider` (`EByte.Fily.Contracts.Search`) in its services. The host asks every provider and lists
 their results one after the other; each provider decides itself what the person may see.
+
+**Notifications.** A plug-in tells people about something that happened while they did something else with
+`INotifier.NotifyAsync` (`EByte.Fily.Contracts.Notifications`), such as "Ada shared “Budget” with you" to a person or a
+group. The host finds the people (never the one who caused it) and hands the notification to every plug-in with an
+`INotificationChannel`. The Notifications plug-in keeps them for 90 days: `GET /api/notifications`,
+`GET /api/notifications/unread-count`, `POST /api/notifications/read` with `{"ids": [...]}`, or `{}` for all, and
+`DELETE /api/notifications/{id}`, or `DELETE /api/notifications` for all. When a person's notifications change, their
+tabs get the event `fily:notifications-changed`. Like errors, a notification has a `code` to translate, its values in
+`params` and an English `detail`.
 
 The other extension points (file actions, New menu, file viewers) come later.
 

@@ -84,6 +84,7 @@ public interface IPluginDataQuery<T>
     /// <summary>Reads one page.</summary>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The page.</returns>
+    /// <exception cref="ArgumentException">The cursor is invalid or belongs to another query.</exception>
     Task<DataPage<T>> ToPageAsync(CancellationToken cancellationToken);
 
     /// <summary>Counts the items that match the conditions; sorting and paging are ignored.</summary>
