@@ -153,6 +153,15 @@
 .fy-panel__head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); background: var(--surface-50); border-bottom: 1px solid var(--border); font-weight: 600; }
 /* A panel that floats over the bottom right corner of the page, such as the uploads */
 .fy-panel--floating { position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: 10; width: 500px; max-width: calc(100vw - 2 * var(--space-6)); box-shadow: var(--shadow-overlay); }
+/* Short messages (window.fily.toast) in the bottom left corner of the main area, clear of the uploads */
+.fy-toasts { position: fixed; left: calc(var(--sidebar-width) + var(--space-6)); bottom: var(--space-6); z-index: 15; width: 400px; max-width: calc(100vw - var(--sidebar-width) - 2 * var(--space-6)); display: flex; flex-direction: column; gap: var(--space-2); }
+/* No room beside the uploads: below the top bar instead, and over the sidebar where the main area is too narrow to read */
+@media (max-width: 1200px) { .fy-toasts { top: calc(var(--topbar-height) + var(--space-3)); bottom: auto; } }
+@media (max-width: 700px) { .fy-toasts { left: var(--space-6); max-width: calc(100vw - 2 * var(--space-6)); } }
+.fy-toast { display: flex; align-items: flex-start; gap: var(--space-3); padding: 10px var(--space-2) 10px var(--space-4); background: var(--surface-0); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); color: var(--ink); font-size: 14px; line-height: 20px; }
+.fy-toast > .fy-icon { margin-top: 5px; color: var(--success); }
+.fy-toast[data-kind="error"] > .fy-icon { color: var(--danger); }
+.fy-toast > span { flex: 1; min-width: 0; padding: var(--space-1) 0; overflow-wrap: anywhere; }
 .fy-panel--floating .fy-panel__body { max-height: 50vh; overflow: auto; }
 .fy-panel--floating .fy-upload__meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Why the server refused an upload is all the row has to say, so it wraps instead of being cut off */

@@ -9,6 +9,7 @@ import { request } from "./request.js";
 import "./my-account.js";
 import "./search.js";
 import "./theme-switch.js";
+import { toast } from "./toasts.js";
 
 const navigationEntries = [];
 // The plug-in frontends whose plug-in is loaded now; only their navigation entries show.
@@ -117,6 +118,12 @@ window.fily = Object.freeze({
     }, 1500);
     copiedButtons.set(button, { timer, original });
   },
+
+  /**
+   * Shows a short message in the bottom left corner, for the result of an action that the page itself does not show:
+   * toast("3 items copied") or toast("The link could not be removed.", { kind: "error" }).
+   */
+  toast,
 
   /** Moves to another path of the web UI without reloading the page. */
   navigate(path) {
