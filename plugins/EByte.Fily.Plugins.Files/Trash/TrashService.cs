@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
 using Microsoft.Extensions.Configuration;
@@ -17,16 +18,19 @@ public sealed class TrashService
     private const int DefaultRetentionDays = 30;
 
     private readonly IMetadataStore _metadataStore;
+    private readonly IClientEvents _clientEvents;
     private readonly TimeProvider _timeProvider;
     private readonly IConfiguration _configuration;
 
     /// <summary>Creates the service.</summary>
     /// <param name="metadataStore">The metadata store.</param>
+    /// <param name="clientEvents">Tells the owners of removed files that their storage changed.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="configuration">The host's settings.</param>
-    public TrashService(IMetadataStore metadataStore, TimeProvider timeProvider, IConfiguration configuration)
+    public TrashService(IMetadataStore metadataStore, IClientEvents clientEvents, TimeProvider timeProvider, IConfiguration configuration)
     {
         _metadataStore = metadataStore;
+        _clientEvents = clientEvents;
         _timeProvider = timeProvider;
         _configuration = configuration;
     }
@@ -97,8 +101,9 @@ public sealed class TrashService
     /// <exception cref="NodeNotFoundException">The node is not in the person's trash.</exception>
     public async Task RemoveAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)
     {
-        await GetTrashedAsync(nodeId, userAccount, cancellationToken);
+        var node = await GetTrashedAsync(nodeId, userAccount, cancellationToken);
         await _metadataStore.RemoveNodeAsync(nodeId, _timeProvider.GetUtcNow(), cancellationToken);
+        await _clientEvents.RaiseAsync([node.OwnerId], IClientEvents.StorageChanged);
     }
 
     /// <summary>Removes everything in the person's trash for good.</summary>
@@ -108,10 +113,13 @@ public sealed class TrashService
     public async Task EmptyAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow();
-        foreach (var trashItem in await GetTrashAsync(userAccount, cancellationToken))
+        var trashItems = await GetTrashAsync(userAccount, cancellationToken);
+        foreach (var trashItem in trashItems)
         {
             await _metadataStore.RemoveNodeAsync(trashItem.Id, now, cancellationToken);
         }
+
+        await _clientEvents.RaiseAsync([.. trashItems.Select(t => t.OwnerId).Distinct()], IClientEvents.StorageChanged);
     }
 
     private async Task<Node> GetTrashedAsync(Guid nodeId, UserAccount userAccount, CancellationToken cancellationToken)

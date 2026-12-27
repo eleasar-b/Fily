@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Plugins.Files.Access;
 
@@ -17,6 +18,7 @@ public sealed class NodeOperationService
     private readonly IMetadataStore _metadataStore;
     private readonly IUserStore _userStore;
     private readonly IQuotaPolicy _quotaPolicy;
+    private readonly IClientEvents _clientEvents;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>Creates the service.</summary>
@@ -24,13 +26,15 @@ public sealed class NodeOperationService
     /// <param name="metadataStore">The metadata store.</param>
     /// <param name="userStore">The store of the people who have signed in.</param>
     /// <param name="quotaPolicy">The quota of the account a copy goes to.</param>
+    /// <param name="clientEvents">Tells the owner of a copy that their storage changed.</param>
     /// <param name="timeProvider">The clock.</param>
-    public NodeOperationService(FileService fileService, IMetadataStore metadataStore, IUserStore userStore, IQuotaPolicy quotaPolicy, TimeProvider timeProvider)
+    public NodeOperationService(FileService fileService, IMetadataStore metadataStore, IUserStore userStore, IQuotaPolicy quotaPolicy, IClientEvents clientEvents, TimeProvider timeProvider)
     {
         _fileService = fileService;
         _metadataStore = metadataStore;
         _userStore = userStore;
         _quotaPolicy = quotaPolicy;
+        _clientEvents = clientEvents;
         _timeProvider = timeProvider;
     }
 
@@ -114,6 +118,7 @@ public sealed class NodeOperationService
             switch (await _metadataStore.TryCopySubtreeAsync(nodeId, parentId, copyId, name, now, quotaBytes, MaxCopyNodes, cancellationToken))
             {
                 case CopyResult.Copied:
+                    await _clientEvents.RaiseAsync([target.Node.OwnerId], IClientEvents.StorageChanged);
                     // A new node has no grants of its own, so it has the target's access.
                     return NodeItem.From(source with { Id = copyId, ParentId = parentId, OwnerId = target.Node.OwnerId, Name = name, Created = now }, target.AccessLevel);
                 case CopyResult.QuotaExceeded:

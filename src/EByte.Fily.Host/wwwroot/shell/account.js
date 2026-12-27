@@ -146,11 +146,14 @@ export async function refreshAccount(force = false) {
   }
 }
 
-// A plug-in changed the person's storage in this tab (an upload ended, something was deleted): refresh
-// once the changes settle, so a batch of uploads costs one request.
-addEventListener("fily:storage-changed", () => {
+// The person's storage changed, in this tab or anywhere else: refresh once the changes settle, so a
+// batch of uploads costs one request.
+function refreshSoon() {
   clearTimeout(storageChangedTimer);
   storageChangedTimer = setTimeout(() => {
     refreshAccount(true);
   }, 500);
-});
+}
+
+addEventListener("fily:storage-changed", refreshSoon);
+addEventListener("fily:connected", refreshSoon);

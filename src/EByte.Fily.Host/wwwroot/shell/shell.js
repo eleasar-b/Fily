@@ -2,6 +2,7 @@
 // register into it through window.fily and render inside the main area. See README "Web UI".
 
 import { refreshAccount, showAccount } from "./account.js";
+import { connect } from "./events.js";
 import { icon } from "./icon.js";
 import "./my-account.js";
 import "./search.js";
@@ -154,8 +155,7 @@ function render() {
     main.replaceChildren(element);
   }
   element.route = path.slice(current.path.length);
-  // shortcut: storage changed elsewhere (another tab or device, someone uploading into a shared folder)
-  // shows at the next page change after a minute; a push channel from the server would show it at once.
+  // Changes arrive as events; this catches up when a proxy lets no events through.
   refreshAccount();
 }
 
@@ -216,6 +216,7 @@ async function refreshApps() {
 }
 
 await refreshApps();
+connect();
 // Plug-ins are loaded and unloaded while Fily runs: on the plug-ins page, and in other tabs or by others.
 addEventListener("fily:apps-changed", refreshApps);
 document.addEventListener("visibilitychange", () => {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using EByte.Fily.Contracts.Coordination;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
 
@@ -21,6 +22,7 @@ internal sealed class StorageCleanup : BackgroundService
     private readonly ILeaseProvider _leaseProvider;
     private readonly IMetadataStore _metadataStore;
     private readonly IBlobStore _blobStore;
+    private readonly IClientEvents _clientEvents;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<StorageCleanup> _logger;
     private readonly TimeSpan _trashRetention;
@@ -29,14 +31,16 @@ internal sealed class StorageCleanup : BackgroundService
     /// <param name="leaseProvider">The lease provider.</param>
     /// <param name="metadataStore">The metadata store.</param>
     /// <param name="blobStore">The blob store.</param>
+    /// <param name="clientEvents">Tells the owners of removed files that their storage changed.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="configuration">The application's configuration, for the trash retention.</param>
     /// <param name="logger">Logs runs.</param>
-    public StorageCleanup(ILeaseProvider leaseProvider, IMetadataStore metadataStore, IBlobStore blobStore, TimeProvider timeProvider, IConfiguration configuration, ILogger<StorageCleanup> logger)
+    public StorageCleanup(ILeaseProvider leaseProvider, IMetadataStore metadataStore, IBlobStore blobStore, IClientEvents clientEvents, TimeProvider timeProvider, IConfiguration configuration, ILogger<StorageCleanup> logger)
     {
         _leaseProvider = leaseProvider;
         _metadataStore = metadataStore;
         _blobStore = blobStore;
+        _clientEvents = clientEvents;
         _timeProvider = timeProvider;
         _logger = logger;
         var value = configuration[StorageSettings.TrashRetentionDays];
@@ -68,6 +72,8 @@ internal sealed class StorageCleanup : BackgroundService
                 await _metadataStore.RemoveNodeAsync(node.Id, now, cancellationToken);
                 nodeCount++;
             }
+
+            await _clientEvents.RaiseAsync([.. nodes.Select(n => n.OwnerId).Distinct()], IClientEvents.StorageChanged);
         }
         while (nodes.Count == BatchSize);
 

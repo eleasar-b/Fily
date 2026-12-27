@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Host.Roles;
@@ -34,6 +35,7 @@ internal static class UploadEndpointRouteBuilderExtensions
             serviceProvider.GetRequiredService<FeatureRoleLookup>(),
             serviceProvider.GetRequiredService<TimeProvider>(),
             serviceProvider.GetRequiredService<QuotaPolicy>(),
+            serviceProvider.GetRequiredService<IClientEvents>(),
             httpContext.GetUserAccount());
         return Task.FromResult(new DefaultTusConfiguration
         {

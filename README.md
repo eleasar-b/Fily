@@ -504,9 +504,13 @@ A plug-in gets a frontend like the Files plug-in does:
 | `fily.copy(text, button)` | Copies to the clipboard (also on plain HTTP, where the browser has no Clipboard API) and confirms it on the button (green, its icon becomes a check that pops for 1.5 s) and to screen readers; every copy button uses it |
 | `fily.user` | The signed-in person as the page loaded, see `GET /api/me` |
 
-A plug-in that changes the person's storage (an upload ends, something is deleted) fires
-`dispatchEvent(new Event("fily:storage-changed"))` on `window`; the sidebar then loads the usage again.
-Without it the sidebar catches up at the next page change, at most once a minute.
+**Live updates.** A visible tab keeps `GET /api/events` open (Server-Sent Events), and a plug-in's backend tells the
+tabs of accounts that something changed with `IClientEvents.RaiseAsync(userIds, "name")` (`EByte.Fily.Contracts.Messaging`),
+whichever pod they are connected to. The shell dispatches it on `window` as `fily:name`. An event carries no data:
+the frontend loads what changed through its API. It also loads on `fily:connected`, which comes after every
+(re)connect, when events may have been missed. A plug-in that changes how much storage an account uses raises
+`IClientEvents.StorageChanged` for the files' owner; the sidebar then shows the new usage. A reverse proxy must not
+buffer this response; nginx follows the `X-Accel-Buffering` header that Fily sends.
 
 A plug-in adds results to the search (the field in the top bar, reached with Ctrl+K or Cmd+K, and `GET /api/search`) by registering an
 `ISearchProvider` (`EByte.Fily.Contracts.Search`) in its services. The host asks every provider and lists
