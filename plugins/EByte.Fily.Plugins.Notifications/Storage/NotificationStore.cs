@@ -82,7 +82,8 @@ public sealed class NotificationStore
     /// <returns>A task that completes when they are marked.</returns>
     public async Task MarkAsReadAsync(Guid userId, IReadOnlyCollection<string> ids, CancellationToken cancellationToken)
     {
-        foreach (var id in ids.Where(i => i is { Length: > 0 and <= DataCollection<StoredNotification>.MaxKeyLength }))
+        // The database refuses text with a null character.
+        foreach (var id in ids.Where(i => i is { Length: > 0 and <= DataCollection<StoredNotification>.MaxKeyLength } && !i.Contains('\0')))
         {
             if (await Notifications.GetAsync(id, cancellationToken) is { Value.IsRead: false } storedItem && storedItem.Value.UserId == userId)
             {

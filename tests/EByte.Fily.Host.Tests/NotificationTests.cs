@@ -16,7 +16,7 @@ public sealed class NotificationTests : IDisposable
 {
     private readonly string _workDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
 
-    /// <summary>Sharing notifies the person; sharing the same folder again replaces the notification and makes it unread.</summary>
+    /// <summary>Sharing notifies the person, changing their access does not; sharing again after a removal replaces the notification and makes it unread.</summary>
     [Fact]
     public async Task NotifiesThePersonSomethingIsSharedWith()
     {
@@ -37,6 +37,11 @@ public sealed class NotificationTests : IDisposable
         Assert.True(Assert.Single(await GetAsync(bob)).IsRead);
         Assert.Equal(0, await CountUnreadAsync(bob));
 
+        await AccessTests.SetAccessAsync(ada, folder.Id, "User", bobId, "Write");
+        Assert.Equal(0, await CountUnreadAsync(bob));
+
+        using var removed = await ada.DeleteAsync($"/api/files/{folder.Id}/access?principalKind=User&principalId={bobId}");
+        Assert.True(removed.IsSuccessStatusCode);
         await AccessTests.SetAccessAsync(ada, folder.Id, "User", bobId, "Write");
         Assert.False(Assert.Single(await GetAsync(bob)).IsRead);
         Assert.Equal(1, await CountUnreadAsync(bob));
@@ -211,6 +216,8 @@ public sealed class NotificationTests : IDisposable
         Assert.Equal("one", Assert.Single(secondPage.Items).Detail);
         Assert.Null(secondPage.NextCursor);
 
+        Assert.Equal(3, await CountUnreadAsync(bob));
+        await MarkAsReadAsync(bob, "a\0b", string.Empty);
         Assert.Equal(3, await CountUnreadAsync(bob));
         await MarkAsReadAsync(bob);
         Assert.Equal(0, await CountUnreadAsync(bob));
