@@ -107,6 +107,19 @@ public sealed class UploadTests
         Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
     }
 
+    /// <summary>tusdotnet itself refuses more bytes than the upload announced, before the store sees them.</summary>
+    [Fact]
+    public async Task RefusesMoreBytesThanAnnounced()
+    {
+        using var filyTestServer = new FilyTestServer();
+        using var httpClient = filyTestServer.CreateClient();
+        var location = await TusTestClient.CreateUploadAsync(httpClient, "a.bin", 3);
+
+        using var httpResponseMessage = await TusTestClient.SendPatchAsync(httpClient, location, 0, "abcdef"u8.ToArray());
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, httpResponseMessage.StatusCode);
+    }
+
     /// <summary>An upload without a file name is refused.</summary>
     [Fact]
     public async Task RefusesUploadsWithoutAName()

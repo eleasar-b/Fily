@@ -4,7 +4,6 @@ using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Contracts.Storage;
 using EByte.Fily.Contracts.Uploads;
-using EByte.Fily.Host.Problems;
 using EByte.Fily.Host.Roles;
 using EByte.Fily.Host.Users;
 using tusdotnet.Extensions.Store;
@@ -115,14 +114,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
         var offset = await blobs.GetUploadedLengthAsync(uploadSession.BlobUploadId, cancellationToken);
         // Stop writing as soon as the upload's lease is lost: another pod may own the upload now.
         using var cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stream.GetFileLockLostToken());
-        try
-        {
-            return await blobs.AppendAsync(uploadSession.BlobUploadId, stream, uploadSession.Length - offset, cancellationTokenSource.Token);
-        }
-        catch (InvalidDataException)
-        {
-            throw new ProblemException(HostProblems.UploadTooLong);
-        }
+        return await blobs.AppendAsync(uploadSession.BlobUploadId, stream, uploadSession.Length - offset, cancellationTokenSource.Token);
     }
 
     /// <inheritdoc />
