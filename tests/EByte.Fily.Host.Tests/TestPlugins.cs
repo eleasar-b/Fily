@@ -15,6 +15,9 @@ internal static class TestPlugins
     /// <summary>The file system blob store.</summary>
     public const string FileSystemBlobs = "EByte.Fily.Plugins.FileSystemBlobs";
 
+    /// <summary>The notifications.</summary>
+    public const string Notifications = "EByte.Fily.Plugins.Notifications";
+
     /// <summary>The OpenID Connect sign-in.</summary>
     public const string Oidc = "EByte.Fily.Plugins.Oidc";
 

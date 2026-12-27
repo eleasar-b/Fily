@@ -22,6 +22,7 @@
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.Oidc/EByte.Fily.Plugins.Oidc.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.PostgreSql/EByte.Fily.Plugins.PostgreSql.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.S3Blobs/EByte.Fily.Plugins.S3Blobs.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../plugins/EByte.Fily.Plugins.Notifications/EByte.Fily.Plugins.Notifications.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../plugins/EByte.Fily.Plugins.Settings/EByte.Fily.Plugins.Settings.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../EByte.Fily.TestPlugins.EventEcho/EByte.Fily.TestPlugins.EventEcho.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../EByte.Fily.TestPlugins.Relay/EByte.Fily.TestPlugins.Relay.csproj" ReferenceOutputAssembly="false" />

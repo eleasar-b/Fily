@@ -3,12 +3,14 @@ using EByte.Fily.Contracts;
 using EByte.Fily.Contracts.Data;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Messaging;
+using EByte.Fily.Contracts.Notifications;
 using EByte.Fily.Contracts.Search;
 using EByte.Fily.Contracts.Settings;
 using EByte.Fily.Host.DataProtection;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Identity;
 using EByte.Fily.Host.Messaging;
+using EByte.Fily.Host.Notifications;
 using EByte.Fily.Host.Plugins;
 using EByte.Fily.Host.Problems;
 using EByte.Fily.Host.Roles;
@@ -49,6 +51,7 @@ internal sealed class Program
                 .ExposeHostService<IConfiguration>()
                 .ExposeHostService<IQuotaPolicy>()
                 .ExposeHostService<IClientEvents>()
+                .ExposeHostService<INotifier>()
                 .ExposeHostService<TimeProvider>()
                 .ExposeHostService<IDataProtectionProvider>()
                 .ExposeHostService<ISettingsLayer>()
@@ -72,6 +75,7 @@ internal sealed class Program
         services.AddSingleton<ClientEvents>();
         services.AddSingleton<IClientEvents>(serviceProvider => serviceProvider.GetRequiredService<ClientEvents>());
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<ClientEvents>());
+        services.AddSingleton<INotifier, Notifier>();
         services.AddSingleton<LeaseFileLockProvider>();
         services.AddSingleton<ExpiredUploadCleanup>();
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<ExpiredUploadCleanup>());
