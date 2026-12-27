@@ -9,7 +9,8 @@ import { ApiError } from "./api-error.js";
 export async function request(path, { body, ...options } = {}) {
   if (body !== undefined) {
     options.body = JSON.stringify(body);
-    options.headers = { "Content-Type": "application/json", ...options.headers };
+    options.headers = new Headers(options.headers);
+    options.headers.set("Content-Type", "application/json");
   }
   let response;
   let text;

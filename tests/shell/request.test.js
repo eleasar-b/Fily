@@ -20,9 +20,10 @@ beforeEach(() => {
 
 test("sends the body as JSON and returns the JSON of the answer", async () => {
   answerWith(200, '{"id":1}');
-  assert.deepEqual(await request("/api/x", { method: "PUT", body: { name: "a" } }), { id: 1 });
+  assert.deepEqual(await request("/api/x", { method: "PUT", headers: new Headers({ "If-Match": "1" }), body: { name: "a" } }), { id: 1 });
   assert.equal(sent.body, '{"name":"a"}');
-  assert.equal(sent.headers["Content-Type"], "application/json");
+  assert.equal(sent.headers.get("Content-Type"), "application/json");
+  assert.equal(sent.headers.get("If-Match"), "1");
 });
 
 test("returns null for an empty answer and for null", async () => {
@@ -37,6 +38,11 @@ test("throws the Problem Details with the fields' sentences as the message", asy
   answerWith(400, JSON.stringify({ code: "fily.invalid-input", detail: "Some values are not valid.", errors, traceId: "00-1" }));
   await assert.rejects(request("/api/x"), { name: "ApiError", status: 400, code: "fily.invalid-input", message: "First. Second.", errors, params: {}, traceId: "00-1" });
   assert.equal(reloads, 0);
+});
+
+test("throws an ApiError for the errors object of ASP.NET Core's ValidationProblem", async () => {
+  answerWith(400, '{"title":"One or more validation errors occurred.","errors":{"Name":["Required"]}}');
+  await assert.rejects(request("/api/x"), { name: "ApiError", status: 400, errors: [], message: "Fily could not do this (400)." });
 });
 
 test("throws without a code when a proxy answers", async () => {

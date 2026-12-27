@@ -85,7 +85,7 @@ async function search(text) {
     show(items, items.length === 0 ? `Nothing found for “${text}”` : null);
   } catch (error) {
     if (!signal.aborted) {
-      console.error(`Search: ${error}`);
+      show([], error.message);
     }
   }
 }
