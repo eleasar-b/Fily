@@ -35,5 +35,4 @@ styles.replaceSync(`
   .foot:empty { display: none; }
   .note { display: inline-flex; align-items: center; gap: 6px; padding: var(--space-2); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
   .note .fy-icon { width: 16px; height: 16px; }
-  .empty { padding: var(--space-8) var(--space-6); text-align: center; color: var(--ink-muted); font-size: 14px; line-height: 20px; }
 `);
