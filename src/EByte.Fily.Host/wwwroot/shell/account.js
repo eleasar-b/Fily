@@ -16,6 +16,7 @@ const circumference = 2 * Math.PI * 15;
 const container = document.getElementById("account");
 const refreshInterval = 60_000;
 let refreshedAt = 0;
+let refreshes = 0;
 let storageChangedTimer;
 
 function svgElement(name, attributes) {
@@ -141,8 +142,10 @@ export async function refreshAccount(force = false) {
     return;
   }
   refreshedAt = performance.now();
+  const refresh = ++refreshes;
   const user = await request("/api/me").catch(() => null);
-  if (user) {
+  // An older answer that comes last must not replace a newer one.
+  if (user && refresh === refreshes) {
     showAccount(user);
   }
 }
@@ -157,4 +160,6 @@ function refreshSoon() {
 }
 
 addEventListener("fily:storage-changed", refreshSoon);
-addEventListener("fily:connected", refreshSoon);
+// Not forced, as every page load and every return to the tab connects; and spread out, as all tabs connect
+// at once when the database comes back.
+addEventListener("fily:connected", () => setTimeout(refreshAccount, Math.random() * 10_000));
