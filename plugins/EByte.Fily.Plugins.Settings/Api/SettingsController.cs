@@ -8,7 +8,7 @@ namespace EByte.Fily.Plugins.Settings.Api;
 /// <summary>The HTTP API of the settings page, below <c>/api/settings</c>; administrators only.</summary>
 [ApiController]
 [Route("")]
-[ProducesProblems(typeof(SettingsProblems))]
+[ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.Forbidden))]
 public sealed class SettingsController : ControllerBase
 {
     private readonly SettingsService _settingsService;
@@ -39,6 +39,8 @@ public sealed class SettingsController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>204; 400 with an entry in <c>errors</c> for each setting that is wrong, its key as the <c>field</c>; 403 for people who are not administrators.</returns>
     [HttpPut("{section}")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound), nameof(FilyProblems.Conflict))]
+    [ProducesProblems(typeof(SettingsProblems), nameof(SettingsProblems.UnknownSetting), nameof(SettingsProblems.DeploymentOnly), nameof(SettingsProblems.Locked))]
     public async Task<IActionResult> SaveSettings(string section, SaveSettingsRequest saveSettingsRequest, CancellationToken cancellationToken)
     {
         var userAccount = HttpContext.GetUserAccount();

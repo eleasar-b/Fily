@@ -8,7 +8,6 @@ namespace EByte.Fily.Plugins.Files.Api;
 /// <summary>The HTTP API of the signed-in person's trash, below <c>/api/files/trash</c>.</summary>
 [ApiController]
 [Route("trash")]
-[ProducesProblems(typeof(FilesProblems))]
 public sealed class TrashController : ControllerBase
 {
     private readonly TrashService _trashService;
@@ -44,6 +43,8 @@ public sealed class TrashController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>204.</returns>
     [HttpPost("{nodeId:guid}/restore")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.NameTaken))]
     public async Task<IActionResult> Restore(Guid nodeId, CancellationToken cancellationToken)
     {
         await _trashService.RestoreAsync(nodeId, UserAccount, cancellationToken);
@@ -55,6 +56,7 @@ public sealed class TrashController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>204.</returns>
     [HttpDelete("{nodeId:guid}")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public async Task<IActionResult> Remove(Guid nodeId, CancellationToken cancellationToken)
     {
         await _trashService.RemoveAsync(nodeId, UserAccount, cancellationToken);

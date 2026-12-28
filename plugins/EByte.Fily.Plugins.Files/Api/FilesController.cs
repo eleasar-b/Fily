@@ -16,7 +16,6 @@ namespace EByte.Fily.Plugins.Files.Api;
 /// </summary>
 [ApiController]
 [Route("")]
-[ProducesProblems(typeof(FilesProblems))]
 public sealed class FilesController : ControllerBase
 {
     private readonly FileService _fileService;
@@ -56,6 +55,7 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The folder.</returns>
     [HttpGet("folders/{folderId:guid}")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public Task<NodeItem> GetFolder(Guid folderId, CancellationToken cancellationToken)
     {
         return _fileService.GetFolderAsync(folderId, UserAccount, cancellationToken);
@@ -66,6 +66,7 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The highest readable folder first, the folder last.</returns>
     [HttpGet("folders/{folderId:guid}/path")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public Task<IReadOnlyList<NodeItem>> GetPath(Guid folderId, CancellationToken cancellationToken)
     {
         return _fileService.GetPathAsync(folderId, UserAccount, cancellationToken);
@@ -76,6 +77,7 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>Folders first, then files, each by name.</returns>
     [HttpGet("folders/{folderId:guid}/children")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public Task<IReadOnlyList<NodeItem>> GetChildren(Guid folderId, CancellationToken cancellationToken)
     {
         return _fileService.GetChildrenAsync(folderId, UserAccount, cancellationToken);
@@ -87,6 +89,10 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The new folder.</returns>
     [HttpPost("folders/{folderId:guid}/children")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems),
+        nameof(FilesProblems.NameMissing), nameof(FilesProblems.NameTooLong), nameof(FilesProblems.NameNotAllowed),
+        nameof(FilesProblems.NameCharacters), nameof(FilesProblems.NameTaken), nameof(FilesProblems.AccessNeeded))]
     public async Task<ActionResult<NodeItem>> CreateFolder(Guid folderId, CreateFolderRequest createFolderRequest, CancellationToken cancellationToken)
     {
         var folder = await _fileService.CreateFolderAsync(folderId, createFolderRequest.Name, UserAccount, cancellationToken);
@@ -107,6 +113,7 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The file's content.</returns>
     [HttpGet("{fileId:guid}/content")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public async Task<IActionResult> GetContent(Guid fileId, CancellationToken cancellationToken)
     {
         var (file, content) = await _fileService.OpenFileAsync(fileId, UserAccount, cancellationToken);
@@ -121,6 +128,8 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The archive.</returns>
     [HttpGet("zip")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.DownloadSelection), nameof(FilesProblems.DownloadTooLarge))]
     public async Task<IActionResult> GetZip([FromQuery] Guid[] ids, CancellationToken cancellationToken)
     {
         var zipItems = await _zipDownloadService.CollectAsync(ids, UserAccount, cancellationToken);
@@ -137,6 +146,12 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>204.</returns>
     [HttpPatch("{nodeId:guid}")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems),
+        nameof(FilesProblems.NameMissing), nameof(FilesProblems.NameTooLong), nameof(FilesProblems.NameNotAllowed),
+        nameof(FilesProblems.NameCharacters), nameof(FilesProblems.NameTaken), nameof(FilesProblems.AccessNeeded),
+        nameof(FilesProblems.ParentAccessNeeded), nameof(FilesProblems.HomeFolder), nameof(FilesProblems.OtherSpace),
+        nameof(FilesProblems.IntoItself))]
     public async Task<IActionResult> Move(Guid nodeId, MoveRequest moveRequest, CancellationToken cancellationToken)
     {
         await _nodeOperationService.MoveAsync(nodeId, moveRequest.ParentId, moveRequest.Name, UserAccount, cancellationToken);
@@ -149,6 +164,10 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The copy.</returns>
     [HttpPost("{nodeId:guid}/copy")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound), nameof(FilyProblems.QuotaExceeded), nameof(FilyProblems.OwnerQuotaExceeded))]
+    [ProducesProblems(typeof(FilesProblems),
+        nameof(FilesProblems.NameTaken), nameof(FilesProblems.AccessNeeded), nameof(FilesProblems.HomeFolder),
+        nameof(FilesProblems.IntoItself), nameof(FilesProblems.CopyTooLarge))]
     public async Task<ActionResult<NodeItem>> Copy(Guid nodeId, CopyRequest copyRequest, CancellationToken cancellationToken)
     {
         var copy = await _nodeOperationService.CopyAsync(nodeId, copyRequest.ParentId, UserAccount, cancellationToken);
@@ -160,6 +179,8 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>204.</returns>
     [HttpDelete("{nodeId:guid}")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.HomeFolder), nameof(FilesProblems.ParentAccessNeeded))]
     public async Task<IActionResult> Delete(Guid nodeId, CancellationToken cancellationToken)
     {
         await _nodeOperationService.TrashAsync(nodeId, UserAccount, cancellationToken);
@@ -171,6 +192,8 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The owner and the grants.</returns>
     [HttpGet("{nodeId:guid}/access")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.AccessNeeded))]
     public Task<AccessList> GetAccess(Guid nodeId, CancellationToken cancellationToken)
     {
         return _accessService.GetAccessListAsync(nodeId, UserAccount, cancellationToken);
@@ -182,6 +205,10 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>Who has access now.</returns>
     [HttpPut("{nodeId:guid}/access")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems),
+        nameof(FilesProblems.AccessNeeded), nameof(FilesProblems.GroupNameLength), nameof(FilesProblems.UnknownPerson),
+        nameof(FilesProblems.OwnerAccess))]
     public Task<AccessList> SetAccess(Guid nodeId, SetGrantRequest setGrantRequest, CancellationToken cancellationToken)
     {
         return _accessService.SetGrantAsync(nodeId, setGrantRequest, UserAccount, cancellationToken);
@@ -194,6 +221,8 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>Who has access now.</returns>
     [HttpDelete("{nodeId:guid}/access")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.AccessNeeded))]
     public Task<AccessList> RemoveAccess(Guid nodeId, [FromQuery] PrincipalKind principalKind, [FromQuery] string principalId, CancellationToken cancellationToken)
     {
         return _accessService.RemoveGrantAsync(nodeId, principalKind, principalId, UserAccount, cancellationToken);
@@ -213,6 +242,8 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The link, or 204 if it has none.</returns>
     [HttpGet("{nodeId:guid}/link")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.AccessNeeded))]
     public Task<ShareLinkItem?> GetLink(Guid nodeId, CancellationToken cancellationToken)
     {
         return _shareLinkService.GetAsync(nodeId, UserAccount, cancellationToken);
@@ -224,6 +255,10 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The link.</returns>
     [HttpPut("{nodeId:guid}/link")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound), nameof(FilyProblems.Conflict))]
+    [ProducesProblems(typeof(FilesProblems),
+        nameof(FilesProblems.AccessNeeded), nameof(FilesProblems.HomeFolder), nameof(FilesProblems.ExpiryPassed),
+        nameof(FilesProblems.PasswordMissing), nameof(FilesProblems.PasswordLength))]
     public Task<ShareLinkItem> SetLink(Guid nodeId, SetShareLinkRequest setShareLinkRequest, CancellationToken cancellationToken)
     {
         return _shareLinkService.SetAsync(nodeId, setShareLinkRequest, UserAccount, cancellationToken);
@@ -234,6 +269,8 @@ public sealed class FilesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>204.</returns>
     [HttpDelete("{nodeId:guid}/link")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.AccessNeeded))]
     public async Task<IActionResult> RemoveLink(Guid nodeId, CancellationToken cancellationToken)
     {
         await _shareLinkService.RemoveAsync(nodeId, UserAccount, cancellationToken);

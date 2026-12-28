@@ -35,4 +35,7 @@ public static class FilyProblems
 
     /// <summary>Something does not fit into the storage quota of the owner of the folder it goes to.</summary>
     public static readonly ProblemType OwnerQuotaExceeded = new ProblemType("fily.owner-quota-exceeded", 507, "This does not fit into the storage quota of the folder’s owner.");
+
+    /// <summary>Gets the errors that every action may answer with, so none has to declare them.</summary>
+    public static IReadOnlyList<ProblemType> Always { get; } = [Unexpected, InvalidRequest, InvalidInput, InvalidValue, SignInRequired, AccountDisabled];
 }

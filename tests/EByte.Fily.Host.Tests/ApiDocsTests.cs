@@ -49,7 +49,7 @@ public sealed class ApiDocsTests : IDisposable
         Assert.DoesNotContain("Fily", TagsOf(paths, "/api/files/folders/root"));
     }
 
-    /// <summary>An operation lists the codes of its controller's problems and the general ones, and no others.</summary>
+    /// <summary>An operation lists the codes its action declares and those every action may answer with, and no others.</summary>
     [Fact]
     public async Task ListsTheProblemCodes()
     {
@@ -59,17 +59,32 @@ public sealed class ApiDocsTests : IDisposable
         using var jsonDocument = JsonDocument.Parse(await httpResponseMessage.Content.ReadAsStringAsync());
         var paths = jsonDocument.RootElement.GetProperty("paths");
 
-        var files = paths.GetProperty("/api/files/folders/root").GetProperty("get").GetProperty("responses").GetProperty("default");
-        var filesCodes = files.GetProperty("description").GetString();
-        var myCodes = paths.GetProperty("/api/me").GetProperty("get").GetProperty("responses").GetProperty("default").GetProperty("description").GetString();
+        var createFolder = FailureOf(paths, "/api/files/folders/{folderId}/children", "post");
+        var createFolderCodes = createFolder.GetProperty("description").GetString();
+        var childrenCodes = FailureOf(paths, "/api/files/folders/{folderId}/children", "get").GetProperty("description").GetString();
+        var groupsCodes = FailureOf(paths, "/api/admin/groups", "get").GetProperty("description").GetString();
 
-        Assert.Contains("| 409 | `files.name-taken` | This name is already taken. Choose another one. |", filesCodes, StringComparison.Ordinal);
-        Assert.Contains("`fily.unexpected`", filesCodes, StringComparison.Ordinal);
-        Assert.DoesNotContain("`fily.own-account`", filesCodes, StringComparison.Ordinal);
-        Assert.Contains("`fily.unexpected`", myCodes, StringComparison.Ordinal);
-        Assert.DoesNotContain("`files.", myCodes, StringComparison.Ordinal);
-        Assert.Equal("#/components/schemas/FilyProblem", files.GetProperty("content").GetProperty("application/problem+json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Contains("| 409 | `files.name-taken` | This name is already taken. Choose another one. |", createFolderCodes, StringComparison.Ordinal);
+        Assert.Contains("`fily.unexpected`", createFolderCodes, StringComparison.Ordinal);
+        Assert.DoesNotContain("`files.into-itself`", createFolderCodes, StringComparison.Ordinal);
+        Assert.Contains("`fily.not-found`", childrenCodes, StringComparison.Ordinal);
+        Assert.DoesNotContain("`files.", childrenCodes, StringComparison.Ordinal);
+        // Declared on the controller, for all its actions.
+        Assert.Contains("`fily.forbidden`", groupsCodes, StringComparison.Ordinal);
+        Assert.DoesNotContain("`fily.not-found`", groupsCodes, StringComparison.Ordinal);
+        Assert.Equal("#/components/schemas/FilyProblem", createFolder.GetProperty("content").GetProperty("application/problem+json").GetProperty("schema").GetProperty("$ref").GetString());
         Assert.True(jsonDocument.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("FilyProblem").GetProperty("properties").TryGetProperty("code", out _));
+    }
+
+    /// <summary>Every declared name is an error of the class it is declared with; the compiler does not check that.</summary>
+    [Fact]
+    public async Task DeclaredProblemsExist()
+    {
+        await using var filyTestServer = Server();
+        var producesProblemsAttributes = filyTestServer.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
+            .SelectMany(a => a.EndpointMetadata.OfType<ProducesProblemsAttribute>());
+
+        Assert.All(producesProblemsAttributes, p => Assert.Equal(p.Names.Count, p.GetProblemTypes().Count()));
     }
 
     /// <summary>Every code exists once and starts with its owner: <c>fily</c> for the host, else the plug-in's key.</summary>
@@ -150,6 +165,11 @@ public sealed class ApiDocsTests : IDisposable
     private static List<string?> TagsOf(JsonElement paths, string path)
     {
         return paths.GetProperty(path).GetProperty("get").GetProperty("tags").EnumerateArray().Select(t => t.GetString()).ToList();
+    }
+
+    private static JsonElement FailureOf(JsonElement paths, string path, string method)
+    {
+        return paths.GetProperty(path).GetProperty(method).GetProperty("responses").GetProperty("default");
     }
 
     private static string OwnerOf(Type problems)

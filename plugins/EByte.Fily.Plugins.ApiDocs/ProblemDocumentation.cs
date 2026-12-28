@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using EByte.Fily.Contracts.Problems;
@@ -41,9 +40,9 @@ internal static class ProblemDocumentation
     {
         var problemTypes = openApiOperationTransformerContext.Description.ActionDescriptor.EndpointMetadata
             .OfType<ProducesProblemsAttribute>()
-            .Select(p => p.Problems)
-            .Append(typeof(FilyProblems))
-            .SelectMany(GetProblemTypes)
+            .SelectMany(p => p.GetProblemTypes())
+            .Concat(FilyProblems.Always)
+            .Distinct()
             .OrderBy(p => p.Status)
             .ThenBy(p => p.Code, StringComparer.Ordinal);
         openApiOperation.Responses ??= [];
@@ -58,15 +57,10 @@ internal static class ProblemDocumentation
         return Task.CompletedTask;
     }
 
-    private static IEnumerable<ProblemType> GetProblemTypes(Type problems)
-    {
-        return problems.GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => f.GetValue(null)).OfType<ProblemType>();
-    }
-
     private static string Describe(IEnumerable<ProblemType> problemTypes)
     {
         var description = new StringBuilder("""
-            The request failed. The codes of this part of the API and the general ones; not every operation uses all of them.
+            The request failed with one of these codes.
 
             A code about one field is in `errors`; `code` is then `fily.invalid-input`. The status can differ for `fily.invalid-request` and `fily.unexpected`.
 

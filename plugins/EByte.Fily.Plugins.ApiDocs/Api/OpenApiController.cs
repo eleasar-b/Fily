@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Problems;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,6 +15,7 @@ public sealed class OpenApiController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The document as OpenAPI 3.1 JSON; 403 for people who are not administrators.</returns>
     [HttpGet("openapi.json")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.Forbidden))]
     public async Task<IActionResult> GetDocument(CancellationToken cancellationToken)
     {
         if (!HttpContext.GetUserAccount().IsAdmin)

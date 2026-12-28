@@ -14,7 +14,6 @@ namespace EByte.Fily.Host.Search;
 [ApiController]
 // One section for the host in the API documentation, next to one per plug-in controller.
 [Tags("Fily")]
-[ProducesProblems(typeof(HostProblems))]
 internal sealed class SearchController(PluginHost pluginHost, ILogger<SearchController> logger) : ControllerBase
 {
     /// <summary>The most results each provider returns.</summary>
@@ -30,6 +29,7 @@ internal sealed class SearchController(PluginHost pluginHost, ILogger<SearchCont
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The results; 400 for an empty or too long text.</returns>
     [HttpGet("/api/search")]
+    [ProducesProblems(typeof(HostProblems), nameof(HostProblems.SearchTextLength))]
     public async Task<ActionResult<List<SearchResult>>> Search(string? q, CancellationToken cancellationToken)
     {
         var text = q?.Trim();

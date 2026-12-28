@@ -66,7 +66,7 @@ public sealed class ProblemTests : IDisposable
         Assert.Equal(["segment"], await ReadFieldsAsync(noSuchSegment));
     }
 
-    /// <summary>A plug-in's own error, its bugs and unreadable bodies arrive in the same shape, with the exception only in development, and it unloads afterwards.</summary>
+    /// <summary>A plug-in's own error, declared or not (then with a warning in the log), its bugs and unreadable bodies arrive in the same shape, with the exception only in development, and it unloads afterwards.</summary>
     /// <param name="environment">The host's environment.</param>
     [Theory]
     [InlineData("Production")]
@@ -74,10 +74,13 @@ public sealed class ProblemTests : IDisposable
     public async Task PluginErrorsHaveCodesAndDoNotKeepThePluginLoaded(string environment)
     {
         TestPlugins.CopyTo(_pluginDirectory, TestPlugins.SettingsProbe);
-        using var filyTestServer = new FilyTestServer(_pluginDirectory, new Dictionary<string, string> { [HostDefaults.EnvironmentKey] = environment }, fakeMetadataAndLeases: true, fakeBlobs: true);
+        using var filyTestServer = new FilyTestServer(_pluginDirectory, new Dictionary<string, string> { [HostDefaults.EnvironmentKey] = environment }, fakeMetadataAndLeases: true, fakeBlobs: true) { AllowUndeclaredProblems = true };
         using var httpClient = filyTestServer.CreateClient();
 
         await AssertPluginErrorsAsync(httpClient, environment == "Development");
+        var undeclared = Assert.Single(filyTestServer.UndeclaredProblems);
+        Assert.Contains("FailUndeclared", undeclared, StringComparison.Ordinal);
+        Assert.Contains("answered with settings-probe.limit-reached, which", undeclared, StringComparison.Ordinal);
 
         // As in UnloadTests: leave the stack frames of the last request first.
         await Task.Yield();
@@ -150,6 +153,7 @@ public sealed class ProblemTests : IDisposable
     private static async Task AssertPluginErrorsAsync(HttpClient httpClient, bool isDevelopment)
     {
         using var expected = await httpClient.GetAsync(ProbePath + "/problem");
+        using var undeclared = await httpClient.GetAsync(ProbePath + "/undeclared");
         using var bug = await httpClient.GetAsync(ProbePath + "/bug");
         using var wrongType = await PostJsonAsync(httpClient, """{"limit":"many"}""");
         using var malformed = await PostJsonAsync(httpClient, "{");
@@ -159,6 +163,7 @@ public sealed class ProblemTests : IDisposable
         // The value that looks like a placeholder stays as it is.
         Assert.Equal("The {limit} probe allows only 5.", problem.GetProperty("detail").GetString());
         Assert.Equal(5, problem.GetProperty("params").GetProperty("limit").GetInt32());
+        await AssertProblemAsync(undeclared, 400, "fily.invalid-input");
         var unexpected = await AssertProblemAsync(bug, 500, "fily.unexpected");
         Assert.Equal("Something went wrong. Try again later.", unexpected.GetProperty("detail").GetString());
         Assert.Equal(isDevelopment, unexpected.GetRawText().Contains("internal detail", StringComparison.Ordinal));

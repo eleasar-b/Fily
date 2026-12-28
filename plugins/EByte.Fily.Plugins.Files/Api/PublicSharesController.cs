@@ -15,7 +15,6 @@ namespace EByte.Fily.Plugins.Files.Api;
 [ApiController]
 [AllowAnonymous]
 [Route("public/{token}")]
-[ProducesProblems(typeof(FilesProblems))]
 public sealed class PublicSharesController : ControllerBase
 {
     private const string UnlockCookieName = "fily_link";
@@ -39,6 +38,7 @@ public sealed class PublicSharesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The shared folder or file and whether the password is needed.</returns>
     [HttpGet("")]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.LinkNotFound))]
     public Task<PublicShare> GetShare(string token, CancellationToken cancellationToken)
     {
         return _publicShareService.GetShareAsync(token, UnlockTicket, cancellationToken);
@@ -50,6 +50,7 @@ public sealed class PublicSharesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>204.</returns>
     [HttpPost("unlock")]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.LinkNotFound), nameof(FilesProblems.TooManyAttempts), nameof(FilesProblems.WrongPassword))]
     public async Task<IActionResult> Unlock(string token, UnlockRequest unlockRequest, CancellationToken cancellationToken)
     {
         var unlockTicket = await _publicShareService.UnlockAsync(token, unlockRequest.Password, cancellationToken);
@@ -70,6 +71,8 @@ public sealed class PublicSharesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The folder.</returns>
     [HttpGet("folders/{folderId:guid}")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.LinkNotFound), nameof(FilesProblems.PasswordRequired))]
     public Task<PublicFolder> GetFolder(string token, Guid folderId, CancellationToken cancellationToken)
     {
         return _publicShareService.GetFolderAsync(token, folderId, UnlockTicket, cancellationToken);
@@ -81,6 +84,8 @@ public sealed class PublicSharesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The file's content.</returns>
     [HttpGet("files/{fileId:guid}/content")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.LinkNotFound), nameof(FilesProblems.PasswordRequired))]
     public async Task<IActionResult> GetContent(string token, Guid fileId, CancellationToken cancellationToken)
     {
         var (file, content) = await _publicShareService.OpenFileAsync(token, fileId, UnlockTicket, cancellationToken);
@@ -93,6 +98,10 @@ public sealed class PublicSharesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The archive.</returns>
     [HttpGet("zip")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems),
+        nameof(FilesProblems.LinkNotFound), nameof(FilesProblems.PasswordRequired), nameof(FilesProblems.DownloadSelection),
+        nameof(FilesProblems.DownloadTooLarge))]
     public async Task<IActionResult> GetZip(string token, [FromQuery] Guid[] ids, CancellationToken cancellationToken)
     {
         var zipItems = await _zipDownloadService.CollectSharedAsync(token, ids, UnlockTicket, cancellationToken);

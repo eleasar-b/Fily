@@ -19,6 +19,7 @@ internal static class ProblemResponse
     /// <returns>The body.</returns>
     public static ProblemDetails Create(HttpContext httpContext, ProblemException problemException, int? status = null)
     {
+        ProblemDeclarationMiddleware.Check(httpContext, problemException);
         var problemDetails = new ProblemDetails
         {
             Type = TypePrefix + problemException.Type.Code,

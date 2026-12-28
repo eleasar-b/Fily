@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using EByte.Fily.Contracts.Identity;
 using EByte.Fily.Contracts.Metadata;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Host.Roles;
 using EByte.Fily.Host.Users;
 using Microsoft.AspNetCore.Authentication;
@@ -52,6 +53,7 @@ internal sealed class IdentityController(IUserStore userStore, IMetadataStore me
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>No content, or not found when the session is not one of the person's.</returns>
     [HttpDelete("/api/me/sessions/{sessionId:guid}")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public async Task<IActionResult> EndOtherSession(Guid sessionId, CancellationToken cancellationToken)
     {
         var userSessions = await userStore.GetSessionsAsync(HttpContext.GetUserAccount().Id, cancellationToken);
