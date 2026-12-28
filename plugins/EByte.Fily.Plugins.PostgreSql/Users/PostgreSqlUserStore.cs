@@ -125,6 +125,25 @@ internal sealed class PostgreSqlUserStore : IUserStore
     }
 
     /// <inheritdoc />
+    public async Task<bool> SetStorageWarningAsync(Guid userId, StorageWarningLevel storageWarningLevel, CancellationToken cancellationToken)
+    {
+        await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var userAccounts = filyDbContext.Users.Where(u => u.Id == userId);
+        // The condition and the change are one statement, so only one of several callers raises the level.
+        var raised = await userAccounts
+            .Where(u => EF.Property<StorageWarningLevel>(u, FilyDbContext.StorageWarningProperty) < storageWarningLevel)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => EF.Property<StorageWarningLevel>(u, FilyDbContext.StorageWarningProperty), storageWarningLevel), cancellationToken) > 0;
+        if (!raised)
+        {
+            await userAccounts
+                .Where(u => EF.Property<StorageWarningLevel>(u, FilyDbContext.StorageWarningProperty) > storageWarningLevel)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => EF.Property<StorageWarningLevel>(u, FilyDbContext.StorageWarningProperty), storageWarningLevel), cancellationToken);
+        }
+
+        return raised;
+    }
+
+    /// <inheritdoc />
     public async Task TouchSessionAsync(UserSession userSession, CancellationToken cancellationToken)
     {
         await using var filyDbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);

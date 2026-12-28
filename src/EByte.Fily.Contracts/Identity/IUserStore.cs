@@ -74,6 +74,16 @@ public interface IUserStore
     Task<bool> SetDisabledAsync(Guid userId, bool isDisabled, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Remembers how full an account's storage is. Of several calls with the same level at once, also from
+    /// several pods, only one returns <see langword="true"/>.
+    /// </summary>
+    /// <param name="userId">The account's id.</param>
+    /// <param name="storageWarningLevel">The level now.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns><see langword="true"/> if the level is higher than the remembered one, so the person should hear about it.</returns>
+    Task<bool> SetStorageWarningAsync(Guid userId, StorageWarningLevel storageWarningLevel, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Adds the session, or moves its <see cref="UserSession.LastActive"/> forward and updates its client.
     /// Moves the account's <see cref="UserAccount.LastActive"/> forward too, so it stays the latest of its sessions.
     /// </summary>

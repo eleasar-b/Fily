@@ -85,7 +85,12 @@ internal sealed class InMemoryPluginDataProvider : IPluginDataProvider
                 matches = withValue.Concat(matches.Where(s => Read(JsonNode.Parse(s.Json), dataIndexSchema) is null));
             }
 
-            var offset = dataQueryRequest.After is null ? 0 : int.Parse(dataQueryRequest.After, CultureInfo.InvariantCulture);
+            var offset = 0;
+            if (dataQueryRequest.After is not null && !int.TryParse(dataQueryRequest.After, CultureInfo.InvariantCulture, out offset))
+            {
+                throw new ArgumentException("The cursor is invalid.", nameof(dataQueryRequest));
+            }
+
             var page = matches.Skip(offset).Take(dataQueryRequest.Take + 1).ToList();
             var hasMore = page.Count > dataQueryRequest.Take;
             return Task.FromResult(new StoredDataPage(

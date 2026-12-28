@@ -3,13 +3,16 @@
 
 import { refreshAccount, showAccount } from "./account.js";
 import { ApiError } from "./api-error.js";
+import { connect } from "./events.js";
 import { icon } from "./icon.js";
 import { request } from "./request.js";
 import "./my-account.js";
 import "./search.js";
 import "./theme-switch.js";
+import { toast } from "./toasts.js";
 
 const navigationEntries = [];
+const topBarItems = [];
 // The plug-in frontends whose plug-in is loaded now; only their navigation entries show.
 let activeApps = new Set();
 // The plug-in whose module runs right now: what it registers belongs to it.
@@ -81,6 +84,14 @@ window.fily = Object.freeze({
   },
 
   /**
+   * Adds a custom element to the top bar, left of the theme button; it shows while the plug-in is loaded.
+   * @param {{ element: string }} item element: the custom element's name.
+   */
+  registerTopBarItem({ element }) {
+    topBarItems.push({ node: document.createElement(element), app: loadingApp });
+  },
+
+  /**
    * Copies text to the clipboard and shows it on the button that did it: the button turns green
    * and its icon becomes a check for a moment, and screen readers hear "Copied".
    * @param {string} text The text to copy.
@@ -117,12 +128,28 @@ window.fily = Object.freeze({
     copiedButtons.set(button, { timer, original });
   },
 
+  /**
+   * Shows a short message in the bottom left corner, for the result of an action that the page itself does not show:
+   * toast("3 items copied") or toast("The link could not be removed.", { kind: "error" }).
+   */
+  toast,
+
   /** Moves to another path of the web UI without reloading the page. */
   navigate(path) {
     history.pushState(null, "", path);
     render();
   },
 });
+
+function renderTopBar() {
+  for (const { node, app } of topBarItems) {
+    if (!activeApps.has(app)) {
+      node.remove();
+    } else if (!node.isConnected) {
+      document.getElementById("theme").before(node);
+    }
+  }
+}
 
 function render() {
   const path = location.pathname;
@@ -161,8 +188,7 @@ function render() {
     main.replaceChildren(element);
   }
   element.route = path.slice(current.path.length);
-  // shortcut: storage changed elsewhere (another tab or device, someone uploading into a shared folder)
-  // shows at the next page change after a minute; a push channel from the server would show it at once.
+  // Changes arrive as events; this catches up when a proxy lets no events through.
   refreshAccount();
 }
 
@@ -215,10 +241,12 @@ async function refreshApps() {
     }
   }
   activeApps = new Set(apps.map(a => a.key));
+  renderTopBar();
   render();
 }
 
 await refreshApps();
+connect();
 // Plug-ins are loaded and unloaded while Fily runs: on the plug-ins page, and in other tabs or by others.
 addEventListener("fily:apps-changed", refreshApps);
 document.addEventListener("visibilitychange", () => {

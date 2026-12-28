@@ -1,12 +1,7 @@
 // Calls to the Files plug-in's API below /api/files.
 
 async function request(path, options) {
-  const result = await window.fily.request(path.startsWith("/api/") ? path : `/api/files${path}`, options);
-  if (options?.method) {
-    // Most changes (copy, delete, restore, purge) change the storage the shell shows; the others cost one extra request.
-    dispatchEvent(new Event("fily:storage-changed"));
-  }
-  return result;
+  return window.fily.request(path.startsWith("/api/") ? path : `/api/files${path}`, options);
 }
 
 export function getRoot() {

@@ -17,6 +17,7 @@ Status: early development.
 | `plugins/EByte.Fily.Plugins.Oidc` | Sign-in with an OpenID Connect identity provider |
 | `plugins/EByte.Fily.Plugins.FileSystemBlobs` | Blob store on a folder (development, or a ReadWriteMany volume) |
 | `plugins/EByte.Fily.Plugins.S3Blobs` | Blob store in an S3 bucket (Amazon S3, MinIO, Ceph, SeaweedFS, Garage) |
+| `plugins/EByte.Fily.Plugins.Notifications` | Keeps the notifications of each person, with their HTTP API and the bell in the top bar |
 | `plugins/EByte.Fily.Plugins.Settings` | The settings page's API: shows and saves the settings plug-ins declare |
 | `plugins/EByte.Fily.Plugins.ApiDocs` | The API page for administrators: an OpenAPI document of the host and the loaded plug-ins, shown in Swagger UI (`ui`) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
@@ -492,7 +493,7 @@ A plug-in gets a frontend like the Files plug-in does:
 
 1. `<SplicerNpmBuild>true</SplicerNpmBuild>` in the project: the build runs `npm run build`, which
    writes the module into `wwwroot`. Splicer serves that folder at `/apps/{plug-in key in lower case}/`.
-   A small app needs no build: the settings plug-in keeps a plain module in `wwwroot`.
+   A small app needs no build: the settings and notifications plug-ins keep plain modules in `wwwroot`.
 2. `[assembly: SplicerWebPlugin(FrontendEntry = "index.js")]` names the module.
 3. The module registers itself with the shell through `window.fily`:
 
@@ -500,8 +501,10 @@ A plug-in gets a frontend like the Files plug-in does:
 | --- | --- |
 | `fily.styles` | A `CSSStyleSheet` with the design system; add it to a shadow root (`adoptedStyleSheets`) so the app looks like the rest |
 | `fily.registerNavigation({path, label, icon, element, section})` | Adds a navigation entry; on paths below `path` the shell shows the custom element `element` and sets its `route` property to the rest of the path. `section: "Administration"` puts it under that heading |
+| `fily.registerTopBarItem({element})` | Adds the custom element `element` to the top bar, left of the theme button, such as the bell of the notifications plug-in |
 | `fily.navigate(path)` | Changes the page without reloading; plain same-origin links do this too |
 | `fily.copy(text, button)` | Copies to the clipboard (also on plain HTTP, where the browser has no Clipboard API) and confirms it on the button (green, its icon becomes a check that pops for 1.5 s) and to screen readers; every copy button uses it |
+| `fily.toast(message, {kind})` | Shows a short plain text in the bottom left corner, for the result of an action that the page itself does not show. `kind: "error"` stays until closed; without it the message is a success and closes after 5 seconds. Problems with a field belong below that field, those in a dialog inside the dialog |
 | `fily.request(path, {method, body})` | Calls the API: sends `body` as JSON, returns the JSON of the answer (or null) and sends the browser through sign-in when the session has ended. A failed call throws a `fily.ApiError` |
 | `fily.ApiError` | `code`, `params`, `errors`, `status` and `traceId` as described in [HTTP API](#http-api), and `message`, the English text to show. Without an answer the code is `fily.offline`; an answer from a proxy has none. For requests sent another way: `new fily.ApiError(status, problemDetails)` |
 | `fily.user` | The signed-in person as the page loaded, see `GET /api/me` |
@@ -516,13 +519,27 @@ try {
 
 The public page of share links has no shell; there `fily` has only `request` and `ApiError`.
 
-A plug-in that changes the person's storage (an upload ends, something is deleted) fires
-`dispatchEvent(new Event("fily:storage-changed"))` on `window`; the sidebar then loads the usage again.
-Without it the sidebar catches up at the next page change, at most once a minute.
+**Live updates.** A visible tab keeps `GET /api/events` open (Server-Sent Events), and a plug-in's backend tells the
+tabs of accounts that something changed with `IClientEvents.RaiseAsync(userIds, "name")` (`EByte.Fily.Contracts.Messaging`),
+whichever pod they are connected to. The shell dispatches it on `window` as `fily:name`. An event carries no data:
+the frontend loads what changed through its API. It also loads on `fily:connected`, which comes after every
+(re)connect, when events may have been missed. A plug-in that changes how much storage an account uses raises
+`IClientEvents.StorageChanged` for the files' owner; the sidebar then shows the new usage. A reverse proxy must not
+buffer this response; nginx follows the `X-Accel-Buffering` header that Fily sends.
 
 A plug-in adds results to the search (the field in the top bar, reached with Ctrl+K or Cmd+K, and `GET /api/search`) by registering an
 `ISearchProvider` (`EByte.Fily.Contracts.Search`) in its services. The host asks every provider and lists
 their results one after the other; each provider decides itself what the person may see.
+
+**Notifications.** A plug-in tells people about something that happened while they did something else with
+`INotifier.NotifyAsync` (`EByte.Fily.Contracts.Notifications`), such as "Ada shared “Budget” with you" to a person or a
+group. The host finds the people (never the one who caused it) and hands the notification to every plug-in with an
+`INotificationChannel`. The Notifications plug-in keeps them for 90 days: `GET /api/notifications`,
+`GET /api/notifications/unread-count`, `POST /api/notifications/read` with `{"ids": [...]}`, or `{}` for all, and
+`DELETE /api/notifications/{id}`, or `DELETE /api/notifications` for all. When a person's notifications change, their
+tabs get the event `fily:notifications-changed`. Like errors, a notification has a `code` to translate, its values in
+`params` and an English `detail`. The host itself notifies people when their storage reaches 90 % of their quota
+(`fily.storage-almost-full`) and when it is full (`fily.storage-full`).
 
 The other extension points (file actions, New menu, file viewers) come later.
 

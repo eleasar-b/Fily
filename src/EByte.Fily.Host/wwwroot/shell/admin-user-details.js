@@ -168,8 +168,7 @@ export async function showUser(page, userId) {
   try {
     [user, plugins] = await Promise.all([request(`/api/admin/users/${userId}`), request("/api/admin/plugins").catch(() => [])]);
   } catch (error) {
-    page._error = error.message;
-    page._render();
+    window.fily.toast(error.message, { kind: "error" });
     return;
   }
   const closed = new Set(["Technical details"]);

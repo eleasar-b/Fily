@@ -35,7 +35,7 @@ class ShareLinksApp extends LitElement {
     try {
       await removeLink(link.nodeId);
     } catch (error) {
-      this._error = error.message;
+      window.fily.toast(error.message, { kind: "error" });
       return;
     }
     await this._load();
@@ -45,7 +45,7 @@ class ShareLinksApp extends LitElement {
     try {
       await window.fily.copy(location.origin + link.path, button);
     } catch {
-      this._error = "Could not copy the link; open it with Change and copy it there.";
+      window.fily.toast("Could not copy the link; open it with Change and copy it there.", { kind: "error" });
     }
   }
 

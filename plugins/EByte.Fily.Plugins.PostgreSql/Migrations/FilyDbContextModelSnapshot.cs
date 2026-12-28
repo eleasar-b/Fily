@@ -17,7 +17,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221081753_ReplaceQuotaBytesWithQuota";
+    public override string LastMigrationId => "20261227082256_AddStorageWarning";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -74,6 +74,10 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text")
                     .HasColumnName("sign_in_plugin_key");
+
+                b.Property<short>("StorageWarning")
+                    .HasColumnType("smallint")
+                    .HasColumnName("storage_warning");
 
                 b.ComplexProperty(typeof(Dictionary<string, object>), "Quota", "EByte.Fily.Contracts.Identity.UserAccount.Quota#Quota", b1 =>
                     {

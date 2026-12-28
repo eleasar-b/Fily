@@ -1,5 +1,6 @@
 using System.Text;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Contracts.Storage;
@@ -26,6 +27,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
     private readonly FeatureRoleLookup _featureRoleLookup;
     private readonly TimeProvider _timeProvider;
     private readonly QuotaPolicy _quotaPolicy;
+    private readonly IClientEvents _clientEvents;
     private readonly UserAccount _userAccount;
 
     /// <summary>Creates the store for a request.</summary>
@@ -35,8 +37,9 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
     /// <param name="featureRoleLookup">Finds the upload handler.</param>
     /// <param name="timeProvider">The clock for creation times.</param>
     /// <param name="quotaPolicy">Decides how much storage the uploads' owners may use.</param>
+    /// <param name="clientEvents">Tells the uploads' owners that their storage changed.</param>
     /// <param name="userAccount">The person who sent the request.</param>
-    public FilyTusStore(IMetadataStore metadataStore, IUserStore userStore, IBlobStore blobStore, FeatureRoleLookup featureRoleLookup, TimeProvider timeProvider, QuotaPolicy quotaPolicy, UserAccount userAccount)
+    public FilyTusStore(IMetadataStore metadataStore, IUserStore userStore, IBlobStore blobStore, FeatureRoleLookup featureRoleLookup, TimeProvider timeProvider, QuotaPolicy quotaPolicy, IClientEvents clientEvents, UserAccount userAccount)
     {
         _metadataStore = metadataStore;
         _userStore = userStore;
@@ -44,6 +47,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
         _featureRoleLookup = featureRoleLookup;
         _timeProvider = timeProvider;
         _quotaPolicy = quotaPolicy;
+        _clientEvents = clientEvents;
         _userAccount = userAccount;
     }
 
@@ -123,6 +127,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
         var uploadSession = await RequireAsync(fileId, cancellationToken);
         await _metadataStore.RemoveUploadSessionAsync(uploadSession.Id, cancellationToken);
         await _blobStore.AbortUploadAsync(uploadSession.BlobUploadId, cancellationToken);
+        await _clientEvents.RaiseAsync([uploadSession.OwnerId], IClientEvents.StorageChanged);
     }
 
     /// <summary>
@@ -142,6 +147,7 @@ internal sealed class FilyTusStore : ITusStore, ITusCreationStore, ITusTerminati
 
         var blobId = await _blobStore.CompleteUploadAsync(uploadSession.BlobUploadId, cancellationToken);
         await _featureRoleLookup.Require<IUploadHandler>().CompleteAsync(uploadSession, Decode(uploadSession.Metadata), blobId, cancellationToken);
+        await _clientEvents.RaiseAsync([uploadSession.OwnerId], IClientEvents.StorageChanged);
     }
 
     private static Dictionary<string, string> Decode(string metadata)

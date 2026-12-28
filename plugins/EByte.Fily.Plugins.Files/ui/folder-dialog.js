@@ -8,7 +8,7 @@ const canWrite = node => ["Write", "Share", "Manage"].includes(node?.access);
 
 /**
  * Lets the person pick a folder to move or copy into. Open it with
- * pick({ title, action, folderId, blockedIds }); it resolves to the chosen folder's id, or null if cancelled.
+ * pick({ title, action, folderId, blockedIds }); it resolves to the chosen folder, or null if cancelled.
  */
 class FolderDialog extends LitElement {
   static properties = {
@@ -40,7 +40,7 @@ class FolderDialog extends LitElement {
     dialog.showModal();
     this._open(folderId);
     return new Promise(resolve => {
-      dialog.addEventListener("close", () => resolve(dialog.returnValue || null), { once: true });
+      dialog.addEventListener("close", () => resolve(dialog.returnValue ? this._folder : null), { once: true });
     });
   }
 
