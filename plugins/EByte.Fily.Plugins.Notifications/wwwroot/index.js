@@ -190,7 +190,10 @@ class NotificationBell extends HTMLElement {
       e => this._open(e, n),
       () => this._change(`/${encodeURIComponent(n.id)}`, { method: "DELETE" }))));
     this._foot.replaceChildren(this._items.length === 0
-      ? element("div", { className: "empty", textContent: "No notifications. When someone shares something with you, it shows up here." })
+      ? element("div", { className: "fy-empty" },
+        element("span", { className: "fy-empty__icon" }, icon("bell")),
+        element("p", { className: "fy-empty__title", textContent: "No notifications" }),
+        element("p", { textContent: "What people share with you shows up here." }))
       : this._nextCursor
         ? this._showOlder
         : element("span", { className: "note" }, icon("info"), "Notifications are deleted after 90 days."));
