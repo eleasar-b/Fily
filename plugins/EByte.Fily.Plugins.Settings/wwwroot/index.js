@@ -104,6 +104,7 @@ class SectionPanel {
     this._changes = new Map();
     this._problems = [];
     this._saving = false;
+    this._acting = false;
     this._rows = section.settings.map(field => this._row(field));
     this._buttons = element("span", { className: "fy-row", style: "gap: 8px" });
     this._alert = element("div", { className: "fy-help", role: "alert", style: "color: var(--danger); padding: 0 16px" });
@@ -254,6 +255,7 @@ class SectionPanel {
     const dirty = this._changes.size > 0;
     const hasEditable = this.section.settings.some(f => f.lockedBy === null && !f.isBootstrap);
     this._buttons.replaceChildren(...[
+      this.section.action ? this._actionButton(dirty) : null,
       dirty ? element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm", textContent: "Discard", onclick: () => this._replace(false) }) : null,
       hasEditable ? element("button", {
         className: `fy-btn ${dirty ? "fy-btn--primary" : "fy-btn--secondary"} fy-btn--sm`,
@@ -261,6 +263,32 @@ class SectionPanel {
         disabled: !dirty,
         onclick: () => this._confirmAndSave(),
       }) : null].filter(button => button !== null));
+  }
+
+  // The section's own button, such as "Send test mail"; it works with the saved values.
+  _actionButton(dirty) {
+    const button = element("button", {
+      className: "fy-btn fy-btn--secondary fy-btn--sm",
+      style: "gap: 6px",
+      disabled: dirty || this._acting,
+      title: dirty ? "Save or discard your changes first" : "",
+      onclick: () => this._act(),
+    }, this._acting ? element("span", { className: "fy-spin" }) : null, this.section.action.title);
+    button.setAttribute("aria-busy", String(this._acting));
+    return button;
+  }
+
+  async _act() {
+    this._acting = true;
+    this._update();
+    try {
+      await window.fily.request(this.section.action.path, { method: "POST" });
+      window.fily.toast(this.section.action.successMessage);
+    } catch (error) {
+      window.fily.toast(error.message, { kind: "error" });
+    }
+    this._acting = false;
+    this._update();
   }
 
   // A change to a setting read only at start reloads the plug-in on every instance: ask first.

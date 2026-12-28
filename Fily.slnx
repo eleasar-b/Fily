@@ -8,6 +8,7 @@
     <Project Path="plugins/EByte.Fily.Plugins.PostgreSql/EByte.Fily.Plugins.PostgreSql.csproj" />
     <Project Path="plugins/EByte.Fily.Plugins.S3Blobs/EByte.Fily.Plugins.S3Blobs.csproj" />
     <Project Path="plugins/EByte.Fily.Plugins.Settings/EByte.Fily.Plugins.Settings.csproj" />
+    <Project Path="plugins/EByte.Fily.Plugins.Smtp/EByte.Fily.Plugins.Smtp.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/EByte.Fily.Analyzers/EByte.Fily.Analyzers.csproj" />

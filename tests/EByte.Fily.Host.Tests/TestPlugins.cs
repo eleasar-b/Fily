@@ -45,6 +45,9 @@ internal static class TestPlugins
     /// <summary>The S3 blob store.</summary>
     public const string S3Blobs = "EByte.Fily.Plugins.S3Blobs";
 
+    /// <summary>The mail sender.</summary>
+    public const string Smtp = "EByte.Fily.Plugins.Smtp";
+
     /// <summary>Copies plug-ins into a plug-in folder.</summary>
     /// <param name="pluginDirectory">The folder to copy them into; it is created if needed.</param>
     /// <param name="pluginNames">The plug-ins' folder names.</param>

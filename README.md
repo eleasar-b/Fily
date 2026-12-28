@@ -19,6 +19,7 @@ Status: early development.
 | `plugins/EByte.Fily.Plugins.S3Blobs` | Blob store in an S3 bucket (Amazon S3, MinIO, Ceph, SeaweedFS, Garage) |
 | `plugins/EByte.Fily.Plugins.Notifications` | Keeps the notifications of each person, with their HTTP API and the bell in the top bar |
 | `plugins/EByte.Fily.Plugins.Settings` | The settings page's API: shows and saves the settings plug-ins declare |
+| `plugins/EByte.Fily.Plugins.Smtp` | Sends mail through an SMTP server, with a test mail from the settings page |
 | `plugins/EByte.Fily.Plugins.ApiDocs` | The API page for administrators: an OpenAPI document of the host and the loaded plug-ins, shown in Swagger UI (`ui`) |
 | `tests/EByte.Fily.Host.Tests` | Tests of the host, with fake stores and with the real plug-ins |
 | `Dockerfile` | The image: host plus built-in plug-ins in `/app/plugins` |
@@ -153,6 +154,8 @@ public sealed class MailOptions
 - `[VisibleWhen(nameof(RequiresSignIn), true)]`: shown only while another setting of the class has
   that value, such as user name and password only when the SMTP server needs sign-in. A hidden
   setting keeps its saved value; the plug-in decides with the switch whether to use it.
+- `[SettingsAction("Send test mail", "/api/smtp/test-mail", "Test mail sent")]` on the class: a button in the
+  section that posts to one of the plug-in's own actions and shows the result. It works with the saved values.
 - Data annotations (`[Range]`, `[Required]`, ...) are checked before anything is saved, and so are
   rules over several settings in `IValidatableObject.Validate` once each setting is valid on its
   own. Hidden settings (`[VisibleWhen]`) are not checked.
@@ -541,6 +544,20 @@ tabs get the event `fily:notifications-changed`. Like errors, a notification has
 `params` and an English `detail`. The host itself notifies people when their storage reaches 90 % of their quota
 (`fily.storage-almost-full`) and when it is full (`fily.storage-full`).
 
+**Mail.** `IMailSender` (`EByte.Fily.Contracts.Mail`) sends a plain text mail to one address, for mail that is not a
+notification, such as a link to reset a password. `IsReady` says whether the settings are complete, so a feature that
+needs mail can hide itself. The SMTP plug-in provides it; administrators set it up under Administration > Settings >
+Mail, without a restart, and check it with "Send test mail", which goes to their own address. The deployment can set
+the same values below `Fily:Smtp` (chart: `extraEnv`):
+
+| Setting | What |
+| --- | --- |
+| `Fily:Smtp:Host` | The mail server; empty (default) for no mail |
+| `Fily:Smtp:Port` | Default 587 |
+| `Fily:Smtp:Encryption` | `StartTls` (default; fails if the server cannot), `Tls` (from the start, usually port 465) or `None` |
+| `Fily:Smtp:RequiresSignIn`, `UserName`, `Password` | Whether the server wants a user name and password, and which; default no |
+| `Fily:Smtp:SenderAddress`, `SenderName` | Where mail comes from; the address is required, the name is `Fily` by default |
+
 The other extension points (file actions, New menu, file viewers) come later.
 
 ## HTTP API
@@ -588,6 +605,7 @@ uploads answer like this too; only errors of the tus protocol itself, such as a 
 | `GET /api/directory?query=` | People and groups whose name (or email) contains the query, to give access to |
 | `GET /api/admin/users` | Administrators: every account with groups, quota and used bytes, and the default quota |
 | `PUT /api/admin/users/{id}` `{"quotaBytes": null, "isDisabled": false}` | Administrators: sets an account's own quota (`null`: the default) and disables or enables it |
+| `POST /api/smtp/test-mail` | Administrators: sends a test mail to their own address with the saved settings; 502 with the reason if the mail server does not take it |
 | `GET /api/files/folders/root` | The signed-in person's home folder |
 | `GET /api/files/folders/{id}` | A folder; every folder and file comes with `ownerId` and the caller's `access` |
 | `GET /api/files/folders/{id}/path` | The folder and the folders above it that the caller may read, for breadcrumbs |
