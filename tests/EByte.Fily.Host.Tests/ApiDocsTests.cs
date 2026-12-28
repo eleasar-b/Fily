@@ -62,6 +62,7 @@ public sealed class ApiDocsTests : IDisposable
         var createFolder = FailureOf(paths, "/api/files/folders/{folderId}/children", "post");
         var createFolderCodes = createFolder.GetProperty("description").GetString();
         var childrenCodes = FailureOf(paths, "/api/files/folders/{folderId}/children", "get").GetProperty("description").GetString();
+        var publicShareCodes = FailureOf(paths, "/api/files/public/{token}", "get").GetProperty("description").GetString();
         var groupsCodes = FailureOf(paths, "/api/admin/groups", "get").GetProperty("description").GetString();
 
         Assert.Contains("| 409 | `files.name-taken` | This name is already taken. Choose another one. |", createFolderCodes, StringComparison.Ordinal);
@@ -69,6 +70,9 @@ public sealed class ApiDocsTests : IDisposable
         Assert.DoesNotContain("`files.into-itself`", createFolderCodes, StringComparison.Ordinal);
         Assert.Contains("`fily.not-found`", childrenCodes, StringComparison.Ordinal);
         Assert.DoesNotContain("`files.", childrenCodes, StringComparison.Ordinal);
+        Assert.Contains("`fily.sign-in-required`", childrenCodes, StringComparison.Ordinal);
+        Assert.Contains("`files.link-not-found`", publicShareCodes, StringComparison.Ordinal);
+        Assert.DoesNotContain("`fily.sign-in-required`", publicShareCodes, StringComparison.Ordinal);
         // Declared on the controller, for all its actions.
         Assert.Contains("`fily.forbidden`", groupsCodes, StringComparison.Ordinal);
         Assert.DoesNotContain("`fily.not-found`", groupsCodes, StringComparison.Ordinal);

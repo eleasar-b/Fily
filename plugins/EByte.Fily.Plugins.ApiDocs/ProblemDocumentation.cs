@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using EByte.Fily.Contracts.Problems;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -38,11 +39,14 @@ internal static class ProblemDocumentation
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static Task AddResponse(OpenApiOperation openApiOperation, OpenApiOperationTransformerContext openApiOperationTransformerContext, CancellationToken cancellationToken)
     {
-        var problemTypes = openApiOperationTransformerContext.Description.ActionDescriptor.EndpointMetadata
+        var endpointMetadata = openApiOperationTransformerContext.Description.ActionDescriptor.EndpointMetadata;
+        var isAnonymous = endpointMetadata.OfType<IAllowAnonymous>().Any();
+        var problemTypes = endpointMetadata
             .OfType<ProducesProblemsAttribute>()
             .SelectMany(p => p.GetProblemTypes())
             .Concat(FilyProblems.Always)
             .Distinct()
+            .Where(p => !isAnonymous || p != FilyProblems.SignInRequired)
             .OrderBy(p => p.Status)
             .ThenBy(p => p.Code, StringComparer.Ordinal);
         openApiOperation.Responses ??= [];

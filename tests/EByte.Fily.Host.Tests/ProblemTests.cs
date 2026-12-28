@@ -3,9 +3,13 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using EByte.Fily.Contracts.Problems;
+using EByte.Fily.Host.Problems;
 using EByte.Fily.Host.Tests.Fakes;
 using EByte.Splicer;
+using EByte.Splicer.AspNetCore;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -86,6 +90,30 @@ public sealed class ProblemTests : IDisposable
         await Task.Yield();
         var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload(ProbeKey);
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
+    }
+
+    /// <summary>
+    /// The codes of a plug-in's action are compared only if the action has run: Splicer answers 404 itself while the
+    /// plug-in unloads, and then leaves the endpoint on the request.
+    /// </summary>
+    /// <param name="hasRun">Whether the action has run.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ChecksOnlyPluginActionsThatHaveRun(bool hasRun)
+    {
+        var httpContext = new DefaultHttpContext();
+        httpContext.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new ControllerActionDescriptor(), new PluginEndpointMetadata(ProbeKey)), "Action"));
+        var problemDeclarationMiddleware = new ProblemDeclarationMiddleware(c =>
+        {
+            c.SetEndpoint(hasRun ? null : c.GetEndpoint());
+            c.Response.StatusCode = StatusCodes.Status404NotFound;
+            return Task.CompletedTask;
+        });
+
+        await problemDeclarationMiddleware.InvokeAsync(httpContext);
+
+        Assert.Equal(hasRun ? 1 : 0, httpContext.Items.Count);
     }
 
     /// <summary>An unexpected error is one log entry with the exception and the client's trace id, without the path: a share link's token must not get into the log.</summary>

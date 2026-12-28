@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using EByte.Fily.Contracts.Problems;
+using EByte.Splicer.AspNetCore;
 using Microsoft.AspNetCore.Mvc.Controllers;
 
 namespace EByte.Fily.Host.Problems;
@@ -30,7 +31,9 @@ internal sealed class ProblemDeclarationMiddleware(RequestDelegate next)
             throw;
         }
 
-        if (httpContext.Response.StatusCode >= StatusCodes.Status400BadRequest)
+        // Splicer replaces a plug-in's endpoint once its action has run; if it is still there, Splicer answered itself, as the plug-in is unloading.
+        var refusedBySplicer = endpoint?.Metadata.GetMetadata<PluginEndpointMetadata>() is not null && ReferenceEquals(httpContext.GetEndpoint(), endpoint);
+        if (httpContext.Response.StatusCode >= StatusCodes.Status400BadRequest && !refusedBySplicer)
         {
             KeepDeclaration(httpContext, endpoint);
         }
