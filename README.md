@@ -154,7 +154,7 @@ public sealed class MailOptions
 - `[VisibleWhen(nameof(RequiresSignIn), true)]`: shown only while another setting of the class has
   that value, such as user name and password only when the SMTP server needs sign-in. A hidden
   setting keeps its saved value; the plug-in decides with the switch whether to use it.
-- `[SettingsAction("Send test mail", "/api/smtp/test-mail")]` on the class: a button in the section that posts to
+- `[SettingsAction("Send test mail", "/api/smtp/mail/test")]` on the class: a button in the section that posts to
   one of the plug-in's own actions and shows the text of its `SettingsActionResponse`, or the error. It works with the
   saved values.
 - Data annotations (`[Range]`, `[Required]`, ...) are checked before anything is saved, and so are
@@ -556,6 +556,7 @@ the same values below `Fily:Smtp` (chart: `extraEnv`):
 | `Fily:Smtp:Host` | The mail server; empty (default) for no mail |
 | `Fily:Smtp:Port` | Default 587 |
 | `Fily:Smtp:Encryption` | `StartTls` (default; fails if the server cannot), `Tls` (from the start, usually port 465) or `None` |
+| `Fily:Smtp:CheckCertificateRevocation` | Default `true`: refuses a server whose certificate is revoked, or whose revocation list (CRL or OCSP) cannot be reached |
 | `Fily:Smtp:RequiresSignIn`, `UserName`, `Password` | Whether the server wants a user name and password, and which; default no |
 | `Fily:Smtp:SenderAddress`, `SenderName` | Where mail comes from; the address is required, the name is `Fily` by default |
 
@@ -606,7 +607,7 @@ uploads answer like this too; only errors of the tus protocol itself, such as a 
 | `GET /api/directory?query=` | People and groups whose name (or email) contains the query, to give access to |
 | `GET /api/admin/users` | Administrators: every account with groups, quota and used bytes, and the default quota |
 | `PUT /api/admin/users/{id}` `{"quotaBytes": null, "isDisabled": false}` | Administrators: sets an account's own quota (`null`: the default) and disables or enables it |
-| `POST /api/smtp/test-mail` | Administrators: sends a test mail to their own address with the saved settings; 502 with the reason if the mail server does not take it |
+| `POST /api/smtp/mail/test` | Administrators: sends a test mail to their own address with the saved settings; 502 with the reason if the mail server does not take it |
 | `GET /api/files/folders/root` | The signed-in person's home folder |
 | `GET /api/files/folders/{id}` | A folder; every folder and file comes with `ownerId` and the caller's `access` |
 | `GET /api/files/folders/{id}/path` | The folder and the folders above it that the caller may read, for breadcrumbs |

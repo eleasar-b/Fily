@@ -53,7 +53,7 @@ public sealed class SmtpMailSender : IMailSender
             {
                 OperationCanceledException => "The mail server did not answer in time.",
                 // Its own message is several paragraphs for developers.
-                SslHandshakeException => "No secure connection to the mail server. Check the port, the encryption and the server’s certificate.",
+                SslHandshakeException => "No secure connection to the mail server. Check the port, the encryption and whether the server’s certificate is trusted, valid and not revoked. The log has the details.",
                 _ => ex.Message,
             };
             throw new ProblemException(FilyProblems.MailNotSent, new ProblemParameter("reason", reason));
@@ -79,8 +79,7 @@ public sealed class SmtpMailSender : IMailSender
     private static async Task SendAsync(MimeMessage mimeMessage, SmtpOptions smtpOptions, CancellationToken cancellationToken)
     {
         using var smtpClient = new SmtpClient();
-        // As HttpClient does by default: a cluster that cannot reach the certificate authority could send nothing otherwise.
-        smtpClient.CheckCertificateRevocation = false;
+        smtpClient.CheckCertificateRevocation = smtpOptions.CheckCertificateRevocation;
         var secureSocketOptions = smtpOptions.Encryption switch
         {
             SmtpEncryption.None => SecureSocketOptions.None,

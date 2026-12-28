@@ -13,7 +13,7 @@ namespace EByte.Fily.Host.Tests;
 /// <summary>The SMTP plug-in: when mail is ready, what reaches the mail server, the test mail, and that it can be unloaded.</summary>
 public sealed class SmtpTests : IDisposable
 {
-    private const string TestMailPath = "/api/smtp/test-mail";
+    private const string TestMailPath = "/api/smtp/mail/test";
 
     private readonly string _workDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
 

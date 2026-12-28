@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 
 namespace EByte.Fily.Plugins.Smtp;
 
-/// <summary>Sends mail through an SMTP server, and a test mail with <c>POST /api/smtp/test-mail</c>.</summary>
+/// <summary>Sends mail through an SMTP server, and a test mail with <c>POST /api/smtp/mail/test</c>.</summary>
 public sealed class SmtpPlugin : IPlugin
 {
     /// <inheritdoc />

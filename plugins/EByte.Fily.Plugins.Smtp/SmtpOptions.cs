@@ -6,7 +6,7 @@ namespace EByte.Fily.Plugins.Smtp;
 
 /// <summary>The plug-in's settings, below <c>Fily:Smtp</c>. Every mail reads them anew, so a change needs no reload.</summary>
 [Settings(Section, Title = "Mail")]
-[SettingsAction("Send test mail", "/api/smtp/test-mail")]
+[SettingsAction("Send test mail", "/api/smtp/mail/test")]
 public sealed class SmtpOptions : IValidatableObject
 {
     /// <summary>The configuration section of the plug-in.</summary>
@@ -24,6 +24,10 @@ public sealed class SmtpOptions : IValidatableObject
     /// <summary>Gets or sets how the connection is encrypted.</summary>
     [Setting("Encryption", Description = "StartTls switches to TLS after connecting, Tls uses it from the start. None sends mail and password readable over the network.")]
     public SmtpEncryption Encryption { get; set; } = SmtpEncryption.StartTls;
+
+    /// <summary>Gets or sets a value indicating whether a server certificate must be known not to be revoked.</summary>
+    [Setting("Check for revoked certificates", Description = "Refuses the mail server if its certificate is revoked, or if the certificate authority cannot be asked. Turn off only if your certificate authority publishes no revocation list.")]
+    public bool CheckCertificateRevocation { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether the server wants a user name and password.</summary>
     [Setting("Server requires sign-in")]

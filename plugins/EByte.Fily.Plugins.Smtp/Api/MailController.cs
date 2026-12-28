@@ -9,7 +9,7 @@ namespace EByte.Fily.Plugins.Smtp.Api;
 
 /// <summary>The HTTP API of the SMTP plug-in, below <c>/api/smtp</c>; administrators only.</summary>
 [ApiController]
-[Route("")]
+[Route("mail")]
 public sealed class MailController : ControllerBase
 {
     private readonly IMailSender _mailSender;
@@ -24,7 +24,7 @@ public sealed class MailController : ControllerBase
     /// <summary>Sends a test mail to the administrator who asks for it, with the saved settings.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text for the settings page when the mail server has accepted the mail; 502 with its reason if it has not.</returns>
-    [HttpPost("test-mail")]
+    [HttpPost("test")]
     [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.Forbidden), nameof(FilyProblems.MailNotReady), nameof(FilyProblems.MailNotSent))]
     [ProducesProblems(typeof(SmtpProblems), nameof(SmtpProblems.NoEmailAddress))]
     public async Task<SettingsActionResponse> SendTestMail(CancellationToken cancellationToken)
