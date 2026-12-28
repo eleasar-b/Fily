@@ -193,7 +193,7 @@ class NotificationBell extends HTMLElement {
       ? element("div", { className: "fy-empty" },
         element("span", { className: "fy-empty__icon" }, icon("bell")),
         element("p", { className: "fy-empty__title", textContent: "No notifications" }),
-        element("p", { textContent: "You’re all caught up." }))
+        element("p", { textContent: "Updates on your files and account show up here." }))
       : this._nextCursor
         ? this._showOlder
         : element("span", { className: "note" }, icon("info"), "Notifications are deleted after 90 days."));
