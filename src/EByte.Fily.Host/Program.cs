@@ -125,6 +125,7 @@ internal sealed class Program
         webApplication.UseAuthentication();
         webApplication.UseMiddleware<UserAccountMiddleware>();
         webApplication.UseAuthorization();
+        webApplication.UseMiddleware<ProblemDeclarationMiddleware>();
         webApplication.MapPluginControllers();
         // Plug-in frontends are code without data, like the shell's files; the public share page needs them without sign-in.
         webApplication.MapPluginStaticFiles().AllowAnonymous().ExcludeFromDescription();

@@ -23,6 +23,7 @@ namespace EByte.Fily.Host.Plugins;
 [Tags("Fily")]
 [AdminOnly]
 [Route("/api/admin/plugins")]
+[ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.Forbidden))]
 internal sealed class AdminPluginController(PluginManager pluginManager, PluginHost pluginHost, IEventBus eventBus, SettingsLayer settingsLayer, TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Returns the installed plug-ins, contract packages left out, with their state on every instance.</summary>
@@ -95,6 +96,10 @@ internal sealed class AdminPluginController(PluginManager pluginManager, PluginH
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>202 once saved and sent; 404 for an unknown plug-in; 409 when it cannot be unloaded.</returns>
     [HttpPost("{id:guid}/unload")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(HostProblems),
+        nameof(HostProblems.InfrastructurePlugin), nameof(HostProblems.PluginSwitchedOff), nameof(HostProblems.PluginInactive),
+        nameof(HostProblems.PluginInUse))]
     public async Task<IActionResult> Unload(Guid id, CancellationToken cancellationToken)
     {
         return await ChangeAsync(id, loaded: false, reload: false, await UnloadingAsync(cancellationToken), cancellationToken);
@@ -105,6 +110,10 @@ internal sealed class AdminPluginController(PluginManager pluginManager, PluginH
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>202 once saved and sent; 404 for an unknown plug-in; 409 when it cannot be loaded.</returns>
     [HttpPost("{id:guid}/load")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(HostProblems),
+        nameof(HostProblems.InfrastructurePlugin), nameof(HostProblems.PluginSwitchedOff), nameof(HostProblems.PluginInactive),
+        nameof(HostProblems.PluginNeedsOthers))]
     public Task<IActionResult> Load(Guid id, CancellationToken cancellationToken)
     {
         return ChangeAsync(id, loaded: true, reload: false, [], cancellationToken);
@@ -115,6 +124,10 @@ internal sealed class AdminPluginController(PluginManager pluginManager, PluginH
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>202 once saved and sent; 404 for an unknown plug-in; 409 when it cannot be reloaded.</returns>
     [HttpPost("{id:guid}/reload")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(HostProblems),
+        nameof(HostProblems.InfrastructurePlugin), nameof(HostProblems.PluginSwitchedOff), nameof(HostProblems.PluginInactive),
+        nameof(HostProblems.PluginNeedsOthers), nameof(HostProblems.PluginUnloaded))]
     public Task<IActionResult> Reload(Guid id, CancellationToken cancellationToken)
     {
         return ChangeAsync(id, loaded: true, reload: true, [], cancellationToken);

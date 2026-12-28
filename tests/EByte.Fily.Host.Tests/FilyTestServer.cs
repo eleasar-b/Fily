@@ -15,6 +15,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Xunit;
 
 namespace EByte.Fily.Host.Tests;
 
@@ -32,6 +34,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     private readonly IReadOnlyDictionary<string, string> _settings;
     private readonly bool _fakeMetadataAndLeases;
     private readonly bool _fakeBlobs;
+    private readonly ErrorLog _warningLog = new(LogLevel.Warning);
 
     /// <summary>Creates a server with the files plug-in whose stores are all fakes.</summary>
     public FilyTestServer()
@@ -97,6 +100,12 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
     /// <summary>Gets the clock the host uses, if it is not the system clock.</summary>
     public TimeProvider? TimeProvider { get; init; }
 
+    /// <summary>Gets the warnings about answers with codes the action does not declare; one fails the test when the server is disposed.</summary>
+    public IEnumerable<string> UndeclaredProblems => _warningLog.Entries.Where(e => e.Contains("which it does not declare", StringComparison.Ordinal));
+
+    /// <summary>Gets a value indicating whether the test expects <see cref="UndeclaredProblems"/>.</summary>
+    public bool AllowUndeclaredProblems { get; init; }
+
     /// <inheritdoc />
     public override async ValueTask DisposeAsync()
     {
@@ -105,6 +114,8 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
         {
             Directory.Delete(_ownedDirectory, recursive: true);
         }
+
+        Assert.True(AllowUndeclaredProblems || !UndeclaredProblems.Any(), string.Join(Environment.NewLine, UndeclaredProblems));
     }
 
     /// <inheritdoc />
@@ -129,6 +140,7 @@ internal sealed class FilyTestServer : WebApplicationFactory<Program>
             builder.UseSetting("Fily:Users:DefaultQuota", DefaultQuotaBytes.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        builder.ConfigureLogging(loggingBuilder => loggingBuilder.AddProvider(_warningLog));
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton(new InfrastructureOverrides()

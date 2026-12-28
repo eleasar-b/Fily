@@ -572,7 +572,10 @@ their fields in `errors`:
 A plug-in declares its errors as static `ProblemType` fields (`EByte.Fily.Contracts.Problems`), with codes that
 start with its key in kebab case, and throws them from anywhere in a request:
 `throw new ProblemException(FilesProblems.ParentAccessNeeded, new ProblemParameter("name", name))`. `FilyProblems` has
-the general ones. Any other exception is a bug: it is logged and answers 500 `fily.unexpected`;
+the general ones. Every action names the errors it answers with, also those of the services it calls:
+`[ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.NameTaken))]`, one attribute per class of errors. The
+API page lists them for the operation, next to the few that every action may answer with (`FilyProblems.Always`).
+When an action answers with a code it does not name, the host logs a warning, and Fily's own tests fail. Any other exception is a bug: it is logged and answers 500 `fily.unexpected`;
 with `ASPNETCORE_ENVIRONMENT=Development` the answer also has the `exception` with its stack trace. Refused
 uploads answer like this too; only errors of the tus protocol itself, such as a wrong offset, are plain text.
 

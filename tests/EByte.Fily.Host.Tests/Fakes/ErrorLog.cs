@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace EByte.Fily.Host.Tests.Fakes;
 
 /// <summary>Collects the errors a server logs, each with its exception.</summary>
-internal sealed class ErrorLog : ILoggerProvider, ILogger
+internal sealed class ErrorLog(LogLevel minimumLevel = LogLevel.Error) : ILoggerProvider, ILogger
 {
     /// <summary>Gets the logged errors.</summary>
     public ConcurrentQueue<string> Entries { get; } = new();
@@ -25,7 +25,7 @@ internal sealed class ErrorLog : ILoggerProvider, ILogger
     /// <inheritdoc />
     public bool IsEnabled(LogLevel logLevel)
     {
-        return logLevel >= LogLevel.Error;
+        return logLevel >= minimumLevel;
     }
 
     /// <inheritdoc />

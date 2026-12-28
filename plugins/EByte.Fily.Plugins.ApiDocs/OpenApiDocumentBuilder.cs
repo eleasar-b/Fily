@@ -38,7 +38,9 @@ internal static class OpenApiDocumentBuilder
         services.AddSingleton<IApiDescriptionGroupCollectionProvider>(new ApiDescriptionGroupCollectionProvider(
             hostServiceProvider.GetRequiredService<IActionDescriptorCollectionProvider>(),
             hostServiceProvider.GetServices<IApiDescriptionProvider>()));
-        services.AddOpenApi(DocumentName, openApiOptions => openApiOptions.AddDocumentTransformer((openApiDocument, _, _) => TransformDocument(openApiDocument)));
+        services.AddOpenApi(DocumentName, openApiOptions => openApiOptions
+            .AddDocumentTransformer((openApiDocument, _, _) => TransformDocument(openApiDocument))
+            .AddOperationTransformer(ProblemDocumentation.AddResponse));
 
         await using var serviceProvider = services.BuildServiceProvider();
         var openApiDocumentProvider = serviceProvider.GetRequiredKeyedService<IOpenApiDocumentProvider>(DocumentName);
@@ -50,6 +52,7 @@ internal static class OpenApiDocumentBuilder
     {
         openApiDocument.Info.Title = "Fily API";
         openApiDocument.Info.Description = "The HTTP API of this Fily installation. Requests run as the signed-in person. Uploads use the tus protocol (tus.io) at /api/uploads, which this document does not describe.";
+        ProblemDocumentation.AddSchema(openApiDocument);
         return Task.CompletedTask;
     }
 }

@@ -31,3 +31,6 @@ html.dark { scrollbar-color: #5d6e78 #0d0d0d; }
 html.dark { filter: invert(0.95) hue-rotate(180deg); }
 html.dark, html.dark body { background: #fff; }
 .swagger-ui .wrapper:last-child { padding-bottom: var(--space-4); }
+/* The table of error codes: rows start on one line, and a code does not wrap. */
+.swagger-ui .renderedMarkdown table tbody tr td { padding: var(--space-1) var(--space-3) var(--space-1) 0; }
+.swagger-ui .renderedMarkdown td code { white-space: nowrap; }

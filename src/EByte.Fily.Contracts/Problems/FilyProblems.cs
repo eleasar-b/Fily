@@ -18,6 +18,9 @@ public static class FilyProblems
     /// <summary>The request needs a session.</summary>
     public static readonly ProblemType SignInRequired = new ProblemType("fily.sign-in-required", 401, "Sign in to continue.");
 
+    /// <summary>The person's account is disabled; the host answers every request with it.</summary>
+    public static readonly ProblemType AccountDisabled = new ProblemType("fily.account-disabled", 403, "Your Fily account is disabled. Ask an administrator to enable it.");
+
     /// <summary>The person may not do this.</summary>
     public static readonly ProblemType Forbidden = new ProblemType("fily.forbidden", 403, "You are not allowed to do this.");
 
@@ -32,4 +35,7 @@ public static class FilyProblems
 
     /// <summary>Something does not fit into the storage quota of the owner of the folder it goes to.</summary>
     public static readonly ProblemType OwnerQuotaExceeded = new ProblemType("fily.owner-quota-exceeded", 507, "This does not fit into the storage quota of the folder’s owner.");
+
+    /// <summary>Gets the errors that every action may answer with, so none has to declare them.</summary>
+    public static IReadOnlyList<ProblemType> Always { get; } = [Unexpected, InvalidRequest, InvalidInput, InvalidValue, SignInRequired, AccountDisabled];
 }

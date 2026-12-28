@@ -9,4 +9,11 @@ internal static partial class ProblemLog
     /// <param name="exception">What went wrong.</param>
     [LoggerMessage(EventId = 90, Level = LogLevel.Error, Message = "A request failed unexpectedly; the client got the trace id {TraceId}.")]
     public static partial void RequestFailed(ILogger logger, string traceId, Exception exception);
+
+    /// <summary>Logs that the API documentation lacks codes of an action.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="action">The action's name.</param>
+    /// <param name="codes">The missing codes.</param>
+    [LoggerMessage(EventId = 91, Level = LogLevel.Warning, Message = "{Action} answered with {Codes}, which it does not declare. Add it to the action's [ProducesProblems] attribute.")]
+    public static partial void CodeNotDeclared(ILogger logger, string action, string codes);
 }

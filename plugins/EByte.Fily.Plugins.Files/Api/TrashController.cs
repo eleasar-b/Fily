@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Plugins.Files.Trash;
 using Microsoft.AspNetCore.Mvc;
 
@@ -42,6 +43,8 @@ public sealed class TrashController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>204.</returns>
     [HttpPost("{nodeId:guid}/restore")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.NameTaken))]
     public async Task<IActionResult> Restore(Guid nodeId, CancellationToken cancellationToken)
     {
         await _trashService.RestoreAsync(nodeId, UserAccount, cancellationToken);
@@ -53,6 +56,7 @@ public sealed class TrashController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>204.</returns>
     [HttpDelete("{nodeId:guid}")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public async Task<IActionResult> Remove(Guid nodeId, CancellationToken cancellationToken)
     {
         await _trashService.RemoveAsync(nodeId, UserAccount, cancellationToken);

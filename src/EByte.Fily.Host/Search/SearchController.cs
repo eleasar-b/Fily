@@ -29,6 +29,7 @@ internal sealed class SearchController(PluginHost pluginHost, ILogger<SearchCont
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The results; 400 for an empty or too long text.</returns>
     [HttpGet("/api/search")]
+    [ProducesProblems(typeof(HostProblems), nameof(HostProblems.SearchTextLength))]
     public async Task<ActionResult<List<SearchResult>>> Search(string? q, CancellationToken cancellationToken)
     {
         var text = q?.Trim();

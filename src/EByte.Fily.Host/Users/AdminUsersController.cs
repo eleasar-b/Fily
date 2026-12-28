@@ -14,6 +14,7 @@ namespace EByte.Fily.Host.Users;
 [Tags("Fily")]
 [Route("api/admin")]
 [AdminOnly]
+[ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.Forbidden))]
 internal sealed class AdminUsersController : ControllerBase
 {
     private const int DefaultPageSize = 50;
@@ -51,6 +52,7 @@ internal sealed class AdminUsersController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The page.</returns>
     [HttpGet("users")]
+    [ProducesProblems(typeof(HostProblems), nameof(HostProblems.PageSize))]
     public async Task<ActionResult<AdminUserPage>> GetUsersAsync(UserSegment? segment, string? q, string? cursor, int? limit, CancellationToken cancellationToken)
     {
         var offset = 0;
@@ -80,6 +82,7 @@ internal sealed class AdminUsersController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The account, or 404 Not Found.</returns>
     [HttpGet("users/{userId:guid}")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public async Task<ActionResult<AdminUser>> GetUserAsync(Guid userId, CancellationToken cancellationToken)
     {
         return await _adminUsers.GetAsync(userId, cancellationToken) is { } adminUser ? adminUser : NotFound();
@@ -91,6 +94,8 @@ internal sealed class AdminUsersController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The account, 400 Bad Request, or 404 Not Found.</returns>
     [HttpPut("users/{userId:guid}/quota")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(HostProblems), nameof(HostProblems.QuotaBytes))]
     public async Task<ActionResult<AdminUser>> SetQuotaAsync(Guid userId, SetQuotaRequest setQuotaRequest, CancellationToken cancellationToken)
     {
         var quota = setQuotaRequest switch
@@ -116,6 +121,8 @@ internal sealed class AdminUsersController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The account, 400 Bad Request, or 404 Not Found.</returns>
     [HttpPost("users/{userId:guid}/disable")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
+    [ProducesProblems(typeof(HostProblems), nameof(HostProblems.OwnAccount))]
     public async Task<ActionResult<AdminUser>> DisableAsync(Guid userId, CancellationToken cancellationToken)
     {
         if (userId == HttpContext.GetUserAccount().Id)
@@ -131,6 +138,7 @@ internal sealed class AdminUsersController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The account, or 404 Not Found.</returns>
     [HttpPost("users/{userId:guid}/enable")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public async Task<ActionResult<AdminUser>> EnableAsync(Guid userId, CancellationToken cancellationToken)
     {
         return await _userStore.SetDisabledAsync(userId, false, cancellationToken) ? await GetUserAsync(userId, cancellationToken) : NotFound();
@@ -150,6 +158,7 @@ internal sealed class AdminUsersController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The members, by name, or 404 Not Found if the group has none.</returns>
     [HttpGet("groups/members")]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public async Task<ActionResult<List<AdminUser>>> GetGroupMembersAsync([FromQuery] string name, CancellationToken cancellationToken)
     {
         var members = (await _adminUsers.GetAllAsync(cancellationToken)).Where(u => u.Groups.Contains(name, StringComparer.Ordinal)).ToList();

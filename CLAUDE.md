@@ -34,7 +34,7 @@ exception messages, test names, commit messages and pull requests.
   `EByte.Fily.Contracts` namespace.
 - **Expected errors are `ProblemException`s** with a declared `ProblemType` (stable code, English sentence without
   ids or code names); everything else that is thrown is a bug and answers 500. No `Problem(...)` results and no
-  exception filters.
+  exception filters. Every action names the errors it answers with in `[ProducesProblems]`; tests fail on a missing one.
 - **XML documentation** on at least every public and protected member. The build enforces this.
 - **Deliberate access modifiers.** Default to `internal` or `private`; seal classes not designed for inheritance.
 - **Aim for files under about 300 lines**, split by responsibility, never only to save lines.

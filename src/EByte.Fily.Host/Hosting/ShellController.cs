@@ -1,3 +1,4 @@
+using EByte.Fily.Contracts.Problems;
 using EByte.Splicer;
 using EByte.Splicer.AspNetCore;
 using Microsoft.AspNetCore.Mvc;
@@ -26,6 +27,7 @@ internal sealed class ShellController(PluginHost pluginHost) : ControllerBase
     /// <returns>404.</returns>
     [Route("/api/{**path}")]
     [ApiExplorerSettings(IgnoreApi = true)]
+    [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
     public IActionResult UnknownApi()
     {
         return NotFound();

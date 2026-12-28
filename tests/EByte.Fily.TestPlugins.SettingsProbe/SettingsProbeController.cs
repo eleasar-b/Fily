@@ -9,8 +9,6 @@ namespace EByte.Fily.TestPlugins.SettingsProbe;
 [Route("")]
 public sealed class SettingsProbeController : ControllerBase
 {
-    private static readonly ProblemType _limitReached = new ProblemType("settings-probe.limit-reached", 409, "{name} allows only {limit}.");
-
     private readonly IOptionsMonitor<SettingsProbeOptions> _optionsMonitor;
     private readonly StartValues _startValues;
 
@@ -44,9 +42,19 @@ public sealed class SettingsProbeController : ControllerBase
     /// <returns>Nothing.</returns>
     /// <exception cref="ProblemException">Always.</exception>
     [HttpGet("problem")]
+    [ProducesProblems(typeof(SettingsProbeProblems), nameof(SettingsProbeProblems.LimitReached))]
     public IActionResult FailExpectedly()
     {
-        throw new ProblemException(_limitReached, new ProblemParameter("name", "The {limit} probe"), new ProblemParameter("limit", _optionsMonitor.CurrentValue.Limit));
+        throw new ProblemException(SettingsProbeProblems.LimitReached, new ProblemParameter("name", "The {limit} probe"), new ProblemParameter("limit", _optionsMonitor.CurrentValue.Limit));
+    }
+
+    /// <summary>Fails with errors the action does not declare.</summary>
+    /// <returns>Nothing.</returns>
+    /// <exception cref="ProblemException">Always.</exception>
+    [HttpGet("undeclared")]
+    public IActionResult FailUndeclared()
+    {
+        throw new ProblemException(new FieldProblem("limit", SettingsProbeProblems.LimitReached, new ProblemParameter("name", "The probe"), new ProblemParameter("limit", _optionsMonitor.CurrentValue.Limit)));
     }
 
     /// <summary>Fails with a bug.</summary>
