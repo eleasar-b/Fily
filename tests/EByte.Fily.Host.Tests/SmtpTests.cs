@@ -5,7 +5,9 @@ using EByte.Fily.Contracts.Mail;
 using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Host.Tests.Fakes;
 using EByte.Splicer;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace EByte.Fily.Host.Tests;
@@ -110,7 +112,26 @@ public sealed class SmtpTests : IDisposable
         Assert.False(IsReady(filyTestServer));
         var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
         var section = sections.EnumerateArray().Single(s => s.GetProperty("section").GetString() == "Fily:Smtp");
+        Assert.Equal("true", section.GetProperty("settings").EnumerateArray().Single(f => f.GetProperty("key").GetString() == "Fily:Smtp:CheckCertificateRevocation").GetProperty("defaultValue").GetString());
         Assert.Equal(TestMailPath, section.GetProperty("action").GetProperty("path").GetString());
+    }
+
+    /// <summary>Wrong values of the deployment, which the settings page never checks, keep mail switched off and are named in the log.</summary>
+    /// <param name="host">The server.</param>
+    /// <param name="port">The port.</param>
+    /// <param name="key">The setting the log names.</param>
+    [Theory]
+    [InlineData("smtp.example.com", "70000", "Fily:Smtp:Port")]
+    [InlineData("smtp.example.com:587", "587", "Fily:Smtp:Host")]
+    [InlineData("[::1]", "587", "Fily:Smtp:Host")]
+    public async Task NamesWrongValuesOfTheDeployment(string host, string port, string key)
+    {
+        using var warningLog = new ErrorLog(LogLevel.Warning);
+        await using var filyTestServer = CreateServer(new() { ["Fily:Smtp:Host"] = host, ["Fily:Smtp:Port"] = port, ["Fily:Smtp:SenderAddress"] = "cloud@example.org" });
+        await using var withWarningLog = filyTestServer.WithWebHostBuilder(webHostBuilder => webHostBuilder.ConfigureLogging(loggingBuilder => loggingBuilder.AddProvider(warningLog)));
+
+        Assert.False(withWarningLog.Services.GetRequiredService<PluginHost>().GetService<IMailSender>()!.IsReady);
+        Assert.Single(warningLog.Entries, e => e.Contains($"because {key} is not valid", StringComparison.Ordinal));
     }
 
     /// <summary>Only administrators send test mails, and only to an address they have.</summary>

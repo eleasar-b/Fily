@@ -12,4 +12,11 @@ internal static partial class SmtpLog
     /// <param name="port">Its port.</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Sending a mail through {Host}:{Port} failed.")]
     public static partial void SendingFailed(ILogger logger, Exception exception, string host, int port);
+
+    /// <summary>Logs at start that a setting is wrong, so no mail can be sent.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="key">The setting's configuration key.</param>
+    /// <param name="problem">What is wrong with it.</param>
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Mail cannot be sent, because {Key} is not valid: {Problem}")]
+    public static partial void InvalidSetting(ILogger logger, string key, string? problem);
 }

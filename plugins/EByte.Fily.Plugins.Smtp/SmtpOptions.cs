@@ -18,7 +18,6 @@ public sealed class SmtpOptions : IValidatableObject
 
     /// <summary>Gets or sets the mail server's port.</summary>
     [Setting("Port", Description = "Usually 587 for StartTls and 465 for Tls.")]
-    [Range(1, 65535)]
     public int Port { get; set; } = 587;
 
     /// <summary>Gets or sets how the connection is encrypted.</summary>
@@ -68,9 +67,16 @@ public sealed class SmtpOptions : IValidatableObject
             yield break;
         }
 
-        if (Uri.CheckHostName(Host) == UriHostNameType.Unknown)
+        // The mail library cannot connect to an IPv6 address in brackets.
+        if (Uri.CheckHostName(Host) == UriHostNameType.Unknown || Host.StartsWith('['))
         {
             yield return new ValidationResult("Enter only a host name or IP address, such as smtp.example.com. The port has its own field.", [nameof(Host)]);
+        }
+
+        // Not [Range]: values of the deployment are only checked here.
+        if (Port is < 1 or > 65535)
+        {
+            yield return new ValidationResult("Enter a port from 1 to 65535.", [nameof(Port)]);
         }
 
         if (!MailAddress.TryCreate(SenderAddress, out var mailAddress) || mailAddress.Address != SenderAddress)
