@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
 using EByte.Fily.Contracts.Messaging;
+using EByte.Fily.Host.Storage;
 
 namespace EByte.Fily.Host.Messaging;
 
@@ -27,6 +28,7 @@ internal sealed class ClientEvents : BackgroundService, IClientEvents
     private static readonly TimeSpan _pingInterval = TimeSpan.FromSeconds(15);
 
     private readonly IEventBus _eventBus;
+    private readonly StorageWarning _storageWarning;
     private readonly ILogger<ClientEvents> _logger;
     private readonly ConcurrentDictionary<Channel<string>, Guid> _connections = new();
     private IDisposable? _eventSubscription;
@@ -34,10 +36,12 @@ internal sealed class ClientEvents : BackgroundService, IClientEvents
 
     /// <summary>Creates the service.</summary>
     /// <param name="eventBus">The event bus.</param>
+    /// <param name="storageWarning">Warns people whose storage changed when it is almost full.</param>
     /// <param name="logger">Logs events that could not be sent.</param>
-    public ClientEvents(IEventBus eventBus, ILogger<ClientEvents> logger)
+    public ClientEvents(IEventBus eventBus, StorageWarning storageWarning, ILogger<ClientEvents> logger)
     {
         _eventBus = eventBus;
+        _storageWarning = storageWarning;
         _logger = logger;
     }
 
@@ -55,6 +59,12 @@ internal sealed class ClientEvents : BackgroundService, IClientEvents
         catch (Exception ex)
         {
             ClientEventsLog.RaiseFailed(_logger, eventName, ex);
+        }
+
+        // Everything that changes storage raises this event, in the host and in plug-ins, on one pod.
+        if (eventName == IClientEvents.StorageChanged)
+        {
+            await _storageWarning.CheckAsync(userIds);
         }
     }
 

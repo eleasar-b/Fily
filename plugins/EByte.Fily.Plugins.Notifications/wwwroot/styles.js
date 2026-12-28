@@ -19,6 +19,7 @@ styles.replaceSync(`
   b { font-weight: 600; }
   time { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
   .icon { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-100); color: var(--ink-muted); }
+  .icon--warning { color: var(--warning); }
   .icon .fy-icon { width: 16px; height: 16px; }
   i { position: absolute; right: 22px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--primary); }
   /* The X takes the place of the unread dot */

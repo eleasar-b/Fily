@@ -8,6 +8,7 @@ internal sealed class InMemoryUserStore : IUserStore
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, UserAccount> _userAccounts = [];
     private readonly Dictionary<Guid, UserSession> _userSessions = [];
+    private readonly Dictionary<Guid, StorageWarningLevel> _storageWarningLevels = [];
 
     public Task<UserAccount> GetOrAddUserAsync(UserAccount userAccount, CancellationToken cancellationToken)
     {
@@ -112,6 +113,16 @@ internal sealed class InMemoryUserStore : IUserStore
 
             _userAccounts[userId] = userAccount with { IsDisabled = isDisabled };
             return Task.FromResult(true);
+        }
+    }
+
+    public Task<bool> SetStorageWarningAsync(Guid userId, StorageWarningLevel storageWarningLevel, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var raised = storageWarningLevel > _storageWarningLevels.GetValueOrDefault(userId);
+            _storageWarningLevels[userId] = storageWarningLevel;
+            return Task.FromResult(raised);
         }
     }
 

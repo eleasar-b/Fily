@@ -11,6 +11,9 @@ namespace EByte.Fily.Plugins.PostgreSql.Data;
 /// <summary>The PostgreSQL tables of the accounts, the file tree with its grants, the unfinished uploads, the orphaned blobs, the Data Protection keys and the plug-in states; plug-ins' own data is kept apart, one table per collection.</summary>
 internal sealed class FilyDbContext : DbContext
 {
+    /// <summary>The column of <see cref="Users"/> that only <c>SetStorageWarningAsync</c> uses, so accounts do not show it.</summary>
+    public const string StorageWarningProperty = "StorageWarning";
+
     /// <summary>Creates the context.</summary>
     /// <param name="dbContextOptions">The options, with the connection.</param>
     public FilyDbContext(DbContextOptions<FilyDbContext> dbContextOptions)
@@ -73,6 +76,7 @@ internal sealed class FilyDbContext : DbContext
         modelBuilder.Entity<UserAccount>(entityTypeBuilder =>
         {
             entityTypeBuilder.ToTable("fily_users");
+            entityTypeBuilder.Property<StorageWarningLevel>(StorageWarningProperty).HasConversion<short>();
             entityTypeBuilder.ComplexProperty(u => u.Quota).Property(q => q.Kind).HasConversion<short>();
             entityTypeBuilder.HasIndex(u => new { u.SignInPluginKey, u.ExternalId }).IsUnique();
         });

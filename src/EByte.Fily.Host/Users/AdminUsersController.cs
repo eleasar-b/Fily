@@ -1,5 +1,6 @@
 using System.Globalization;
 using EByte.Fily.Contracts.Identity;
+using EByte.Fily.Contracts.Messaging;
 using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Host.Hosting;
 using EByte.Fily.Host.Problems;
@@ -20,14 +21,17 @@ internal sealed class AdminUsersController : ControllerBase
 
     private readonly AdminUsers _adminUsers;
     private readonly IUserStore _userStore;
+    private readonly IClientEvents _clientEvents;
 
     /// <summary>Creates the controller.</summary>
     /// <param name="adminUsers">Builds the administration's view of accounts and groups.</param>
     /// <param name="userStore">Stores the accounts.</param>
-    public AdminUsersController(AdminUsers adminUsers, IUserStore userStore)
+    /// <param name="clientEvents">Tells people that their quota changed.</param>
+    public AdminUsersController(AdminUsers adminUsers, IUserStore userStore, IClientEvents clientEvents)
     {
         _adminUsers = adminUsers;
         _userStore = userStore;
+        _clientEvents = clientEvents;
     }
 
     /// <summary>Returns the counts and storage of all accounts.</summary>
@@ -98,7 +102,13 @@ internal sealed class AdminUsersController : ControllerBase
             _ => throw new ProblemException(new FieldProblem("kind", FilyProblems.InvalidValue)),
         };
 
-        return await _userStore.SetQuotaAsync(userId, quota, cancellationToken) ? await GetUserAsync(userId, cancellationToken) : NotFound();
+        if (!await _userStore.SetQuotaAsync(userId, quota, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        await _clientEvents.RaiseAsync([userId], IClientEvents.StorageChanged);
+        return await GetUserAsync(userId, cancellationToken);
     }
 
     /// <summary>Disables an account, so its owner can no longer sign in; administrators cannot disable themselves.</summary>
