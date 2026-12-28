@@ -34,7 +34,7 @@ public sealed class SettingsService
     {
         return _settingsLayer.Sections
             .Where(s => s.Settings.Count > 0)
-            .Select(s => new SettingsSectionResponse(s.PluginKey, s.Section, s.Title, s.Stage, s.Settings.Select(ToField).ToList()))
+            .Select(s => new SettingsSectionResponse(s.PluginKey, s.Section, s.Title, s.Stage, s.Settings.Select(ToField).ToList(), s.Action))
             .ToList();
     }
 

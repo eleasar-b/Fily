@@ -6,4 +6,5 @@ namespace EByte.Fily.Contracts.Settings;
 /// <param name="Title">The heading on the settings page.</param>
 /// <param name="Stage">The plug-in's load phase.</param>
 /// <param name="Settings">The settings, in the order of the class's properties.</param>
-public sealed record SettingsSection(string PluginKey, string Section, string Title, PluginStage Stage, IReadOnlyList<SettingDefinition> Settings);
+/// <param name="Action">The section's button; <see langword="null"/> for none.</param>
+public sealed record SettingsSection(string PluginKey, string Section, string Title, PluginStage Stage, IReadOnlyList<SettingDefinition> Settings, SettingsAction? Action);

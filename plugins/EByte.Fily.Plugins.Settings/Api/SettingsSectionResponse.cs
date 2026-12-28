@@ -1,4 +1,5 @@
 using EByte.Fily.Contracts;
+using EByte.Fily.Contracts.Settings;
 
 namespace EByte.Fily.Plugins.Settings.Api;
 
@@ -8,4 +9,5 @@ namespace EByte.Fily.Plugins.Settings.Api;
 /// <param name="Title">The heading.</param>
 /// <param name="Stage">The plug-in's load phase.</param>
 /// <param name="Settings">The settings.</param>
-public sealed record SettingsSectionResponse(string PluginKey, string Section, string Title, PluginStage Stage, IReadOnlyList<SettingFieldResponse> Settings);
+/// <param name="Action">The section's button; <see langword="null"/> for none.</param>
+public sealed record SettingsSectionResponse(string PluginKey, string Section, string Title, PluginStage Stage, IReadOnlyList<SettingFieldResponse> Settings, SettingsAction? Action);

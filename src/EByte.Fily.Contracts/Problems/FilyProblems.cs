@@ -36,6 +36,12 @@ public static class FilyProblems
     /// <summary>Something does not fit into the storage quota of the owner of the folder it goes to.</summary>
     public static readonly ProblemType OwnerQuotaExceeded = new ProblemType("fily.owner-quota-exceeded", 507, "This does not fit into the storage quota of the folder’s owner.");
 
+    /// <summary>No plug-in can send mail, or its settings are not complete.</summary>
+    public static readonly ProblemType MailNotReady = new ProblemType("fily.mail-not-ready", 503, "Sending mail is not set up yet.");
+
+    /// <summary>The mail server could not be reached or refused the mail.</summary>
+    public static readonly ProblemType MailNotSent = new ProblemType("fily.mail-not-sent", 502, "The mail could not be sent: {reason}");
+
     /// <summary>Gets the errors that every action may answer with, so none has to declare them.</summary>
     public static IReadOnlyList<ProblemType> Always { get; } = [Unexpected, InvalidRequest, InvalidInput, InvalidValue, SignInRequired, AccountDisabled];
 }
