@@ -154,8 +154,9 @@ public sealed class MailOptions
 - `[VisibleWhen(nameof(RequiresSignIn), true)]`: shown only while another setting of the class has
   that value, such as user name and password only when the SMTP server needs sign-in. A hidden
   setting keeps its saved value; the plug-in decides with the switch whether to use it.
-- `[SettingsAction("Send test mail", "/api/smtp/test-mail", "Test mail sent")]` on the class: a button in the
-  section that posts to one of the plug-in's own actions and shows the result. It works with the saved values.
+- `[SettingsAction("Send test mail", "/api/smtp/test-mail")]` on the class: a button in the section that posts to
+  one of the plug-in's own actions and shows the text of its `SettingsActionResponse`, or the error. It works with the
+  saved values.
 - Data annotations (`[Range]`, `[Required]`, ...) are checked before anything is saved, and so are
   rules over several settings in `IValidatableObject.Validate` once each setting is valid on its
   own. Hidden settings (`[VisibleWhen]`) are not checked.

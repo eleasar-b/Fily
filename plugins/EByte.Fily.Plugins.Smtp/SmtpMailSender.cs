@@ -49,7 +49,14 @@ public sealed class SmtpMailSender : IMailSender
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             SmtpLog.SendingFailed(_logger, ex, smtpOptions.Host, smtpOptions.Port);
-            throw new ProblemException(FilyProblems.MailNotSent, new ProblemParameter("reason", DescribeFailure(ex)));
+            var reason = ex switch
+            {
+                OperationCanceledException => "The mail server did not answer in time.",
+                // Its own message is several paragraphs for developers.
+                SslHandshakeException => "No secure connection to the mail server. Check the port, the encryption and the server’s certificate.",
+                _ => ex.Message,
+            };
+            throw new ProblemException(FilyProblems.MailNotSent, new ProblemParameter("reason", reason));
         }
     }
 
@@ -86,18 +93,8 @@ public sealed class SmtpMailSender : IMailSender
             await smtpClient.AuthenticateAsync(smtpOptions.UserName, smtpOptions.Password, cancellationToken);
         }
 
-        // No DisconnectAsync: the server has accepted the mail, so a failing goodbye must not look like a failure.
         await smtpClient.SendAsync(new SmtpSendRequest(mimeMessage), cancellationToken);
-    }
-
-    private static string DescribeFailure(Exception exception)
-    {
-        return exception switch
-        {
-            OperationCanceledException => "The mail server did not answer in time.",
-            // Its own message is several paragraphs for developers.
-            SslHandshakeException => "No secure connection to the mail server. Check the port, the encryption and the server’s certificate.",
-            _ => exception.Message,
-        };
+        // Says goodbye (QUIT). MailKit ignores a failure of that: the server has already accepted the mail.
+        await smtpClient.DisconnectAsync(true, cancellationToken);
     }
 }

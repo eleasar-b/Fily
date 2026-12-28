@@ -7,7 +7,8 @@ namespace EByte.Fily.Host.Tests.Fakes;
 
 /// <summary>
 /// A mail server on a free local port, without TLS. It keeps the lines clients send, accepts the sign-in of
-/// <c>fily</c> with the password <c>s3cret</c> and refuses mail to <see cref="UnknownRecipient"/>.
+/// <c>fily</c> with the password <c>s3cret</c>, refuses mail to <see cref="UnknownRecipient"/> and hangs up on
+/// <c>QUIT</c> without an answer.
 /// </summary>
 internal sealed class FakeSmtpServer : IAsyncDisposable
 {
@@ -78,6 +79,11 @@ internal sealed class FakeSmtpServer : IAsyncDisposable
                 }
 
                 continue;
+            }
+
+            if (line == "QUIT")
+            {
+                return;
             }
 
             isInMail = line == "DATA";

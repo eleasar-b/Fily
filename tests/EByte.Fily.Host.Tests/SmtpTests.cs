@@ -44,12 +44,14 @@ public sealed class SmtpTests : IDisposable
         Assert.True(IsReady(filyTestServer));
         using (var sent = await admin.PostAsync(TestMailPath, null))
         {
-            Assert.Equal(HttpStatusCode.NoContent, sent.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+            Assert.Equal("Test mail sent to ada@example.com", (await sent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
         }
 
         var lines = fakeSmtpServer.Lines.ToList();
         Assert.Contains(lines, l => l.StartsWith("MAIL FROM:<cloud@example.org>", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.StartsWith("RCPT TO:<ada@example.com>", StringComparison.Ordinal));
+        Assert.Equal("QUIT", lines[^1]);
         Assert.Contains("From: Fily <cloud@example.org>", lines);
         Assert.Contains("Subject: Test mail from Fily", lines);
         Assert.Contains("Auto-Submitted: auto-generated", lines);
@@ -99,11 +101,11 @@ public sealed class SmtpTests : IDisposable
         await using var filyTestServer = CreateServer();
         using var admin = CreateAdmin(filyTestServer);
 
-        var problem = await SaveAsync(admin, HttpStatusCode.BadRequest, new() { ["Fily:Smtp:Host"] = "smtp.example.com", ["Fily:Smtp:RequiresSignIn"] = "true", ["Fily:Smtp:SenderAddress"] = "Fily <cloud@example.org>" });
+        var problem = await SaveAsync(admin, HttpStatusCode.BadRequest, new() { ["Fily:Smtp:Host"] = "smtp.example.com:587", ["Fily:Smtp:RequiresSignIn"] = "true", ["Fily:Smtp:SenderAddress"] = "Fily <cloud@example.org>" });
         await SaveAsync(admin, HttpStatusCode.NoContent, new() { ["Fily:Smtp:Host"] = "", ["Fily:Smtp:RequiresSignIn"] = "true" });
 
         Assert.Equal(
-            ["Fily:Smtp:SenderAddress", "Fily:Smtp:UserName", "Fily:Smtp:Password"],
+            ["Fily:Smtp:Host", "Fily:Smtp:SenderAddress", "Fily:Smtp:UserName", "Fily:Smtp:Password"],
             JsonDocument.Parse(problem).RootElement.GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("field").GetString()));
         Assert.False(IsReady(filyTestServer));
         var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");

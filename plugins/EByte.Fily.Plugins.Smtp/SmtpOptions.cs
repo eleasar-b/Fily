@@ -6,7 +6,7 @@ namespace EByte.Fily.Plugins.Smtp;
 
 /// <summary>The plug-in's settings, below <c>Fily:Smtp</c>. Every mail reads them anew, so a change needs no reload.</summary>
 [Settings(Section, Title = "Mail")]
-[SettingsAction("Send test mail", "/api/smtp/test-mail", "Test mail sent to your email address")]
+[SettingsAction("Send test mail", "/api/smtp/test-mail")]
 public sealed class SmtpOptions : IValidatableObject
 {
     /// <summary>The configuration section of the plug-in.</summary>
@@ -62,6 +62,11 @@ public sealed class SmtpOptions : IValidatableObject
         if (string.IsNullOrWhiteSpace(Host))
         {
             yield break;
+        }
+
+        if (Uri.CheckHostName(Host) == UriHostNameType.Unknown)
+        {
+            yield return new ValidationResult("Enter only a host name or IP address, such as smtp.example.com. The port has its own field.", [nameof(Host)]);
         }
 
         if (!MailAddress.TryCreate(SenderAddress, out var mailAddress) || mailAddress.Address != SenderAddress)

@@ -40,7 +40,7 @@ internal static class SettingsSchemaReader
                 t.Attribute.Title ?? pluginKey,
                 stage,
                 ReadSettings(t.Type, t.Attribute.Section, stage),
-                t.Type.GetCustomAttribute<SettingsActionAttribute>() is { } a ? new SettingsAction(a.Title, a.Path, a.SuccessMessage) : null))
+                t.Type.GetCustomAttribute<SettingsActionAttribute>() is { } a ? new SettingsAction(a.Title, a.Path) : null))
             .ToList();
     }
 

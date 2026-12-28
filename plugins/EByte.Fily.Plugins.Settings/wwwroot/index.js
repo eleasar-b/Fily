@@ -282,8 +282,8 @@ class SectionPanel {
     this._acting = true;
     this._update();
     try {
-      await window.fily.request(this.section.action.path, { method: "POST" });
-      window.fily.toast(this.section.action.successMessage);
+      const { message } = await window.fily.request(this.section.action.path, { method: "POST" });
+      window.fily.toast(message);
     } catch (error) {
       window.fily.toast(error.message, { kind: "error" });
     }
