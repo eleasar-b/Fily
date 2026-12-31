@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using EByte.Fily.Contracts.Previews;
@@ -149,11 +150,24 @@ internal sealed class PdfThumbnailGenerator : IThumbnailGenerator
         try
         {
             var file = (FileStream)GCHandle.FromIntPtr(parameter).Target!;
-            var block = new byte[checked((int)size)];
-            file.Position = checked((long)position);
-            file.ReadExactly(block);
-            Marshal.Copy(block, 0, buffer, block.Length);
-            return 1;
+            var length = checked((int)size);
+            if (checked((long)position + length) > file.Length)
+            {
+                return 0;
+            }
+
+            var block = ArrayPool<byte>.Shared.Rent(length);
+            try
+            {
+                file.Position = (long)position;
+                file.ReadExactly(block, 0, length);
+                Marshal.Copy(block, 0, buffer, length);
+                return 1;
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(block);
+            }
         }
         catch (Exception)
         {
