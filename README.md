@@ -228,6 +228,23 @@ mid-request. An upload has at most 10,000 parts: the default part size of 16 MiB
 memory. Add a lifecycle rule to the bucket that
 aborts incomplete multipart uploads after some days, for uploads nobody finishes.
 
+### Revoked certificates
+
+Fily refuses the identity provider, the S3 service and the mail server if their TLS certificate is
+revoked. It also refuses them if it cannot find out: the certificate names no
+revocation list (CRL or OCSP), or its address cannot be reached from the pods. If your certificate
+authority publishes none, turn the check off for that connection. The chart takes the variables in
+`extraEnv`:
+
+| Connection | Turn the check off with |
+| --- | --- |
+| OpenID Connect | `Fily__Oidc__CheckCertificateRevocation=false` |
+| S3 | `Fily__S3Blobs__CheckCertificateRevocation=false` |
+| Mail server | the setting on the Settings page, or `Fily__Smtp__CheckCertificateRevocation=false` |
+
+For PostgreSQL the connection string decides: `SSL Mode=VerifyFull;Check Certificate Revocation=true`
+turns the check on. Without them, Npgsql accepts every certificate, also a revoked one.
+
 ### Event bus
 
 Plug-ins send small notices to every pod through `IEventBus` (inject it): publish JSON of
@@ -350,6 +367,7 @@ shell's own files. Pages without one go to the identity provider; API calls get 
 | `Fily:Oidc:Authority` | The issuer URL, such as `https://login.example.com/realms/fily` |
 | `Fily:Oidc:ClientId` / `Fily:Oidc:ClientSecret` | A confidential client with the redirect URI `<Fily URL>/signin-oidc` and the post-logout redirect URI `<Fily URL>/signout-callback-oidc` |
 | `Fily:Oidc:RequireHttpsMetadata` | `false` allows an HTTP authority (development only) |
+| `Fily:Oidc:CheckCertificateRevocation` | Default `true`: refuses an identity provider whose certificate is revoked or cannot be checked (see [Revoked certificates](#revoked-certificates)) |
 | `Fily:Oidc:AccountPageUrl` | Optional page where people change their name, email or password, such as `https://login.example.com/realms/fily/account`; My account links to it. Editable on the Settings page |
 
 The plug-in stops the pod at start when the authority or the client id is missing. Behind a proxy
