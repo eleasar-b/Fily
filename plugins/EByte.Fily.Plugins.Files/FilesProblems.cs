@@ -73,4 +73,10 @@ internal static class FilesProblems
 
     /// <summary>A link got too many passwords lately.</summary>
     public static readonly ProblemType TooManyAttempts = new ProblemType("files.too-many-attempts", 429, "Too many attempts. Wait a few minutes and try again.");
+
+    /// <summary>No thumbnail generator can make one of the file, or making it failed.</summary>
+    public static readonly ProblemType NoThumbnail = new ProblemType("files.no-thumbnail", 404, "This file has no thumbnail.");
+
+    /// <summary>Too many thumbnails are being made right now to make this one; the file's type icon fits meanwhile.</summary>
+    public static readonly ProblemType ThumbnailBusy = new ProblemType("files.thumbnail-busy", 503, "The thumbnail is not ready yet. Try again in a moment.");
 }

@@ -1,8 +1,9 @@
 import { LitElement, html } from "lit";
 import { formatDate, formatSize } from "./format.js";
-import { contentUrl, getRecent } from "./api.js";
-import { icons } from "./icons.js";
+import { contentUrl, getRecent, thumbnailUrl } from "./api.js";
 import { locationLink } from "./location-link.js";
+import { icons } from "./icons.js";
+import { fileIcon } from "./preview.js";
 import { icon } from "./svg-icon.js";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -41,7 +42,7 @@ class RecentApp extends LitElement {
               ${(this._files ?? []).map(file => html`
                 <tr>
                   <td class="fy-name">
-                    <span>${icon(icons.file)}<a class="fy-truncate" href=${contentUrl(file.id)} download=${file.name} style="color: inherit" title=${file.name}>${file.name}</a></span>
+                    <span>${fileIcon(file, thumbnailUrl)}<a class="fy-truncate" href=${contentUrl(file.id)} download=${file.name} style="color: inherit" title=${file.name}>${file.name}</a></span>
                   </td>
                   <td>${locationLink(file)}</td>
                   <td>${formatSize(file.size)}</td>

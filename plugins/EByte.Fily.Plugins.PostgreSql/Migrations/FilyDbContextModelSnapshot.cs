@@ -17,7 +17,7 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227082256_AddStorageWarning";
+    public override string LastMigrationId => "20261228121731_AddThumbnails";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -130,6 +130,30 @@ partial class FilyDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("fily_user_sessions");
+            });
+
+        modelBuilder.Entity("EByte.Fily.Contracts.Metadata.BlobThumbnail", b =>
+            {
+                b.Property<string>("BlobId")
+                    .HasColumnType("text")
+                    .HasColumnName("blob_id");
+
+                b.Property<string>("ContentType")
+                    .HasColumnType("text")
+                    .HasColumnName("content_type");
+
+                b.Property<string>("Generators")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("generators");
+
+                b.Property<string>("ThumbnailBlobId")
+                    .HasColumnType("text")
+                    .HasColumnName("thumbnail_blob_id");
+
+                b.HasKey("BlobId");
+
+                b.ToTable("fily_thumbnails");
             });
 
         modelBuilder.Entity("EByte.Fily.Contracts.Metadata.Grant", b =>

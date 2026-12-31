@@ -1,5 +1,5 @@
 import { LitElement, html } from "lit";
-import { icons } from "./icons.js";
+import { fileTypeIcon } from "./file-types.js";
 import { icon } from "./svg-icon.js";
 
 /**
@@ -70,7 +70,7 @@ class ReplaceDialog extends LitElement {
               <tbody>
                 ${names.map(name => html`
                   <tr>
-                    <td class="fy-name" style="width: 100%"><span>${icon(icons.file)}<span style="overflow-wrap: anywhere">${name}</span></span></td>
+                    <td class="fy-name" style="width: 100%"><span>${icon(fileTypeIcon(name))}<span style="overflow-wrap: anywhere">${name}</span></span></td>
                     <td>
                       <select class="fy-input" style="width: 140px" aria-label="What to do with ${name}"
                         .value=${this._choices.get(name)} @change=${e => this._set(name, e.target.value)}>

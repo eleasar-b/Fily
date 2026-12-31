@@ -9,7 +9,8 @@ namespace EByte.Fily.Plugins.Files.Sharing;
 /// <param name="Size">The file's size in bytes; 0 for folders.</param>
 /// <param name="Modified">When it or its content last changed.</param>
 /// <param name="ItemCount">How many folders and files a folder holds; only folder listings fill it in, and only for folders.</param>
-public sealed record PublicNode(Guid Id, NodeKind Kind, string Name, long Size, DateTimeOffset Modified, int? ItemCount = null)
+/// <param name="HasThumbnail">Whether a thumbnail generator can make one of the file.</param>
+public sealed record PublicNode(Guid Id, NodeKind Kind, string Name, long Size, DateTimeOffset Modified, int? ItemCount = null, bool HasThumbnail = false)
 {
     /// <summary>Shows a node to visitors of a share link.</summary>
     /// <param name="node">The node.</param>
