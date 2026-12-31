@@ -135,7 +135,7 @@ class ShareDialog extends LitElement {
 
   _passwordChanged(e) {
     e.preventDefault();
-    this._save();
+    void this._save();
   }
 
   render() {
@@ -150,7 +150,7 @@ class ShareDialog extends LitElement {
           <label class="fy-switch">
             <span><span class="fy-label">Password</span><br><span class="fy-help">Ask for a password before opening.</span></span>
             <input type="checkbox" class="fy-toggle" .checked=${this._passwordRequired} ?disabled=${!this._loaded}
-              @change=${async e => { this._passwordRequired = e.target.checked; this._passwordError = null; await this.updateComplete; this._save(); }}>
+              @change=${async e => { this._passwordRequired = e.target.checked; this._passwordError = null; await this.updateComplete; void this._save(); }}>
           </label>
           ${this._passwordRequired ? html`
             <form class="fy-field ${this._passwordError ? "fy-field--error" : ""}" @submit=${this._passwordChanged}>
@@ -163,13 +163,13 @@ class ShareDialog extends LitElement {
           <label class="fy-switch">
             <span><span class="fy-label">Expiry date</span><br><span class="fy-help">The link stops working after this date.</span></span>
             <input type="checkbox" class="fy-toggle" .checked=${this._expires !== null} ?disabled=${!this._loaded}
-              @change=${e => { this._expires = e.target.checked ? toDateValue(Date.now() + 7 * 24 * 60 * 60 * 1000) : null; this._save(); }}>
+              @change=${e => { this._expires = e.target.checked ? toDateValue(Date.now() + 7 * 24 * 60 * 60 * 1000) : null; void this._save(); }}>
           </label>
           ${this._expires !== null ? html`
             <label class="fy-field">
               <span class="fy-label">Expires on</span>
               <input class="fy-input" type="date" required min=${today} .value=${this._expires}
-                @change=${e => { if (e.target.value) { this._expires = e.target.value; this._save(); } }}>
+                @change=${e => { if (e.target.value) { this._expires = e.target.value; void this._save(); } }}>
             </label>` : null}
           <div class="fy-field">
             <span class="fy-label">Link</span>

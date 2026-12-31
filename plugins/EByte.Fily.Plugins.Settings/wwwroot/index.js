@@ -32,7 +32,7 @@ class SettingsPage extends HTMLElement {
   connectedCallback() {
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" }).adoptedStyleSheets = [window.fily.styles];
-      this._load();
+      void this._load();
     }
   }
 
@@ -295,7 +295,7 @@ class SectionPanel {
   _confirmAndSave() {
     const restarting = this.section.settings.filter(f => f.requiresRestart && this._changes.has(f.key));
     if (restarting.length === 0) {
-      this._save();
+      void this._save();
       return;
     }
 
@@ -305,7 +305,7 @@ class SectionPanel {
         element("p", { style: "margin: 0", textContent: "Some of these settings apply only after a reload. Saving reloads this part of Fily on every instance." })),
       element("div", { className: "fy-dialog__foot" },
         element("button", { className: "fy-btn fy-btn--ghost", textContent: "Cancel", onclick: () => dialog.close() }),
-        element("button", { className: "fy-btn fy-btn--primary", textContent: "Save and reload", onclick: () => { dialog.close(); this._save(); } })));
+        element("button", { className: "fy-btn fy-btn--primary", textContent: "Save and reload", onclick: () => { dialog.close(); void this._save(); } })));
     dialog.setAttribute("aria-labelledby", `${this.id}-restart`);
     this.element.append(dialog);
     dialog.showModal();

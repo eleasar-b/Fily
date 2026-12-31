@@ -34,7 +34,7 @@ class NotificationBell extends HTMLElement {
     this._showOlder = element("button", { className: "fy-btn fy-btn--ghost fy-btn--sm", type: "button", textContent: "Show older" });
     this._showOlder.addEventListener("click", () => {
       this._showOlder.disabled = true;
-      this._enqueue(() => this._loadOlder());
+      void this._enqueue(() => this._loadOlder());
     });
     this._foot = element("div", { className: "foot" });
     this._scroll = element("div", { className: "scroll" }, this._list, this._foot);
@@ -59,7 +59,7 @@ class NotificationBell extends HTMLElement {
     addEventListener("fily:connected", this._refresh);
     document.addEventListener("click", this._clickedOutside);
     document.addEventListener("keydown", this._keyPressed);
-    this._refresh();
+    void this._refresh();
   }
 
   disconnectedCallback() {
@@ -94,7 +94,7 @@ class NotificationBell extends HTMLElement {
     this._list.replaceChildren();
     this._foot.replaceChildren();
     if (open) {
-      this._refresh();
+      void this._refresh();
     }
   }
 
@@ -162,7 +162,7 @@ class NotificationBell extends HTMLElement {
 
   _open(e, notification) {
     if (!notification.isRead) {
-      this._change("/read", { method: "POST", body: { ids: [notification.id] } });
+      void this._change("/read", { method: "POST", body: { ids: [notification.id] } });
     }
     // With a modifier key or the middle button the link opens in another tab, and the panel stays.
     if (notification.link && !(e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {

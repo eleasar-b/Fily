@@ -38,7 +38,7 @@ class FolderDialog extends LitElement {
     const dialog = this.renderRoot.querySelector("dialog");
     dialog.returnValue = "";
     dialog.showModal();
-    this._open(folderId);
+    void this._open(folderId);
     return new Promise(resolve => {
       dialog.addEventListener("close", () => resolve(dialog.returnValue ? this._folder : null), { once: true });
     });
@@ -97,7 +97,7 @@ class FolderDialog extends LitElement {
                     <span><span class="fy-folder">${icon(icons.folder)}</span><span class="fy-truncate">${folder.name}</span></span>
                   </td>
                 </tr>` : html`
-                <tr style="cursor: pointer" @click=${e => { e.preventDefault(); this._open(folder.id); }}>
+                <tr style="cursor: pointer" @click=${e => { e.preventDefault(); void this._open(folder.id); }}>
                   <td class="fy-name">
                     <span><span class="fy-folder">${icon(icons.folder)}</span>
                     <a class="fy-truncate" href="#" style="color: inherit" title=${folder.name}>${folder.name}</a></span>

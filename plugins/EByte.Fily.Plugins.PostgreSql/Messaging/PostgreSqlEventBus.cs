@@ -67,8 +67,8 @@ internal sealed class PostgreSqlEventBus : IEventBus, IAsyncDisposable
         // as a request's HttpContext), which would keep that caller's plug-in in memory.
         using (ExecutionContext.SuppressFlow())
         {
-            _listenTask = Task.Run(() => ListenAsync(_stopping.Token));
-            _dispatchTask = Task.Run(() => DispatchAsync(_stopping.Token));
+            _listenTask = Task.Run(() => ListenAsync(_stopping.Token), CancellationToken.None);
+            _dispatchTask = Task.Run(() => DispatchAsync(_stopping.Token), CancellationToken.None);
         }
     }
 

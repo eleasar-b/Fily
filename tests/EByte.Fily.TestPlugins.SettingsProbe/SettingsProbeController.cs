@@ -67,10 +67,10 @@ public sealed class SettingsProbeController : ControllerBase
     }
 
     /// <summary>Reads values and does nothing with them.</summary>
-    /// <param name="settingsProbeOptions">The values.</param>
+    /// <param name="settingsProbeRequest">The values.</param>
     /// <returns>No content.</returns>
     [HttpPost("")]
-    public IActionResult Post(SettingsProbeOptions settingsProbeOptions)
+    public IActionResult Post(SettingsProbeRequest settingsProbeRequest)
     {
         return NoContent();
     }

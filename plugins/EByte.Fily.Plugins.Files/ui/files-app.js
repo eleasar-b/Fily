@@ -70,7 +70,7 @@ class FilesApp extends LitElement {
 
   willUpdate(changed) {
     if (changed.has("route")) {
-      this._load();
+      void this._load();
     }
   }
 

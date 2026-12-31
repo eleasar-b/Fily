@@ -114,6 +114,7 @@ public sealed class EventBusTests : IDisposable
         }
 
         await reconnected.Task.WaitAsync(_timeout);
+        Assert.True(Volatile.Read(ref connectedCount) > connectedBeforeLoss);
         await WaitUntilListeningAsync(eventBus, eventBus);
     }
 

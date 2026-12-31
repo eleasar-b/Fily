@@ -178,7 +178,7 @@ class MyAccount extends HTMLElement {
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" }).adoptedStyleSheets = [window.fily.styles, styles];
     }
-    this._load();
+    void this._load();
   }
 
   async _load() {

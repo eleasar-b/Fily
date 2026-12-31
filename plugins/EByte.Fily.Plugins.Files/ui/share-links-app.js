@@ -20,7 +20,7 @@ class ShareLinksApp extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.shadowRoot.adoptedStyleSheets = [window.fily.styles];
-    this._load();
+    void this._load();
   }
 
   async _load() {
