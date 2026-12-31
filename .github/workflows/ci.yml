@@ -64,8 +64,8 @@ jobs:
       - name: Install Trivy and kubeconform
         run: |
           cd "$RUNNER_TEMP"
-          curl -fsSLO https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
-          curl -fsSLO https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          curl --proto "=https" -fsSLO https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          curl --proto "=https" -fsSLO https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
           sha256sum -c - <<'SUMS'
           c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy_0.77.0_Linux-64bit.tar.gz
           9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  kubeconform-linux-amd64.tar.gz
@@ -104,7 +104,9 @@ jobs:
       # Services cannot take arguments, so the S3-compatible server starts here
       - name: Start SeaweedFS (S3)
         run: |
-          docker run -d --name seaweedfs -p 8333:8333 -e AWS_ACCESS_KEY_ID=fily -e AWS_SECRET_ACCESS_KEY=fily-secret \
+          secret=$(openssl rand -hex 16)
+          echo "FILY_TEST_S3=http://fily:$secret@localhost:8333/fily" >> "$GITHUB_ENV"
+          docker run -d --name seaweedfs -p 8333:8333 -e AWS_ACCESS_KEY_ID=fily -e AWS_SECRET_ACCESS_KEY="$secret" \
             chrislusf/seaweedfs:4.57 mini -dir=/data -bucket=fily
           for attempt in $(seq 1 30); do curl -s -o /dev/null http://localhost:8333 && break; sleep 2; done
 
@@ -112,7 +114,6 @@ jobs:
         run: dotnet test -c Release --collect:"XPlat Code Coverage" --results-directory coverage
         env:
           FILY_TEST_POSTGRES: Host=localhost;Username=fily;Password=fily;Database=fily
-          FILY_TEST_S3: http://fily:fily-secret@localhost:8333/fily
 
       # Coverage of the host and the contracts (plug-ins load from artifacts/plugins and are not
       # instrumented), shown on the run's summary page
@@ -138,7 +139,7 @@ jobs:
 
       - name: Install kind
         run: |
-          curl -fsSLo kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          curl --proto "=https" -fsSLo kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
           sudo install kind /usr/local/bin/kind && rm kind
 
       - name: Sign in, and kill pods during an upload
@@ -177,7 +178,7 @@ jobs:
       - name: Trivy (image)
         run: |
           cd "$RUNNER_TEMP"
-          curl -fsSLO https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          curl --proto "=https" -fsSLO https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy_0.77.0_Linux-64bit.tar.gz" | sha256sum -c -
           tar -xzf trivy_0.77.0_Linux-64bit.tar.gz trivy
           # The full table for the log; only critical findings with a fix fail the build

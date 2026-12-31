@@ -96,7 +96,7 @@ input.addEventListener("input", () => {
 });
 input.addEventListener("focus", () => {
   if (input.value.trim() !== "") {
-    search(input.value.trim());
+    void search(input.value.trim());
   }
 });
 input.addEventListener("blur", () => {

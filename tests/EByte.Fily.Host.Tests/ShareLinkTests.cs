@@ -153,6 +153,8 @@ public sealed class ShareLinkTests
         using var afterRemove = await visitor.GetAsync(removed.Api);
         using var noLink = await ada.GetAsync($"/api/ebyte.fily.files/{second.Id}/link");
         using var pastExpiry = await ada.PutAsJsonAsync($"/api/ebyte.fily.files/{second.Id}/link", new { expires = DateTimeOffset.UtcNow.AddMinutes(-1), passwordRequired = false });
+        // Leaving it out must not count as "no password".
+        using var withoutPasswordRequired = await ada.PutAsJsonAsync($"/api/ebyte.fily.files/{second.Id}/link", new { expires = (DateTimeOffset?)null });
         using var unknown = await visitor.GetAsync("/api/ebyte.fily.files/public/no-such-token");
 
         await ProblemTests.AssertProblemAsync(expired, 404, "files.link-not-found");
@@ -160,6 +162,7 @@ public sealed class ShareLinkTests
         Assert.Equal(HttpStatusCode.NotFound, afterRemove.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, noLink.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, pastExpiry.StatusCode);
+        await ProblemTests.AssertProblemAsync(withoutPasswordRequired, 400, "fily.invalid-request");
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 

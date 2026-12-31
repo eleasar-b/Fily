@@ -38,7 +38,7 @@ public sealed class NotificationCleanup : IAsyncDisposable
         // The loop runs as long as the plug-in: it must not carry the async locals of the request that loaded it.
         using (ExecutionContext.SuppressFlow())
         {
-            _runTask = Task.Run(RunAsync);
+            _runTask = Task.Run(RunAsync, CancellationToken.None);
         }
     }
 

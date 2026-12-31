@@ -77,7 +77,7 @@ internal sealed class S3BlobStore : IBlobStore, IDisposable
                 for (var written = 0; written < allowed;)
                 {
                     var count = (int)Math.Max(0, Math.Min(allowed - written, _settings.PartSize - partBuffer.Length));
-                    partBuffer.Write(buffer, written, count);
+                    await partBuffer.WriteAsync(buffer.AsMemory(written, count), CancellationToken.None);
                     written += count;
                     if (partBuffer.Length >= _settings.PartSize)
                     {

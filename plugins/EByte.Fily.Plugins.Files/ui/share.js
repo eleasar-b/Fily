@@ -31,7 +31,7 @@ class SharePage extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     addEventListener("popstate", () => this._loadFolder());
-    this._load();
+    void this._load();
   }
 
   async _load() {
@@ -76,7 +76,7 @@ class SharePage extends LitElement {
     const url = new URL(location.href);
     url.search = folderId === this._share.node.id ? "" : `?folder=${folderId}`;
     history.pushState(null, "", url);
-    this._loadFolder();
+    void this._loadFolder();
   }
 
   _summary() {

@@ -19,7 +19,7 @@ class AdminUsers extends HTMLElement {
       this._segment = "all";
       this._query = "";
       this._groupQuery = "";
-      this.reload();
+      void this.reload();
     }
     // Ctrl+F goes to the filter of the open dialog or the page; pressed again there, the browser's own find opens.
     this._onKey = e => {
@@ -122,11 +122,11 @@ class AdminUsers extends HTMLElement {
   _usersView() {
     const segmentButtons = segments.map(([key, label, count]) => element("button", {
       ariaPressed: String(this._segment === key),
-      onclick: () => { this._segment = key; this._loadUsers(false); },
+      onclick: () => { this._segment = key; void this._loadUsers(false); },
     }, segmentLabel(`${label} ${count(this._summary)}`)));
     const rows = (this._users ?? []).map(user => {
       const open = () => showUser(this, user.id);
-      const row = element("tr", { tabIndex: 0, onclick: open, onkeydown: e => { if (e.key === "Enter") { open(); } } },
+      const row = element("tr", { tabIndex: 0, onclick: open, onkeydown: e => { if (e.key === "Enter") { void open(); } } },
         element("td", {}, element("div", { className: "who" }, avatar(user.name),
           element("div", { style: "min-width: 0" },
             element("div", { className: "who-name" }, element("span", { className: "fy-truncate", textContent: user.name }),
@@ -161,7 +161,7 @@ class AdminUsers extends HTMLElement {
     const groups = this._groups.filter(g => g.name.toLowerCase().includes(query));
     const rows = groups.map(group => {
       const open = () => showGroup(this, group);
-      return element("tr", { tabIndex: 0, ariaLabel: group.name, onclick: open, onkeydown: e => { if (e.key === "Enter") { open(); } } },
+      return element("tr", { tabIndex: 0, ariaLabel: group.name, onclick: open, onkeydown: e => { if (e.key === "Enter") { void open(); } } },
         element("td", {}, element("div", { className: "who" },
           element("span", { className: "fy-avatar", style: "border-radius: var(--radius-md); flex: none" }, icon(userIcons.users, "width: 16px; height: 16px")),
           element("span", { className: "who-name" }, element("span", { className: "fy-truncate", textContent: group.name }),

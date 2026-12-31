@@ -53,10 +53,12 @@ public sealed class FileOperationTests
         var firstCopy = await CopyAsync(httpClient, photos.Id, photos.ParentId!.Value);
         var secondCopy = await CopyAsync(httpClient, file.Id, inner.Id);
         using var intoItself = await httpClient.PostAsJsonAsync($"/api/ebyte.fily.files/{photos.Id}/copy", new { parentId = inner.Id });
+        using var withoutTarget = await httpClient.PostAsJsonAsync($"/api/ebyte.fily.files/{photos.Id}/copy", new { });
 
         Assert.Equal(("Photos (2)", "Manage"), (firstCopy.Name, firstCopy.Access));
         Assert.Equal("a (2).txt", secondCopy.Name);
         await ProblemTests.AssertProblemAsync(intoItself, 400, "files.into-itself");
+        await ProblemTests.AssertProblemAsync(withoutTarget, 400, "fily.invalid-request");
         var copiedInner = Assert.Single((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{firstCopy.Id}/children"))!);
         var copiedFile = Assert.Single((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{copiedInner.Id}/children"))!);
         Assert.NotEqual(file.Id, copiedFile.Id);

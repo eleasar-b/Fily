@@ -19,7 +19,7 @@ class AdminPlugins extends HTMLElement {
       this._errors = new Map();
       this._closed = new Set();
       this._detailsClosed = new Set(["Technical details"]);
-      this._load();
+      void this._load();
     }
     // Ctrl+F goes to the filter; pressed again while there, the browser's own find opens.
     this._onKey = e => {
@@ -94,7 +94,7 @@ class AdminPlugins extends HTMLElement {
     if (action === "unload" && plugin.dependents.length > 0) {
       confirmUnload(this, plugin);
     } else {
-      this.change(plugin, action);
+      void this.change(plugin, action);
     }
   }
 

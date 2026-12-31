@@ -68,7 +68,7 @@ internal sealed class UserAccountMiddleware
 
                 // A page the browser opened: people see this text itself.
                 httpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await httpContext.Response.WriteAsync(FilyProblems.AccountDisabled.Detail);
+                await httpContext.Response.WriteAsync(FilyProblems.AccountDisabled.Detail, httpContext.RequestAborted);
                 return;
             }
 

@@ -155,7 +155,7 @@ export async function refreshAccount(force = false) {
 function refreshSoon() {
   clearTimeout(storageChangedTimer);
   storageChangedTimer = setTimeout(() => {
-    refreshAccount(true);
+    void refreshAccount(true);
   }, 500);
 }
 

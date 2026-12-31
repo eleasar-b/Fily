@@ -330,7 +330,7 @@ internal sealed class PluginManager : BackgroundService
                 return;
             }
 
-            while (_signal.Wait(0, CancellationToken.None))
+            while (await _signal.WaitAsync(0, CancellationToken.None))
             {
                 // Several requests that came in meanwhile need one run.
             }

@@ -189,7 +189,7 @@ function render() {
   }
   element.route = path.slice(current.path.length);
   // Changes arrive as events; this catches up when a proxy lets no events through.
-  refreshAccount();
+  void refreshAccount();
 }
 
 // Links inside the shell and inside plug-ins (also in shadow roots) stay in the page.
@@ -251,6 +251,6 @@ connect();
 addEventListener("fily:apps-changed", refreshApps);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
-    refreshApps();
+    void refreshApps();
   }
 });

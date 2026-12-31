@@ -77,7 +77,7 @@ class UploadList extends LitElement {
         },
       });
       this._items = [...this._items, item];
-      this._start(item);
+      void this._start(item);
     }
   }
 
@@ -97,7 +97,9 @@ class UploadList extends LitElement {
   async _start(item) {
     // Only resume an upload of the same file to the same target; the target is fixed when it is created.
     const { parentId, replace } = item.upload.options.metadata;
-    const previous = (await item.upload.findPreviousUploads()).find(p => p.metadata.parentId === parentId && p.metadata.replace === replace);
+    // Without the browser's storage there is nothing to resume, and the upload starts anew.
+    const previousUploads = await item.upload.findPreviousUploads().catch(() => []);
+    const previous = previousUploads.find(p => p.metadata.parentId === parentId && p.metadata.replace === replace);
     if (previous) {
       item.upload.resumeFromPreviousUpload(previous);
     }
