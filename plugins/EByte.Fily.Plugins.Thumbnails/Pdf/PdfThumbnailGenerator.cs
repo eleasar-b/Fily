@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using EByte.Fily.Contracts.Previews;
 using Microsoft.Extensions.Logging;
@@ -10,6 +11,11 @@ internal sealed class PdfThumbnailGenerator : IThumbnailGenerator
 {
     /// <summary>Larger files get no thumbnail: each is copied to temporary disk space first.</summary>
     public const long MaxFileSize = 100L * 1024 * 1024;
+
+    // A native pointer to GetBlock, taken without unsafe code.
+    private static readonly IntPtr _getBlock = typeof(PdfThumbnailGenerator)
+        .GetMethod(nameof(GetBlock), BindingFlags.Public | BindingFlags.Static)!
+        .MethodHandle.GetFunctionPointer();
 
     private readonly ILogger<PdfThumbnailGenerator> _logger;
     private readonly bool _isAvailable;
@@ -65,23 +71,27 @@ internal sealed class PdfThumbnailGenerator : IThumbnailGenerator
         return ThumbnailEncoder.Encode(rgb);
     }
 
-    private static unsafe byte[]? Render(FileStream file, int maxSize, out int width, out int height)
+    private static byte[]? Render(FileStream file, int maxSize, out int width, out int height)
     {
         width = 0;
         height = 0;
         var fileHandle = GCHandle.Alloc(file);
+        // In native memory: PDFium keeps the pointer until the document is closed below.
+        var fileAccess = Marshal.AllocHGlobal(Marshal.SizeOf<PdfiumFileAccess>());
         try
         {
-            // On the stack: it stays where it is until the document is closed below.
-            var fileAccess = new PdfiumFileAccess
-            {
-                FileLength = (nuint)file.Length,
-                GetBlock = &GetBlock,
-                Parameter = GCHandle.ToIntPtr(fileHandle),
-            };
+            Marshal.StructureToPtr(
+                new PdfiumFileAccess
+                {
+                    FileLength = (nuint)file.Length,
+                    GetBlock = _getBlock,
+                    Parameter = GCHandle.ToIntPtr(fileHandle),
+                },
+                fileAccess,
+                fDeleteOld: false);
             lock (PdfiumNative.Lock)
             {
-                var document = PdfiumNative.LoadCustomDocument(&fileAccess, IntPtr.Zero);
+                var document = PdfiumNative.LoadCustomDocument(fileAccess, IntPtr.Zero);
                 if (document == IntPtr.Zero)
                 {
                     return null;
@@ -122,19 +132,27 @@ internal sealed class PdfThumbnailGenerator : IThumbnailGenerator
         }
         finally
         {
+            Marshal.FreeHGlobal(fileAccess);
             fileHandle.Free();
         }
     }
 
     /// <summary>Reads a block for PDFium; an exception must not reach native code, so failures answer 0.</summary>
+    /// <param name="parameter">The <see cref="GCHandle"/> of the file.</param>
+    /// <param name="position">Where the block starts.</param>
+    /// <param name="buffer">Where the block goes.</param>
+    /// <param name="size">How many bytes.</param>
+    /// <returns>1 on success, else 0.</returns>
     [UnmanagedCallersOnly]
-    private static unsafe int GetBlock(IntPtr parameter, nuint position, byte* buffer, nuint size)
+    public static int GetBlock(IntPtr parameter, nuint position, IntPtr buffer, nuint size)
     {
         try
         {
             var file = (FileStream)GCHandle.FromIntPtr(parameter).Target!;
+            var block = new byte[checked((int)size)];
             file.Position = checked((long)position);
-            file.ReadExactly(new Span<byte>(buffer, checked((int)size)));
+            file.ReadExactly(block);
+            Marshal.Copy(block, 0, buffer, block.Length);
             return 1;
         }
         catch (Exception)

@@ -1,8 +1,4 @@
 <Project Sdk="EByte.Splicer.Sdk">
-  <PropertyGroup>
-    <!-- PDFium reads PDFs through a native callback -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-  </PropertyGroup>
 
   <ItemGroup>
     <!-- libvips and PDFium, with native builds for the image's platforms only; elsewhere the generators stay out -->
