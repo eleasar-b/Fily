@@ -58,7 +58,7 @@ kubectl rollout status deployment/fily --timeout 3m
 jar="$work/cookies"
 curl() { command curl --noproxy '*' -sS -b "$jar" -c "$jar" "$@"; }
 
-status=$(curl --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null -w '%{http_code}' "$base/api/files/folders/root")
+status=$(curl --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null -w '%{http_code}' "$base/api/ebyte.fily.files/folders/root")
 [[ "$status" == 401 ]] || { echo "Without a session the API answered $status, not 401"; exit 1; }
 
 # A page sends the browser to Keycloak; its form posts the password and Keycloak sends the browser
@@ -114,9 +114,9 @@ echo
 (( offset == size )) || { echo "Upload did not finish: offset ${offset:-?} of $size"; exit 1; }
 (( interrupted > 0 )) || { echo "No request was interrupted; the test did not kill the serving pod"; exit 1; }
 
-root=$(curl "$base/api/files/folders/root" | sed -E 's/.*"id":"([^"]+)".*/\1/')
-file=$(curl "$base/api/files/folders/$root/children" | tr '{' '\n' | grep "\"name\":\"$name\"" | sed -E 's/.*"id":"([^"]+)".*/\1/')
-curl "$base/api/files/$file/content" -o "$work/download"
+root=$(curl "$base/api/ebyte.fily.files/folders/root" | sed -E 's/.*"id":"([^"]+)".*/\1/')
+file=$(curl "$base/api/ebyte.fily.files/folders/$root/children" | tr '{' '\n' | grep "\"name\":\"$name\"" | sed -E 's/.*"id":"([^"]+)".*/\1/')
+curl "$base/api/ebyte.fily.files/$file/content" -o "$work/download"
 cmp "$work/file" "$work/download"
 echo "OK: the upload survived killed pods and the file is intact"
 

@@ -18,7 +18,7 @@ addEventListener("storage", e => {
 applyTheme();
 
 SwaggerUIBundle({
-  url: "/api/apidocs/openapi.json",
+  url: "/api/ebyte.fily.apidocs/openapi.json",
   dom_id: "#swagger",
   // No badge from validator.swagger.io: the document stays inside the installation.
   validatorUrl: null,

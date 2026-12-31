@@ -3,7 +3,7 @@
 // the page; the API checks again.
 
 const apiIcon = "M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16";
-const documentUrl = "/api/apidocs/openapi.json";
+const documentUrl = "/api/ebyte.fily.apidocs/openapi.json";
 
 const pageStyles = new CSSStyleSheet();
 pageStyles.replaceSync(`
@@ -31,7 +31,7 @@ class ApiDocsPage extends HTMLElement {
           element("h1", { style: "margin: 0; font-size: 22px; line-height: 28px; font-weight: 600", textContent: "API" }),
           element("p", { className: "fy-help", style: "margin: 4px 0 0", textContent: "The HTTP API of this installation. Requests you try here run as you." })),
         element("a", { className: "fy-btn fy-btn--secondary", style: "text-decoration: none", href: documentUrl, download: "fily-openapi.json", textContent: "Download OpenAPI document" })),
-      element("iframe", { src: "/apps/apidocs/viewer.html", title: "API reference" })));
+      element("iframe", { src: "/apps/ebyte.fily.apidocs/viewer.html", title: "API reference" })));
   }
 }
 

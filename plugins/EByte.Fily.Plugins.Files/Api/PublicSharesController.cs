@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace EByte.Fily.Plugins.Files.Api;
 
 /// <summary>
-/// The HTTP API of share links below <c>/api/files/public/{token}</c>, for anyone who has a link,
+/// The HTTP API of share links below <c>/api/ebyte.fily.files/public/{token}</c>, for anyone who has a link,
 /// without sign-in. A link that does not work answers 404, a missing or wrong password 403. The right
 /// password sets a cookie that holds the unlock ticket, valid for this link only.
 /// </summary>
@@ -57,7 +57,7 @@ public sealed class PublicSharesController : ControllerBase
         Response.Cookies.Append(UnlockCookieName, unlockTicket, new CookieOptions
         {
             // Only this link's API gets it; the ticket inside expires on its own.
-            Path = $"{Request.PathBase}/api/files/public/{token}",
+            Path = $"{Request.PathBase}/api/ebyte.fily.files/public/{token}",
             HttpOnly = true,
             Secure = Request.IsHttps,
             SameSite = SameSiteMode.Lax,

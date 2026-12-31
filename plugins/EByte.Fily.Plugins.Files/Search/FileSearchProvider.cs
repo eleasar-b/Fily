@@ -73,6 +73,6 @@ internal sealed class FileSearchProvider : ISearchProvider
 
         return parentReadable
             ? new SearchResult("file", id, node.Name, detail, FileIcon, $"/files/{node.ParentId}")
-            : new SearchResult("file", id, node.Name, detail, FileIcon, $"/api/files/{id}/content", node.Name);
+            : new SearchResult("file", id, node.Name, detail, FileIcon, $"/api/ebyte.fily.files/{id}/content", node.Name);
     }
 }

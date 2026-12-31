@@ -55,7 +55,11 @@ internal sealed class SettingsLayer : ISettingsLayer
         {
             lock (_sectionsLock)
             {
-                return _sectionsByPlugin.Values.SelectMany(s => s).OrderBy(s => s.PluginKey, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Section, StringComparer.OrdinalIgnoreCase).ToList();
+                return _sectionsByPlugin.Values.SelectMany(s => s)
+                    .OrderBy(s => s.PluginKey == HostKey ? 0 : 1)
+                    .ThenBy(s => s.PluginKey, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(s => s.Section, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
             }
         }
     }

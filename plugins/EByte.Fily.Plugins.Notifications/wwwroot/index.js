@@ -8,7 +8,7 @@ const pageSize = 20;
 const maxPageSize = 100;
 
 function request(path, options) {
-  return window.fily.request(`/api/notifications${path}`, options);
+  return window.fily.request(`/api/ebyte.fily.notifications${path}`, options);
 }
 
 class NotificationBell extends HTMLElement {

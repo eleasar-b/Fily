@@ -11,5 +11,5 @@ internal sealed record ShareLinkResponse(Guid NodeId, string Path, DateTimeOffse
     public string Token => Path["/s/".Length..];
 
     /// <summary>Gets the path of the link's public API.</summary>
-    public string Api => "/api/files/public/" + Token;
+    public string Api => "/api/ebyte.fily.files/public/" + Token;
 }

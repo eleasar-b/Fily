@@ -35,7 +35,7 @@ public sealed class PluginTests : IDisposable
         await TusTestClient.PatchAsync(httpClient, location, 100_000, content[100_000..]);
 
         var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
-        Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+        Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/ebyte.fily.files/{file.Id}/content"));
     }
 
     /// <summary>
@@ -58,9 +58,9 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(50_000, await TusTestClient.HeadOffsetAsync(secondClient, location));
         await TusTestClient.PatchAsync(secondClient, location, 50_000, content[50_000..]);
 
-        var file = Assert.Single((await firstClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{folder.Id}/children"))!);
+        var file = Assert.Single((await firstClient.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{folder.Id}/children"))!);
         Assert.Equal(("data.bin", content.Length), (file.Name, file.Size));
-        Assert.Equal(content, await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+        Assert.Equal(content, await firstClient.GetByteArrayAsync($"/api/ebyte.fily.files/{file.Id}/content"));
     }
 
     /// <summary>Search with PostgreSQL finds what a person may read and nothing else.</summary>
@@ -98,8 +98,8 @@ public sealed class PluginTests : IDisposable
         var location = await TusTestClient.CreateUploadAsync(member, "a.bin", 600, folder.Id);
         await TusTestClient.PatchAsync(member, location, 0, TusTestClient.RandomBytes(600));
         using var notFitting = await owner.SendAsync(TusTestClient.CreateUploadRequest("b.bin", 500, null));
-        var shared = Assert.Single((await member.GetFromJsonAsync<NodeResponse[]>("/api/files/shared"))!);
-        var path = (await member.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{subfolder.Id}/path"))!;
+        var shared = Assert.Single((await member.GetFromJsonAsync<NodeResponse[]>("/api/ebyte.fily.files/shared"))!);
+        var path = (await member.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{subfolder.Id}/path"))!;
         var adminUser = Assert.Single((await admin.GetFromJsonAsync<AdminUserPageResponse>("/api/admin/users"))!.Users, u => u.Id == ownerId);
 
         await ProblemTests.AssertProblemAsync(notFitting, 507, "fily.quota-exceeded");
@@ -129,8 +129,8 @@ public sealed class PluginTests : IDisposable
         await FileOperationTests.UploadAsync(owner, old.Id, "gone.txt", "c"u8.ToArray());
         await FileOperationTests.DeleteAsync(owner, old.Id);
         await ShareLinkTests.SetLinkAsync(member, inner.Id, new { expires = (DateTimeOffset?)null, passwordRequired = false });
-        var recent = (await member.GetFromJsonAsync<RecentFileResponse[]>("/api/files/recent"))!;
-        var links = (await member.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/files/links"))!;
+        var recent = (await member.GetFromJsonAsync<RecentFileResponse[]>("/api/ebyte.fily.files/recent"))!;
+        var links = (await member.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/ebyte.fily.files/links"))!;
 
         Assert.Equal([second.Id, first.Id], recent.Select(r => r.Id));
         Assert.Equal("Team/Inner", recent[1].Location);
@@ -183,16 +183,16 @@ public sealed class PluginTests : IDisposable
         firstVisitor.DefaultRequestHeaders.Add(Fakes.TestAuthenticationHandler.AnonymousHeader, "1");
         secondVisitor.DefaultRequestHeaders.Add(Fakes.TestAuthenticationHandler.AnonymousHeader, "1");
         var folder = await TusTestClient.CreateFolderInRootAsync(owner, "Shared");
-        using var subfolder = await owner.PostAsJsonAsync($"/api/files/folders/{folder.Id}/children", new { name = "Inside" });
+        using var subfolder = await owner.PostAsJsonAsync($"/api/ebyte.fily.files/folders/{folder.Id}/children", new { name = "Inside" });
 
-        using var created = await owner.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { passwordRequired = true, password = "pw" });
+        using var created = await owner.PutAsJsonAsync($"/api/ebyte.fily.files/{folder.Id}/link", new { passwordRequired = true, password = "pw" });
         var link = (await created.Content.ReadFromJsonAsync<ShareLinkResponse>())!;
-        using var changed = await owner.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { expires = DateTimeOffset.UtcNow.AddDays(2), passwordRequired = true });
+        using var changed = await owner.PutAsJsonAsync($"/api/ebyte.fily.files/{folder.Id}/link", new { expires = DateTimeOffset.UtcNow.AddDays(2), passwordRequired = true });
         var changedLink = (await changed.Content.ReadFromJsonAsync<ShareLinkResponse>())!;
         using var unlock = await secondVisitor.PostAsJsonAsync($"{link.Api}/unlock", new { password = "pw" });
         firstVisitor.DefaultRequestHeaders.Add("Cookie", unlock.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
         var share = await firstVisitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
-        var listed = Assert.Single((await owner.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{folder.ParentId}/children"))!, n => n.Id == folder.Id);
+        var listed = Assert.Single((await owner.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{folder.ParentId}/children"))!, n => n.Id == folder.Id);
 
         Assert.Equal((link.Path, true), (changedLink.Path, changedLink.HasPassword));
         Assert.NotNull(changedLink.Expires);
@@ -361,17 +361,17 @@ public sealed class PluginTests : IDisposable
         await FileOperationTests.DeleteAsync(firstClient, deleted.Id);
 
         var copy = await FileOperationTests.CopyAsync(secondClient, top.Id, top.ParentId!.Value);
-        using var overQuota = await secondClient.PostAsJsonAsync($"/api/files/{top.Id}/copy", new { parentId = top.ParentId });
+        using var overQuota = await secondClient.PostAsJsonAsync($"/api/ebyte.fily.files/{top.Id}/copy", new { parentId = top.ParentId });
         var copiedCount = await ExecuteAsync("""
             with recursive tree as (select id from fily_nodes where id = @id union all select n.id from fily_nodes n join tree on n.parent_id = tree.id)
             select count(*) from tree
             """, ("id", copy.Id));
-        var copiedFile = Assert.Single((await firstClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{copy.Id}/children"))!, n => n.Kind == "File");
+        var copiedFile = Assert.Single((await firstClient.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{copy.Id}/children"))!, n => n.Kind == "File");
 
         Assert.Equal("Tree (2)", copy.Name);
         Assert.Equal(1L + 5 + 25 + 1, copiedCount);
         Assert.Equal(System.Net.HttpStatusCode.InsufficientStorage, overQuota.StatusCode);
-        Assert.Equal(await firstClient.GetByteArrayAsync($"/api/files/{file.Id}/content"), await firstClient.GetByteArrayAsync($"/api/files/{copiedFile.Id}/content"));
+        Assert.Equal(await firstClient.GetByteArrayAsync($"/api/ebyte.fily.files/{file.Id}/content"), await firstClient.GetByteArrayAsync($"/api/ebyte.fily.files/{copiedFile.Id}/content"));
     }
 
     /// <summary>
@@ -394,19 +394,19 @@ public sealed class PluginTests : IDisposable
 
         var copy = await FileOperationTests.CopyAsync(secondClient, file.Id, right.Id);
         var moves = await Task.WhenAll(
-            firstClient.PatchAsJsonAsync($"/api/files/{left.Id}", new { parentId = right.Id }),
-            secondClient.PatchAsJsonAsync($"/api/files/{right.Id}", new { parentId = left.Id }));
+            firstClient.PatchAsJsonAsync($"/api/ebyte.fily.files/{left.Id}", new { parentId = right.Id }),
+            secondClient.PatchAsJsonAsync($"/api/ebyte.fily.files/{right.Id}", new { parentId = left.Id }));
         Assert.Single(moves, m => m.StatusCode == System.Net.HttpStatusCode.NoContent);
         Assert.All(moves, m => m.Dispose());
 
         await FileOperationTests.DeleteAsync(firstClient, file.Id);
-        var trashItem = Assert.Single((await secondClient.GetFromJsonAsync<TrashItemResponse[]>("/api/files/trash"))!);
-        using var removed = await secondClient.DeleteAsync($"/api/files/trash/{trashItem.Id}");
+        var trashItem = Assert.Single((await secondClient.GetFromJsonAsync<TrashItemResponse[]>("/api/ebyte.fily.files/trash"))!);
+        using var removed = await secondClient.DeleteAsync($"/api/ebyte.fily.files/trash/{trashItem.Id}");
         manualTimeProvider.Advance(TimeSpan.FromHours(2));
         var storageCleanup = firstPod.Services.GetRequiredService<Storage.StorageCleanup>();
         var keptForTheCopy = await storageCleanup.RunOnceAsync(CancellationToken.None);
         await FileOperationTests.DeleteAsync(secondClient, copy.Id);
-        using var emptied = await firstClient.DeleteAsync("/api/files/trash");
+        using var emptied = await firstClient.DeleteAsync("/api/ebyte.fily.files/trash");
         manualTimeProvider.Advance(TimeSpan.FromHours(2));
         var deleted = await storageCleanup.RunOnceAsync(CancellationToken.None);
 
@@ -442,11 +442,11 @@ public sealed class PluginTests : IDisposable
         var orphanedWhileCopied = await ExecuteAsync(IsOrphaned, ("blobId", sharedBlobId));
         await ReplaceTests.ReplaceAsync(httpClient, copy.Id, "world"u8.ToArray());
         var orphanedAfterwards = await ExecuteAsync(IsOrphaned, ("blobId", sharedBlobId));
-        using var zipResponse = await httpClient.GetAsync($"/api/files/zip?ids={folder.Id}");
+        using var zipResponse = await httpClient.GetAsync($"/api/ebyte.fily.files/zip?ids={folder.Id}");
         await using var zipArchive = new System.IO.Compression.ZipArchive(new MemoryStream(await zipResponse.Content.ReadAsByteArrayAsync()));
 
-        Assert.Equal("hello"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
-        Assert.Equal("world"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{copy.Id}/content"));
+        Assert.Equal("hello"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/ebyte.fily.files/{file.Id}/content"));
+        Assert.Equal("world"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/ebyte.fily.files/{copy.Id}/content"));
         Assert.Equal((0L, 1L), (orphanedWhileCopied, orphanedAfterwards));
         Assert.Equal(["Docs/", "Docs/Sub/", "Docs/Sub/a.txt", "Docs/a.txt"], zipArchive.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
     }

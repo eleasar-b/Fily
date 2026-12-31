@@ -14,7 +14,7 @@ namespace EByte.Fily.Host.Tests;
 /// </summary>
 public sealed class PluginAdminTests : IDisposable
 {
-    private const string EchoKey = "Fily.TestEventEcho";
+    private const string EchoKey = "EByte.Fily.Tests.EventEcho";
     private const string EchoId = "7c3e9a51-2d84-4f6b-a0e7-5b19c8d2f463";
     private const string SettingsId = "5d1f8b3e-7a24-4c69-9e0b-2f6a4c8d1e75";
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
@@ -59,13 +59,13 @@ public sealed class PluginAdminTests : IDisposable
     [Fact]
     public async Task LeavesOutInfrastructurePluginsTheDeploymentSwitchesOff()
     {
-        await using var filyTestServer = Pod(extraSettings: new Dictionary<string, string> { ["Fily:Plugins:Disabled"] = "Fily.S3Blobs" }, extraPlugins: TestPlugins.S3Blobs);
+        await using var filyTestServer = Pod(extraSettings: new Dictionary<string, string> { ["Fily:Plugins:Disabled"] = "EByte.Fily.BlobStore.S3" }, extraPlugins: TestPlugins.S3Blobs);
         using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
 
-        var plugins = await WaitForAsync(admin, p => p.Values.Any(v => v.GetProperty("key").GetString() == "Fily.S3Blobs" && v.GetProperty("instances").GetArrayLength() == 1));
+        var plugins = await WaitForAsync(admin, p => p.Values.Any(v => v.GetProperty("key").GetString() == "EByte.Fily.BlobStore.S3" && v.GetProperty("instances").GetArrayLength() == 1));
 
-        var s3Blobs = plugins.Values.Single(v => v.GetProperty("key").GetString() == "Fily.S3Blobs");
-        Assert.False(IsLoaded(filyTestServer, "Fily.S3Blobs"));
+        var s3Blobs = plugins.Values.Single(v => v.GetProperty("key").GetString() == "EByte.Fily.BlobStore.S3");
+        Assert.False(IsLoaded(filyTestServer, "EByte.Fily.BlobStore.S3"));
         Assert.Equal("Infrastructure", s3Blobs.GetProperty("stage").GetString());
         Assert.False(s3Blobs.GetProperty("loaded").GetBoolean());
         Assert.Equal("--Fily:Plugins:Disabled", s3Blobs.GetProperty("lockedBy").GetString());
@@ -237,7 +237,7 @@ public sealed class PluginAdminTests : IDisposable
         await filyTestServer.PluginStateStore.SetDesiredStateAsync(Guid.Parse(OidcId), false, false, "root", CancellationToken.None);
         using var unloadResponse = await admin.PostAsync($"/api/admin/plugins/{ProbeId}/unload", null);
 
-        Assert.True(IsLoaded(filyTestServer, "Fily.Oidc"));
+        Assert.True(IsLoaded(filyTestServer, "EByte.Fily.SignIn.Oidc"));
         Assert.Equal(HttpStatusCode.Conflict, unloadResponse.StatusCode);
     }
 
@@ -262,7 +262,7 @@ public sealed class PluginAdminTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Conflict, unloadResponse.StatusCode);
         Assert.Contains("only plug-in for Sign-in", plugins[OidcId].GetProperty("unloadBlockedReason").GetString(), StringComparison.Ordinal);
-        Assert.True(IsLoaded(filyTestServer, "Fily.Oidc"));
+        Assert.True(IsLoaded(filyTestServer, "EByte.Fily.SignIn.Oidc"));
     }
 
     /// <inheritdoc />

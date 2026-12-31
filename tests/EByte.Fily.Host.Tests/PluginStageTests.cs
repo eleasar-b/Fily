@@ -26,7 +26,7 @@ public sealed class PluginStageTests : IDisposable
         Assert.Equal(
             [true, false],
             pluginDescriptors.Select(PluginHostExtensions.IsInfrastructure).ToArray());
-        Assert.Equal(["Fily.FileSystemBlobs", "Files"], pluginDescriptors.Select(p => p.Key));
+        Assert.Equal(["EByte.Fily.BlobStore.FileSystem", "EByte.Fily.Files"], pluginDescriptors.Select(p => p.Key));
     }
 
     /// <summary>Without a metadata store, user store, leases, key store and event bus the host stops at start and names them all.</summary>
@@ -60,8 +60,8 @@ public sealed class PluginStageTests : IDisposable
 
         var invalidOperationException = Assert.Throws<InvalidOperationException>(() => filyTestServer.CreateClient());
 
-        Assert.Contains("Fily.FileSystemBlobs", invalidOperationException.Message);
-        Assert.Contains("Fily.S3Blobs", invalidOperationException.Message);
+        Assert.Contains("EByte.Fily.BlobStore.FileSystem", invalidOperationException.Message);
+        Assert.Contains("EByte.Fily.BlobStore.S3", invalidOperationException.Message);
         Assert.Contains("Fily__Roles__Fily__BlobStore", invalidOperationException.Message);
     }
 

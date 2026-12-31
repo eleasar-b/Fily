@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace EByte.Fily.Plugins.Files.Api;
 
 /// <summary>
-/// The HTTP API for folders and files, below <c>/api/files</c>. Every call acts for the signed-in
+/// The HTTP API for folders and files, below <c>/api/ebyte.fily.files</c>. Every call acts for the signed-in
 /// person: folders and files they may not read answer 404, missing rights 403.
 /// </summary>
 [ApiController]

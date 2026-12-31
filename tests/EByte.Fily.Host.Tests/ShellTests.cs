@@ -15,11 +15,11 @@ public sealed class ShellTests
         using var httpClient = filyTestServer.CreateClient();
 
         var apps = await httpClient.GetFromJsonAsync<List<ShellAppResponse>>("/api/shell/apps");
-        using var httpResponseMessage = await httpClient.GetAsync("/apps/files/index.js");
+        using var httpResponseMessage = await httpClient.GetAsync("/apps/ebyte.fily.files/index.js");
 
         var app = Assert.Single(apps!);
-        Assert.Equal("Files", app.Key);
-        Assert.Equal("/apps/files/index.js", app.Entry);
+        Assert.Equal("EByte.Fily.Files", app.Key);
+        Assert.Equal("/apps/ebyte.fily.files/index.js", app.Entry);
         Assert.Equal(HttpStatusCode.OK, httpResponseMessage.StatusCode);
     }
 

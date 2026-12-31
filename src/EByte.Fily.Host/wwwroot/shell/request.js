@@ -2,7 +2,7 @@ import { ApiError } from "./api-error.js";
 
 /**
  * Calls Fily's API and returns the JSON of the answer, or null if it is empty.
- * @param {string} path The full path, such as "/api/files/recent".
+ * @param {string} path The full path, such as "/api/ebyte.fily.files/recent".
  * @param {RequestInit} [options] As for fetch, but `body` is a value that is sent as JSON.
  * @throws {ApiError} When the request fails; an aborted one throws the AbortError of fetch.
  */

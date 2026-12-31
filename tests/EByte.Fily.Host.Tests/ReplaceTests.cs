@@ -24,7 +24,7 @@ public sealed class ReplaceTests
         visitor.DefaultRequestHeaders.Add(TestAuthenticationHandler.AnonymousHeader, "1");
         var file = await FileOperationTests.UploadAsync(httpClient, null, "a.txt", "abc"u8.ToArray());
         var oldBlobId = (await filyTestServer.MetadataStore.GetNodeAsync(file.Id, CancellationToken.None))!.BlobId!;
-        using var linkResponse = await httpClient.PutAsJsonAsync($"/api/files/{file.Id}/link", new { passwordRequired = false });
+        using var linkResponse = await httpClient.PutAsJsonAsync($"/api/ebyte.fily.files/{file.Id}/link", new { passwordRequired = false });
         var link = (await linkResponse.Content.ReadFromJsonAsync<ShareLinkResponse>())!;
 
         await ReplaceAsync(httpClient, file.Id, "hello"u8.ToArray());
@@ -33,7 +33,7 @@ public sealed class ReplaceTests
 
         var replaced = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
         Assert.Equal((file.Id, "a.txt", 5L), (replaced.Id, replaced.Name, replaced.Size));
-        Assert.Equal("hello"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+        Assert.Equal("hello"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/ebyte.fily.files/{file.Id}/content"));
         Assert.Equal("hello"u8.ToArray(), await visitor.GetByteArrayAsync($"{link.Api}/files/{file.Id}/content"));
         Assert.Equal(1, blobCount);
         Assert.False(filyTestServer.BlobStore.Contains(oldBlobId));
@@ -72,7 +72,7 @@ public sealed class ReplaceTests
 
         await ProblemTests.AssertProblemAsync(readOnly, 403, "files.access-needed");
         await ProblemTests.AssertProblemAsync(aFolder, 404, "fily.not-found");
-        Assert.Equal("b"u8.ToArray(), await ada.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+        Assert.Equal("b"u8.ToArray(), await ada.GetByteArrayAsync($"/api/ebyte.fily.files/{file.Id}/content"));
     }
 
     /// <summary>An upload whose file is removed for good before it finishes is discarded with its blob.</summary>
@@ -85,7 +85,7 @@ public sealed class ReplaceTests
         using var created = await httpClient.SendAsync(TusTestClient.CreateUploadRequest("a.txt", 2, null, file.Id));
         var location = created.Headers.Location!.OriginalString;
         await FileOperationTests.DeleteAsync(httpClient, file.Id);
-        using (var emptied = await httpClient.DeleteAsync("/api/files/trash"))
+        using (var emptied = await httpClient.DeleteAsync("/api/ebyte.fily.files/trash"))
         {
             Assert.Equal(HttpStatusCode.NoContent, emptied.StatusCode);
         }

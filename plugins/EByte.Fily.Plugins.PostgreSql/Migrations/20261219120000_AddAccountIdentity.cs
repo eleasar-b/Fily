@@ -39,7 +39,7 @@ public partial class _20261219120000_AddAccountIdentity : Migration
             defaultValue: new DateTimeOffset(new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)));
 
         // Every account so far came from the OpenID Connect plug-in, with the subject as its id there.
-        migrationBuilder.Sql("update fily_users set sign_in_plugin_key = 'Fily.Oidc', last_active = created;");
+        migrationBuilder.Sql("update fily_users set sign_in_plugin_key = 'EByte.Fily.SignIn.Oidc', last_active = created;");
 
         migrationBuilder.CreateIndex(
             name: "IX_fily_users_sign_in_plugin_key_external_id",

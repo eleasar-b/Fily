@@ -25,7 +25,7 @@ public sealed class ShareLinkTests
         var inner = await TusTestClient.CreateFolderAsync(ada, contracts.Id, "Inner");
         await UploadAsync(ada, inner.Id, "nda.txt", "secret");
         await UploadAsync(ada, projects.Id, "outside.txt", "other");
-        var outside = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{projects.Id}/children"))!, n => n.Kind == "File");
+        var outside = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{projects.Id}/children"))!, n => n.Kind == "File");
 
         var link = await SetLinkAsync(ada, contracts.Id, new { expires = (DateTimeOffset?)null, passwordRequired = false });
         var share = await visitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
@@ -35,8 +35,8 @@ public sealed class ShareLinkTests
         var content = await visitor.GetStringAsync($"{link.Api}/files/{file.Id}/content");
         using var above = await visitor.GetAsync($"{link.Api}/folders/{projects.Id}");
         using var outsideFile = await visitor.GetAsync($"{link.Api}/files/{outside.Id}/content");
-        using var withoutLink = await visitor.GetAsync($"/api/files/folders/{contracts.Id}/children");
-        var listed = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{projects.Id}/children"))!, n => n.Id == contracts.Id);
+        using var withoutLink = await visitor.GetAsync($"/api/ebyte.fily.files/folders/{contracts.Id}/children");
+        var listed = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{projects.Id}/children"))!, n => n.Id == contracts.Id);
 
         Assert.Equal(("Contracts", "Ada Lovelace", false), (share!.Node.Name, share.SharedBy, share.Locked));
         Assert.Equal(("Inner", (int?)1), (Assert.Single(top!.Children).Name, top.Children[0].ItemCount));
@@ -58,7 +58,7 @@ public sealed class ShareLinkTests
         using var visitor = CreateVisitor(filyTestServer);
         var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Reports");
         await UploadAsync(ada, folder.Id, "q4.pdf", "q4");
-        var file = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{folder.Id}/children"))!);
+        var file = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{folder.Id}/children"))!);
 
         var link = await SetLinkAsync(ada, file.Id, new { expires = (DateTimeOffset?)null, passwordRequired = false });
         var share = await visitor.GetFromJsonAsync<PublicShareResponse>(link.Api);
@@ -141,7 +141,7 @@ public sealed class ShareLinkTests
         var removed = await SetLinkAsync(ada, second.Id, new { expires = (DateTimeOffset?)null, passwordRequired = false });
 
         // The files plug-in keeps its links as JSON in its own data store.
-        DataCollectionSchema links = new("Files", "links", [new DataIndexSchema("nodeId", DataFieldType.Uuid, true), new DataIndexSchema("createdBy", DataFieldType.Uuid, false)]);
+        DataCollectionSchema links = new("EByte.Fily.Files", "links", [new DataIndexSchema("nodeId", DataFieldType.Uuid, true), new DataIndexSchema("createdBy", DataFieldType.Uuid, false)]);
         var page = await filyTestServer.PluginDataProvider.QueryAsync(
             links, new DataQueryRequest([new DataFilter("nodeId", DataFilterOperator.Equal, [first.Id])], null, false, 1, null), CancellationToken.None);
         var stored = Assert.Single(page.Items);
@@ -149,11 +149,11 @@ public sealed class ShareLinkTests
         body["expires"] = DateTimeOffset.UtcNow.AddSeconds(-1);
         await filyTestServer.PluginDataProvider.WriteAsync([new DataWrite(links, stored.Key, body.ToJsonString(), stored.Version)], CancellationToken.None);
         using var expired = await visitor.GetAsync(expiring.Api);
-        using var remove = await ada.DeleteAsync($"/api/files/{second.Id}/link");
+        using var remove = await ada.DeleteAsync($"/api/ebyte.fily.files/{second.Id}/link");
         using var afterRemove = await visitor.GetAsync(removed.Api);
-        using var noLink = await ada.GetAsync($"/api/files/{second.Id}/link");
-        using var pastExpiry = await ada.PutAsJsonAsync($"/api/files/{second.Id}/link", new { expires = DateTimeOffset.UtcNow.AddMinutes(-1), passwordRequired = false });
-        using var unknown = await visitor.GetAsync("/api/files/public/no-such-token");
+        using var noLink = await ada.GetAsync($"/api/ebyte.fily.files/{second.Id}/link");
+        using var pastExpiry = await ada.PutAsJsonAsync($"/api/ebyte.fily.files/{second.Id}/link", new { expires = DateTimeOffset.UtcNow.AddMinutes(-1), passwordRequired = false });
+        using var unknown = await visitor.GetAsync("/api/ebyte.fily.files/public/no-such-token");
 
         await ProblemTests.AssertProblemAsync(expired, 404, "files.link-not-found");
         Assert.Equal(HttpStatusCode.NoContent, remove.StatusCode);
@@ -176,12 +176,12 @@ public sealed class ShareLinkTests
         var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Shared");
         var link = await SetLinkAsync(ada, folder.Id, new { passwordRequired = false });
 
-        using (var trash = await ada.DeleteAsync($"/api/files/{folder.Id}"))
+        using (var trash = await ada.DeleteAsync($"/api/ebyte.fily.files/{folder.Id}"))
         {
             trash.EnsureSuccessStatusCode();
         }
 
-        using (var restore = await ada.PostAsync($"/api/files/trash/{folder.Id}/restore", null))
+        using (var restore = await ada.PostAsync($"/api/ebyte.fily.files/trash/{folder.Id}/restore", null))
         {
             restore.EnsureSuccessStatusCode();
         }
@@ -189,18 +189,18 @@ public sealed class ShareLinkTests
         using var afterRestore = await visitor.GetAsync(link.Api);
         Assert.Equal(HttpStatusCode.OK, afterRestore.StatusCode);
 
-        using (var trash = await ada.DeleteAsync($"/api/files/{folder.Id}"))
+        using (var trash = await ada.DeleteAsync($"/api/ebyte.fily.files/{folder.Id}"))
         {
             trash.EnsureSuccessStatusCode();
         }
 
-        using (var purge = await ada.DeleteAsync($"/api/files/trash/{folder.Id}"))
+        using (var purge = await ada.DeleteAsync($"/api/ebyte.fily.files/trash/{folder.Id}"))
         {
             purge.EnsureSuccessStatusCode();
         }
 
         Assert.Equal(1, await CountLinksAsync(filyTestServer));
-        Assert.Empty((await ada.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/files/links"))!);
+        Assert.Empty((await ada.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/ebyte.fily.files/links"))!);
         Assert.Equal(0, await CountLinksAsync(filyTestServer));
         using var afterPurge = await visitor.GetAsync(link.Api);
         Assert.Equal(HttpStatusCode.NotFound, afterPurge.StatusCode);
@@ -214,7 +214,7 @@ public sealed class ShareLinkTests
         using var ada = filyTestServer.CreateClient();
         var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Busy");
 
-        var requests = Enumerable.Range(1, 4).Select(i => ada.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { expires = DateTimeOffset.UtcNow.AddDays(i), passwordRequired = false }));
+        var requests = Enumerable.Range(1, 4).Select(i => ada.PutAsJsonAsync($"/api/ebyte.fily.files/{folder.Id}/link", new { expires = DateTimeOffset.UtcNow.AddDays(i), passwordRequired = false }));
         var responses = await Task.WhenAll(requests);
 
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
@@ -238,16 +238,16 @@ public sealed class ShareLinkTests
         using var visitor = CreateVisitor(filyTestServer);
         var bobId = (await AccessTests.GetUserIdAsync(bob)).ToString();
         var folder = await TusTestClient.CreateFolderInRootAsync(ada, "Team");
-        var home = await ada.GetFromJsonAsync<NodeResponse>("/api/files/folders/root");
+        var home = await ada.GetFromJsonAsync<NodeResponse>("/api/ebyte.fily.files/folders/root");
 
         await AccessTests.SetAccessAsync(ada, folder.Id, "User", bobId, "Write");
-        using var withWrite = await bob.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { passwordRequired = false });
+        using var withWrite = await bob.PutAsJsonAsync($"/api/ebyte.fily.files/{folder.Id}/link", new { passwordRequired = false });
         await AccessTests.SetAccessAsync(ada, folder.Id, "User", bobId, "Share");
         var link = await SetLinkAsync(bob, folder.Id, new { passwordRequired = false });
         using var whileShared = await visitor.GetAsync(link.Api);
         await AccessTests.SetAccessAsync(ada, folder.Id, "User", bobId, "Read");
         using var afterDowngrade = await visitor.GetAsync(link.Api);
-        using var homeLink = await ada.PutAsJsonAsync($"/api/files/{home!.Id}/link", new { passwordRequired = false });
+        using var homeLink = await ada.PutAsJsonAsync($"/api/ebyte.fily.files/{home!.Id}/link", new { passwordRequired = false });
 
         Assert.Equal(HttpStatusCode.Forbidden, withWrite.StatusCode);
         Assert.Equal(HttpStatusCode.OK, whileShared.StatusCode);
@@ -271,7 +271,7 @@ public sealed class ShareLinkTests
         var archive = await TusTestClient.CreateFolderAsync(ada, projects.Id, "Archive");
         await TusTestClient.CreateFolderAsync(ada, projects.Id, "Current");
         await UploadAsync(ada, archive.Id, "old.txt", "old");
-        var oldFile = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{archive.Id}/children"))!);
+        var oldFile = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{archive.Id}/children"))!);
         await AccessTests.SetAccessAsync(ada, projects.Id, "User", bobId, "Share");
         await AccessTests.SetAccessAsync(ada, archive.Id, "User", bobId, "Read");
 
@@ -293,7 +293,7 @@ public sealed class ShareLinkTests
         using var visitor = CreateVisitor(filyTestServer);
 
         using var page = await visitor.GetAsync("/s/abc");
-        using var script = await visitor.GetAsync("/apps/files/share.js");
+        using var script = await visitor.GetAsync("/apps/ebyte.fily.files/share.js");
         using var shell = await visitor.GetAsync("/files");
 
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
@@ -304,7 +304,7 @@ public sealed class ShareLinkTests
 
     private static async Task<int> CountLinksAsync(FilyTestServer filyTestServer)
     {
-        DataCollectionSchema links = new("Files", "links", [new DataIndexSchema("nodeId", DataFieldType.Uuid, true), new DataIndexSchema("createdBy", DataFieldType.Uuid, false)]);
+        DataCollectionSchema links = new("EByte.Fily.Files", "links", [new DataIndexSchema("nodeId", DataFieldType.Uuid, true), new DataIndexSchema("createdBy", DataFieldType.Uuid, false)]);
         return (int)await filyTestServer.PluginDataProvider.CountAsync(links, [], CancellationToken.None);
     }
 
@@ -317,7 +317,7 @@ public sealed class ShareLinkTests
 
     internal static async Task<ShareLinkResponse> SetLinkAsync(HttpClient httpClient, Guid nodeId, object settings)
     {
-        using var httpResponseMessage = await httpClient.PutAsJsonAsync($"/api/files/{nodeId}/link", settings);
+        using var httpResponseMessage = await httpClient.PutAsJsonAsync($"/api/ebyte.fily.files/{nodeId}/link", settings);
         Assert.Equal(HttpStatusCode.OK, httpResponseMessage.StatusCode);
         return (await httpResponseMessage.Content.ReadFromJsonAsync<ShareLinkResponse>())!;
     }

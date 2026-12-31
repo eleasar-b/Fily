@@ -23,12 +23,12 @@ public sealed class UnloadTests
         var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
 
         // Every response is disposed: an undisposed TestServer response keeps its request, and so the plug-in, alive.
-        using (var createLink = await httpClient.PutAsJsonAsync($"/api/files/{file.Id}/link", new { passwordRequired = true, password = "pw" }))
+        using (var createLink = await httpClient.PutAsJsonAsync($"/api/ebyte.fily.files/{file.Id}/link", new { passwordRequired = true, password = "pw" }))
         {
             Assert.Equal(HttpStatusCode.OK, createLink.StatusCode);
         }
 
-        var link = (await httpClient.GetFromJsonAsync<ShareLinkResponse>($"/api/files/{file.Id}/link"))!;
+        var link = (await httpClient.GetFromJsonAsync<ShareLinkResponse>($"/api/ebyte.fily.files/{file.Id}/link"))!;
         using (var unlock = await httpClient.PostAsJsonAsync($"{link.Api}/unlock", new { password = "pw" }))
         {
             Assert.Equal(HttpStatusCode.NoContent, unlock.StatusCode);
@@ -36,13 +36,13 @@ public sealed class UnloadTests
 
         // Copy, rename, delete and the trash: the copy goes to the trash and comes back.
         await FileOperationTests.CopyAsync(httpClient, file.Id, file.ParentId!.Value);
-        using (var renamed = await httpClient.PatchAsJsonAsync($"/api/files/{file.Id}", new { name = "b.txt" }))
+        using (var renamed = await httpClient.PatchAsJsonAsync($"/api/ebyte.fily.files/{file.Id}", new { name = "b.txt" }))
         {
             Assert.Equal(HttpStatusCode.NoContent, renamed.StatusCode);
         }
 
         // Errors carry problem types that the plug-in declares; the host must not keep them.
-        using (var badName = await httpClient.PatchAsJsonAsync($"/api/files/{file.Id}", new { name = "a/b" }))
+        using (var badName = await httpClient.PatchAsJsonAsync($"/api/ebyte.fily.files/{file.Id}", new { name = "a/b" }))
         using (var badUpload = await httpClient.SendAsync(TusTestClient.CreateUploadRequest("a/b", 1, null)))
         {
             await ProblemTests.AssertProblemAsync(badName, 400, "fily.invalid-input");
@@ -50,8 +50,8 @@ public sealed class UnloadTests
         }
 
         await FileOperationTests.DeleteAsync(httpClient, file.Id);
-        Assert.Single((await httpClient.GetFromJsonAsync<TrashItemResponse[]>("/api/files/trash"))!);
-        using (var restored = await httpClient.PostAsync($"/api/files/trash/{file.Id}/restore", null))
+        Assert.Single((await httpClient.GetFromJsonAsync<TrashItemResponse[]>("/api/ebyte.fily.files/trash"))!);
+        using (var restored = await httpClient.PostAsync($"/api/ebyte.fily.files/trash/{file.Id}/restore", null))
         {
             Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
         }
@@ -61,10 +61,10 @@ public sealed class UnloadTests
         // The test server finishes a request on this thread, so this method can run on top of the
         // stack frames of the request that just ended; they would keep the plug-in alive.
         await Task.Yield();
-        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Files");
+        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("EByte.Fily.Files");
 
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
-        using var httpResponseMessage = await httpClient.GetAsync("/api/files/folders/root");
+        using var httpResponseMessage = await httpClient.GetAsync("/api/ebyte.fily.files/folders/root");
         Assert.Equal(HttpStatusCode.NotFound, httpResponseMessage.StatusCode);
         Assert.Empty((await httpClient.GetFromJsonAsync<SearchResultResponse[]>("/api/search?q=txt"))!);
     }
@@ -81,16 +81,16 @@ public sealed class UnloadTests
             await using var filyTestServer = new FilyTestServer(pluginDirectory, settings, fakeMetadataAndLeases: false, fakeBlobs: true);
             using var httpClient = TestUsers.CreateClient(filyTestServer, "unload-" + Guid.NewGuid().ToString("N"));
             var folder = await TusTestClient.CreateFolderInRootAsync(httpClient, "Linked");
-            using (var createLink = await httpClient.PutAsJsonAsync($"/api/files/{folder.Id}/link", new { passwordRequired = false }))
+            using (var createLink = await httpClient.PutAsJsonAsync($"/api/ebyte.fily.files/{folder.Id}/link", new { passwordRequired = false }))
             {
                 Assert.Equal(HttpStatusCode.OK, createLink.StatusCode);
             }
 
-            Assert.Single((await httpClient.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/files/links"))!);
-            Assert.Single((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{folder.ParentId}/children"))!);
+            Assert.Single((await httpClient.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/ebyte.fily.files/links"))!);
+            Assert.Single((await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{folder.ParentId}/children"))!);
 
             await Task.Yield();
-            var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Files");
+            var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("EByte.Fily.Files");
 
             Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
         }

@@ -30,7 +30,7 @@ public sealed class S3BlobStoreTests : IDisposable
         await TusTestClient.PatchAsync(httpClient, location, 7 * MiB, content[(7 * MiB)..]);
 
         var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
-        Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+        Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/ebyte.fily.files/{file.Id}/content"));
     }
 
     /// <summary>

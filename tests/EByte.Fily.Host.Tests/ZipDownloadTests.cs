@@ -24,10 +24,10 @@ public sealed class ZipDownloadTests
         var single = await FileOperationTests.UploadAsync(httpClient, null, "c.txt", "ghi"u8.ToArray());
         await FileOperationTests.DeleteAsync(httpClient, deleted.Id);
 
-        var (selection, selectionName) = await GetZipAsync(httpClient, $"/api/files/zip?ids={docs.Id}&ids={single.Id}");
-        var (folder, folderName) = await GetZipAsync(httpClient, $"/api/files/zip?ids={docs.Id}");
-        using var none = await httpClient.GetAsync("/api/files/zip");
-        using var unknown = await httpClient.GetAsync($"/api/files/zip?ids={Guid.NewGuid()}");
+        var (selection, selectionName) = await GetZipAsync(httpClient, $"/api/ebyte.fily.files/zip?ids={docs.Id}&ids={single.Id}");
+        var (folder, folderName) = await GetZipAsync(httpClient, $"/api/ebyte.fily.files/zip?ids={docs.Id}");
+        using var none = await httpClient.GetAsync("/api/ebyte.fily.files/zip");
+        using var unknown = await httpClient.GetAsync($"/api/ebyte.fily.files/zip?ids={Guid.NewGuid()}");
 
         Assert.Equal(["Docs/", "Docs/Empty/", "Docs/Sub/", "Docs/Sub/b.txt", "Docs/a.txt", "c.txt"], selection.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(("abc", "def", "ghi"), (selection["Docs/a.txt"], selection["Docs/Sub/b.txt"], selection["c.txt"]));
@@ -89,7 +89,7 @@ public sealed class ZipDownloadTests
         var zipPath = Path.Combine(Directory.CreateTempSubdirectory("fily-zip64-").FullName, "big.zip");
         try
         {
-            using (var httpResponseMessage = await httpClient.GetAsync($"/api/files/zip?ids={folder.Id}", HttpCompletionOption.ResponseHeadersRead))
+            using (var httpResponseMessage = await httpClient.GetAsync($"/api/ebyte.fily.files/zip?ids={folder.Id}", HttpCompletionOption.ResponseHeadersRead))
             {
                 Assert.Equal(HttpStatusCode.OK, httpResponseMessage.StatusCode);
                 await using var fileStream = File.Create(zipPath);

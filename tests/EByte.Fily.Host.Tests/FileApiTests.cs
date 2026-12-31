@@ -13,11 +13,11 @@ public sealed class FileApiTests
     {
         using var filyTestServer = new FilyTestServer();
         using var httpClient = filyTestServer.CreateClient();
-        var root = await httpClient.GetFromJsonAsync<NodeResponse>("/api/files/folders/root");
+        var root = await httpClient.GetFromJsonAsync<NodeResponse>("/api/ebyte.fily.files/folders/root");
 
-        using var created = await httpClient.PostAsJsonAsync($"/api/files/folders/{root!.Id}/children", new { name = "Photos" });
-        using var duplicate = await httpClient.PostAsJsonAsync($"/api/files/folders/{root.Id}/children", new { name = "photos" });
-        var children = await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{root.Id}/children");
+        using var created = await httpClient.PostAsJsonAsync($"/api/ebyte.fily.files/folders/{root!.Id}/children", new { name = "Photos" });
+        using var duplicate = await httpClient.PostAsJsonAsync($"/api/ebyte.fily.files/folders/{root.Id}/children", new { name = "photos" });
+        var children = await httpClient.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{root.Id}/children");
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         await ProblemTests.AssertProblemAsync(duplicate, 409, "files.name-taken");
@@ -31,10 +31,10 @@ public sealed class FileApiTests
     {
         using var filyTestServer = new FilyTestServer();
         using var httpClient = filyTestServer.CreateClient();
-        var root = await httpClient.GetFromJsonAsync<NodeResponse>("/api/files/folders/root");
+        var root = await httpClient.GetFromJsonAsync<NodeResponse>("/api/ebyte.fily.files/folders/root");
 
-        using var badName = await httpClient.PostAsJsonAsync($"/api/files/folders/{root!.Id}/children", new { name = "a/b" });
-        using var unknown = await httpClient.GetAsync($"/api/files/folders/{Guid.NewGuid()}/children");
+        using var badName = await httpClient.PostAsJsonAsync($"/api/ebyte.fily.files/folders/{root!.Id}/children", new { name = "a/b" });
+        using var unknown = await httpClient.GetAsync($"/api/ebyte.fily.files/folders/{Guid.NewGuid()}/children");
 
         var fieldProblem = Assert.Single((await ProblemTests.AssertProblemAsync(badName, 400, "fily.invalid-input")).GetProperty("errors").EnumerateArray());
         Assert.Equal(("name", "files.name-characters"), (fieldProblem.GetProperty("field").GetString(), fieldProblem.GetProperty("code").GetString()));

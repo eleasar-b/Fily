@@ -133,7 +133,7 @@ public sealed class OidcPluginTests : IDisposable
         // The plug-in brings its own OpenID Connect assembly, so its options type comes from the provider's constructor.
         var pluginHost = filyTestServer.Services.GetRequiredService<PluginHost>();
         var optionsMonitorType = pluginHost.GetService<ISignInProvider>()!.GetType().GetConstructors().Single().GetParameters()[0].ParameterType;
-        var optionsMonitor = pluginHost.GetPluginServices("Fily.Oidc").GetRequiredService(optionsMonitorType);
+        var optionsMonitor = pluginHost.GetPluginServices("EByte.Fily.SignIn.Oidc").GetRequiredService(optionsMonitorType);
         var openIdConnectOptions = (RemoteAuthenticationOptions)optionsMonitorType.GetMethod("Get")!.Invoke(optionsMonitor, ["Fily.Oidc"])!;
         List<Claim> claims = [new Claim("sub", "ada"), new Claim("preferred_username", "ada.l")];
         if (name is not null)
@@ -183,7 +183,7 @@ public sealed class OidcPluginTests : IDisposable
 
         // Leave the stack frames of the last request, which the test server ran on this thread.
         await Task.Yield();
-        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Fily.Oidc");
+        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("EByte.Fily.SignIn.Oidc");
 
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
     }

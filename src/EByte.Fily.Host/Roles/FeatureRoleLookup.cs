@@ -56,7 +56,7 @@ internal sealed class FeatureRoleLookup
     /// host itself registers, as tests do.
     /// </summary>
     /// <param name="service">The service.</param>
-    /// <returns>The key, such as <c>Fily.Oidc</c>.</returns>
+    /// <returns>The key, such as <c>EByte.Fily.SignIn.Oidc</c>.</returns>
     public static string PluginKeyOf(object service)
     {
         var assembly = service.GetType().Assembly;

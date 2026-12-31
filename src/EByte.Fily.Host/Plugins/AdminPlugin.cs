@@ -4,7 +4,7 @@ namespace EByte.Fily.Host.Plugins;
 
 /// <summary>An installed plug-in as the plug-ins page shows it.</summary>
 /// <param name="Id">The plug-in's id, which stays the same across versions.</param>
-/// <param name="Key">The plug-in's programming key, such as <c>Fily.Files</c>.</param>
+/// <param name="Key">The plug-in's programming key, such as <c>EByte.Fily.Files</c>.</param>
 /// <param name="Name">The plug-in's display name.</param>
 /// <param name="Version">The plug-in's version, if it has one.</param>
 /// <param name="Authors">Who made the plug-in, if it says.</param>

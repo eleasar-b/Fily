@@ -1,7 +1,7 @@
-// Calls to the Files plug-in's API below /api/files.
+// Calls to the Files plug-in's API below /api/ebyte.fily.files.
 
 async function request(path, options) {
-  return window.fily.request(path.startsWith("/api/") ? path : `/api/files${path}`, options);
+  return window.fily.request(path.startsWith("/api/") ? path : `/api/ebyte.fily.files${path}`, options);
 }
 
 export function getRoot() {
@@ -69,12 +69,12 @@ export function emptyTrash() {
 }
 
 export function contentUrl(fileId) {
-  return `/api/files/${fileId}/content`;
+  return `/api/ebyte.fily.files/${fileId}/content`;
 }
 
 /** One ZIP archive of folders and files, streamed by the server. */
 export function zipUrl(nodeIds) {
-  return `/api/files/zip?${nodeIds.map(id => `ids=${id}`).join("&")}`;
+  return `/api/ebyte.fily.files/zip?${nodeIds.map(id => `ids=${id}`).join("&")}`;
 }
 
 /** The folder and the folders above it that the person may read, highest first. */

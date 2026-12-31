@@ -41,7 +41,7 @@ public sealed class NotificationTests : IDisposable
         await AccessTests.SetAccessAsync(ada, folder.Id, "User", bobId, "Write");
         Assert.Equal(0, await CountUnreadAsync(bob));
 
-        using var removed = await ada.DeleteAsync($"/api/files/{folder.Id}/access?principalKind=User&principalId={bobId}");
+        using var removed = await ada.DeleteAsync($"/api/ebyte.fily.files/{folder.Id}/access?principalKind=User&principalId={bobId}");
         Assert.True(removed.IsSuccessStatusCode);
         await AccessTests.SetAccessAsync(ada, folder.Id, "User", bobId, "Write");
         Assert.False(Assert.Single(await GetAsync(bob)).IsRead);
@@ -122,7 +122,7 @@ public sealed class NotificationTests : IDisposable
         manualTimeProvider.Advance(TimeSpan.FromDays(2));
         await NotifyAsync(filyTestServer, bobId, "new");
         manualTimeProvider.Advance(TimeSpan.FromDays(89));
-        filyTestServer.Services.GetRequiredService<PluginHost>().Reload("Notifications");
+        filyTestServer.Services.GetRequiredService<PluginHost>().Reload("EByte.Fily.Notifications");
 
         // The cleanup runs in the background when the plug-in starts.
         var notifications = await GetAsync(bob);
@@ -253,8 +253,8 @@ public sealed class NotificationTests : IDisposable
             await NotifyAsync(filyTestServer, bobId, detail);
         }
 
-        var firstPage = (await bob.GetFromJsonAsync<NotificationPageResponse>("/api/notifications?limit=2"))!;
-        var secondPage = (await bob.GetFromJsonAsync<NotificationPageResponse>($"/api/notifications?limit=2&cursor={Uri.EscapeDataString(firstPage.NextCursor!)}"))!;
+        var firstPage = (await bob.GetFromJsonAsync<NotificationPageResponse>("/api/ebyte.fily.notifications?limit=2"))!;
+        var secondPage = (await bob.GetFromJsonAsync<NotificationPageResponse>($"/api/ebyte.fily.notifications?limit=2&cursor={Uri.EscapeDataString(firstPage.NextCursor!)}"))!;
         Assert.Equal(["three", "two"], firstPage.Items.Select(n => n.Detail));
         Assert.Equal("one", Assert.Single(secondPage.Items).Detail);
         Assert.Null(secondPage.NextCursor);
@@ -267,7 +267,7 @@ public sealed class NotificationTests : IDisposable
 
         foreach (var query in new[] { "limit=0", "limit=101", "cursor=nonsense" })
         {
-            using var httpResponseMessage = await bob.GetAsync($"/api/notifications?{query}");
+            using var httpResponseMessage = await bob.GetAsync($"/api/ebyte.fily.notifications?{query}");
             Assert.Equal(HttpStatusCode.BadRequest, httpResponseMessage.StatusCode);
         }
 
@@ -301,8 +301,8 @@ public sealed class NotificationTests : IDisposable
 
         await DeleteAsync(bob);
         var bigFile = (await TusTestClient.GetRootChildrenAsync(bob)).Single(n => n.Name == "a.bin");
-        using var trashed = await bob.DeleteAsync($"/api/files/{bigFile.Id}");
-        using var removed = await bob.DeleteAsync($"/api/files/trash/{bigFile.Id}");
+        using var trashed = await bob.DeleteAsync($"/api/ebyte.fily.files/{bigFile.Id}");
+        using var removed = await bob.DeleteAsync($"/api/ebyte.fily.files/trash/{bigFile.Id}");
         Assert.True(removed.IsSuccessStatusCode);
         Assert.Empty(await GetAsync(bob));
         await UploadAsync(bob, "e.bin", 850);
@@ -322,29 +322,29 @@ public sealed class NotificationTests : IDisposable
 
     private static async Task<NotificationResponse[]> GetAsync(HttpClient httpClient)
     {
-        return (await httpClient.GetFromJsonAsync<NotificationPageResponse>("/api/notifications"))!.Items;
+        return (await httpClient.GetFromJsonAsync<NotificationPageResponse>("/api/ebyte.fily.notifications"))!.Items;
     }
 
     private static async Task<int> CountUnreadAsync(HttpClient httpClient)
     {
-        return (await httpClient.GetFromJsonAsync<JsonElement>("/api/notifications/unread-count")).GetProperty("count").GetInt32();
+        return (await httpClient.GetFromJsonAsync<JsonElement>("/api/ebyte.fily.notifications/unread-count")).GetProperty("count").GetInt32();
     }
 
     private static async Task MarkAsReadAsync(HttpClient httpClient, params string[] ids)
     {
-        using var httpResponseMessage = await httpClient.PostAsJsonAsync("/api/notifications/read", new { ids = ids.Length > 0 ? ids : null });
+        using var httpResponseMessage = await httpClient.PostAsJsonAsync("/api/ebyte.fily.notifications/read", new { ids = ids.Length > 0 ? ids : null });
         Assert.Equal(HttpStatusCode.NoContent, httpResponseMessage.StatusCode);
     }
 
     private static async Task DeleteAsync(HttpClient httpClient, string? id = null)
     {
-        using var httpResponseMessage = await httpClient.DeleteAsync("/api/notifications" + (id is null ? null : "/" + Uri.EscapeDataString(id)));
+        using var httpResponseMessage = await httpClient.DeleteAsync("/api/ebyte.fily.notifications" + (id is null ? null : "/" + Uri.EscapeDataString(id)));
         Assert.Equal(HttpStatusCode.NoContent, httpResponseMessage.StatusCode);
     }
 
     private static void AssertUnloads(FilyTestServer filyTestServer)
     {
-        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Notifications");
+        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("EByte.Fily.Notifications");
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
     }
 

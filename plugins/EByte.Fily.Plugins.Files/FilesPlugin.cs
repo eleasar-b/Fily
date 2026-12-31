@@ -13,12 +13,12 @@ using EByte.Splicer;
 using EByte.Splicer.AspNetCore;
 using Microsoft.Extensions.DependencyInjection;
 
-[assembly: SplicerPlugin("3e9a7c51-0d2b-4f86-b4e1-6a8c2d5f9b03", "Files", DisplayName = "Files")]
+[assembly: SplicerPlugin("3e9a7c51-0d2b-4f86-b4e1-6a8c2d5f9b03", "EByte.Fily.Files", DisplayName = "Files")]
 [assembly: SplicerWebPlugin(FrontendEntry = "index.js")]
 
 namespace EByte.Fily.Plugins.Files;
 
-/// <summary>The file tree: folders, files, the trash, share links, their HTTP API below <c>/api/files</c>, and the files that uploads become.</summary>
+/// <summary>The file tree: folders, files, the trash, share links, their HTTP API below <c>/api/ebyte.fily.files</c>, and the files that uploads become.</summary>
 public sealed class FilesPlugin : IPlugin
 {
     /// <inheritdoc />

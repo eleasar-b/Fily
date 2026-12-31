@@ -32,7 +32,7 @@ public sealed class OverviewPageTests
         await UploadAsync(ada, old.Id, "deleted.txt", manualTimeProvider);
         await FileOperationTests.DeleteAsync(ada, old.Id);
 
-        var recent = (await ada.GetFromJsonAsync<RecentFileResponse[]>("/api/files/recent"))!;
+        var recent = (await ada.GetFromJsonAsync<RecentFileResponse[]>("/api/ebyte.fily.files/recent"))!;
 
         Assert.Equal([minutes.Id, notes.Id, plan.Id], recent.Select(r => r.Id));
         Assert.Equal((sub.Id, "Team/Sub"), (recent[0].FolderId, recent[0].Location));
@@ -65,10 +65,10 @@ public sealed class OverviewPageTests
         manualTimeProvider.Advance(TimeSpan.FromMinutes(1));
         await ShareLinkTests.SetLinkAsync(ada, team.Id, linkNone);
         await ShareLinkTests.SetLinkAsync(bob, bobsOwn.Id, linkNone);
-        var before = (await ada.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/files/links"))!;
+        var before = (await ada.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/ebyte.fily.files/links"))!;
         await FileOperationTests.DeleteAsync(ada, report.Id);
         await AccessTests.SetAccessAsync(bob, team.Id, "User", adaId.ToString(), "Read");
-        var after = (await ada.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/files/links"))!;
+        var after = (await ada.GetFromJsonAsync<ShareLinkOverviewResponse[]>("/api/ebyte.fily.files/links"))!;
 
         Assert.Equal([team.Id, report.Id, projects.Id], before.Select(l => l.NodeId));
         Assert.Equal((null, ""), (before[0].FolderId, before[0].Location));

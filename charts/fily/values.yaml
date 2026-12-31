@@ -92,8 +92,8 @@ users:
 trash:
   retentionDays: 30
 
-# Plug-ins to switch off on every pod, by key, such as [Fily.WebDav]. The plug-ins page shows them
-# as switched off by the deployment, and administrators cannot load them. Infrastructure plug-ins
+# Plug-ins to switch off on every pod, by key, such as [EByte.Fily.WebDav]. The plug-ins page shows
+# them as switched off by the deployment, and administrators cannot load them. Infrastructure plug-ins
 # cannot be switched off.
 plugins:
   disabled: []

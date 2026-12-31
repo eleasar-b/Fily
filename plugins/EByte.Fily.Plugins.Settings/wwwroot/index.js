@@ -38,7 +38,7 @@ class SettingsPage extends HTMLElement {
 
   async _load() {
     try {
-      this._render(await window.fily.request("/api/settings"));
+      this._render(await window.fily.request("/api/ebyte.fily.settings"));
     } catch (error) {
       this.shadowRoot.replaceChildren(element("p", { className: "fy-help", role: "alert", textContent: error.message }));
     }
@@ -86,7 +86,7 @@ class SettingsPage extends HTMLElement {
     const panel = new SectionPanel(section, async fetchAgain => {
       let fresh = section;
       if (fetchAgain) {
-        const sections = await window.fily.request("/api/settings").catch(() => []);
+        const sections = await window.fily.request("/api/ebyte.fily.settings").catch(() => []);
         fresh = sections.find(s => s.section === section.section) ?? section;
       }
       panel.element.replaceWith(this._panel(fresh).element);
@@ -320,7 +320,7 @@ class SectionPanel {
       return !(value === "" && this.section.settings.find(f => f.key === key)?.isSecret);
     }));
     try {
-      await window.fily.request(`/api/settings/${encodeURIComponent(this.section.section)}`, { method: "PUT", body: { values } });
+      await window.fily.request(`/api/ebyte.fily.settings/${encodeURIComponent(this.section.section)}`, { method: "PUT", body: { values } });
     } catch (error) {
       this._saving = false;
       // A rule over several settings comes once per setting: together again, editing one of them clears it under all.

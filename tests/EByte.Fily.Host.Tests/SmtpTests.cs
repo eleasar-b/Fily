@@ -15,7 +15,7 @@ namespace EByte.Fily.Host.Tests;
 /// <summary>The SMTP plug-in: when mail is ready, what reaches the mail server, the test mail, and that it can be unloaded.</summary>
 public sealed class SmtpTests : IDisposable
 {
-    private const string TestMailPath = "/api/smtp/mail/test";
+    private const string TestMailPath = "/api/ebyte.fily.mail.smtp/mail/test";
 
     private readonly string _workDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
 
@@ -60,7 +60,7 @@ public sealed class SmtpTests : IDisposable
         Assert.Contains(lines, l => l.StartsWith("Message-", StringComparison.OrdinalIgnoreCase) && l.EndsWith("@example.org>", StringComparison.Ordinal));
 
         await Task.Yield();
-        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Smtp");
+        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("EByte.Fily.Mail.Smtp");
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
     }
 
@@ -110,7 +110,7 @@ public sealed class SmtpTests : IDisposable
             ["Fily:Smtp:Host", "Fily:Smtp:SenderAddress", "Fily:Smtp:UserName", "Fily:Smtp:Password"],
             JsonDocument.Parse(problem).RootElement.GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("field").GetString()));
         Assert.False(IsReady(filyTestServer));
-        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
+        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/ebyte.fily.settings");
         var section = sections.EnumerateArray().Single(s => s.GetProperty("section").GetString() == "Fily:Smtp");
         Assert.Equal("true", section.GetProperty("settings").EnumerateArray().Single(f => f.GetProperty("key").GetString() == "Fily:Smtp:CheckCertificateRevocation").GetProperty("defaultValue").GetString());
         Assert.Equal(TestMailPath, section.GetProperty("action").GetProperty("path").GetString());
@@ -170,7 +170,7 @@ public sealed class SmtpTests : IDisposable
 
     private static async Task<string> SaveAsync(HttpClient admin, HttpStatusCode expected, Dictionary<string, string?> values)
     {
-        using var httpResponseMessage = await admin.PutAsJsonAsync("/api/settings/Fily:Smtp", new { values });
+        using var httpResponseMessage = await admin.PutAsJsonAsync("/api/ebyte.fily.settings/Fily:Smtp", new { values });
         var body = await httpResponseMessage.Content.ReadAsStringAsync();
         Assert.True(httpResponseMessage.StatusCode == expected, body);
         return body;

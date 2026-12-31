@@ -13,7 +13,7 @@ public sealed class IdentityTests
     /// <param name="method">The HTTP method.</param>
     /// <param name="path">The requested path.</param>
     [Theory]
-    [InlineData("GET", "/api/files/folders/root")]
+    [InlineData("GET", "/api/ebyte.fily.files/folders/root")]
     [InlineData("GET", "/api/shell/apps")]
     [InlineData("GET", "/api/me")]
     [InlineData("POST", "/api/uploads")]

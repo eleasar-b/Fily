@@ -65,10 +65,10 @@ public sealed class SearchTests
         await TusTestClient.PatchAsync(ada, location, 0, "abc"u8.ToArray());
         var single = await TusTestClient.CreateUploadAsync(ada, $"Single {unique}.txt", 3, projects.Id);
         await TusTestClient.PatchAsync(ada, single, 0, "abc"u8.ToArray());
-        var singleFile = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/files/folders/{projects.Id}/children"))!, n => n.Kind == "File");
+        var singleFile = Assert.Single((await ada.GetFromJsonAsync<NodeResponse[]>($"/api/ebyte.fily.files/folders/{projects.Id}/children"))!, n => n.Kind == "File");
         await AccessTests.SetAccessAsync(ada, inner.Id, "Group", "team-" + unique, "Read");
         await AccessTests.SetAccessAsync(ada, singleFile.Id, "Group", "team-" + unique, "Read");
-        using (var trashed = await ada.DeleteAsync($"/api/files/{old.Id}"))
+        using (var trashed = await ada.DeleteAsync($"/api/ebyte.fily.files/{old.Id}"))
         {
             Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
         }
@@ -90,7 +90,7 @@ public sealed class SearchTests
             [
                 ($"Inner {unique}", $"Shared with me", $"/files/{inner.Id}", (string?)null),
                 ($"Report {unique} 100%.txt", $"Shared with me/Inner {unique}", $"/files/{inner.Id}", null),
-                ($"Single {unique}.txt", "Shared with me", $"/api/files/{singleFile.Id}/content", $"Single {unique}.txt"),
+                ($"Single {unique}.txt", "Shared with me", $"/api/ebyte.fily.files/{singleFile.Id}/content", $"Single {unique}.txt"),
             ],
             bobFound.Select(s => (s.Title, s.Detail, s.Url, s.DownloadName)));
         Assert.Empty(wildcard);
