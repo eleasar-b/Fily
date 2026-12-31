@@ -11,7 +11,9 @@ export function fileIcon(file, thumbnailUrl) {
   if (!file.hasThumbnail) {
     return html`<span class="fy-thumb">${icon(fileTypeIcon(file.name))}</span>`;
   }
-  // Inline styles: the name cell's CSS would win over the hidden attribute.
+  // Inline styles: the name cell's CSS would win over the hidden attribute. Lit reuses the img for new
+  // content, so a load after an error shows it again.
   return html`<span class="fy-thumb"><img alt="" loading="lazy" src="${thumbnailUrl(file.id)}?v=${encodeURIComponent(file.modified ?? "")}"
+    @load=${e => { e.target.style.display = ""; e.target.nextElementSibling.style.display = "none"; }}
     @error=${e => { e.target.style.display = "none"; e.target.nextElementSibling.style.display = ""; }}><span style="display: none">${icon(fileTypeIcon(file.name))}</span></span>`;
 }
