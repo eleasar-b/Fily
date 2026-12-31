@@ -219,7 +219,7 @@ The image holds both blob store plug-ins; `Fily:Roles:Fily:BlobStore` (the chart
 
 The S3 plug-in (`Fily:S3Blobs:*`, chart `blobs.s3.*`) needs an existing bucket. Without
 `AccessKey` and `SecretKey` it uses the AWS SDK's default credentials, such as IAM roles for
-service accounts. An upload is an S3 multipart upload straight into the blob's key
+service accounts (chart `serviceAccountName`). An upload is an S3 multipart upload straight into the blob's key
 `blobs/<id>`. S3 parts are at least 5 MiB, but a tus request can end anywhere, so the bytes after
 the last full part wait in a tail object `uploads/<id>/tail-<part>` until the next request fills
 the part. Nothing lives on a pod, so any pod can continue any upload, also after a pod died
