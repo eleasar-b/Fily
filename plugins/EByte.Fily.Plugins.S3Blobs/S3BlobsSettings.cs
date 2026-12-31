@@ -1,6 +1,8 @@
 using Amazon;
 using Amazon.Runtime;
+using Amazon.RuntimeDependencies;
 using Amazon.S3;
+using Amazon.SecurityToken;
 using Microsoft.Extensions.Configuration;
 
 namespace EByte.Fily.Plugins.S3Blobs;
@@ -47,6 +49,9 @@ internal sealed class S3BlobsSettings
 
         var serviceUrl = s3BlobsOptions.ServiceUrl;
         var region = s3BlobsOptions.Region;
+
+        // For every client of the SDK, not only the S3 client: the default credentials can come from AWS STS.
+        AWSConfigs.HttpClientFactory = s3BlobsOptions.CheckCertificateRevocation ? new RevocationCheckingHttpClientFactory() : null;
         var amazonS3Config = new AmazonS3Config
         {
             // S3-compatible servers (MinIO, Ceph, SeaweedFS, Garage) mostly lack virtual-host buckets
@@ -55,11 +60,6 @@ internal sealed class S3BlobsSettings
             RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
             ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
         };
-        if (s3BlobsOptions.CheckCertificateRevocation)
-        {
-            amazonS3Config.HttpClientFactory = new RevocationCheckingHttpClientFactory();
-        }
-
         if (!string.IsNullOrWhiteSpace(serviceUrl))
         {
             amazonS3Config.ServiceURL = serviceUrl;
@@ -70,6 +70,8 @@ internal sealed class S3BlobsSettings
             amazonS3Config.RegionEndpoint = RegionEndpoint.GetBySystemName(region);
         }
 
+        // The SDK trades a service account's token for keys (IRSA) with this client; its own search for the assembly fails inside a plug-in.
+        GlobalRuntimeDependencyRegistry.Instance.RegisterSecurityTokenServiceClient(CreateSecurityTokenServiceClient);
         var accessKey = s3BlobsOptions.AccessKey;
         // Without keys the SDK's default chain applies: environment, web identity (IRSA), instance profile.
         var amazonS3Client = string.IsNullOrWhiteSpace(accessKey)
@@ -77,5 +79,10 @@ internal sealed class S3BlobsSettings
             : new AmazonS3Client(new BasicAWSCredentials(accessKey, s3BlobsOptions.SecretKey), amazonS3Config);
         var settings = new S3BlobsSettings { Bucket = bucket, KeyPrefix = s3BlobsOptions.KeyPrefix, PartSize = partSizeMiB * 1024 * 1024 };
         return (settings, amazonS3Client);
+    }
+
+    private static object CreateSecurityTokenServiceClient(CreateInstanceContext createInstanceContext)
+    {
+        return new AmazonSecurityTokenServiceClient(new AnonymousAWSCredentials(), createInstanceContext.SecurityTokenServiceClientContextData.Region);
     }
 }

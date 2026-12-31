@@ -8,8 +8,8 @@ using Microsoft.AspNetCore.Http;
 namespace EByte.Fily.Host.Tests.Fakes;
 
 /// <summary>
-/// An HTTPS server on a free local port that answers every request with an empty object list. A certificate authority of its own
-/// signed its certificate, which names no revocation list, so nobody can tell whether it is revoked.
+/// An HTTPS server on a free local port that is both S3 with an empty bucket and AWS STS, which trades a service account's token
+/// for the access key <c>role-key</c>. A certificate authority of its own signed its certificate, which names no revocation list, so nobody can tell whether it is revoked.
 /// </summary>
 internal sealed class FakeS3TlsServer : IAsyncDisposable
 {
@@ -18,8 +18,12 @@ internal sealed class FakeS3TlsServer : IAsyncDisposable
     private FakeS3TlsServer(WebApplication webApplication, string authorityPem)
     {
         _webApplication = webApplication;
+        _webApplication.Run(AnswerAsync);
         AuthorityPem = authorityPem;
     }
+
+    /// <summary>Gets the authorization header of the last request to S3.</summary>
+    public string? Authorization { get; private set; }
 
     /// <summary>Gets the certificate of the authority as PEM.</summary>
     public string AuthorityPem { get; }
@@ -50,9 +54,9 @@ internal sealed class FakeS3TlsServer : IAsyncDisposable
         webApplicationBuilder.WebHost.UseKestrelHttpsConfiguration();
         webApplicationBuilder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, 0, l => l.UseHttps(serverCertificate)));
         var webApplication = webApplicationBuilder.Build();
-        webApplication.Run(AnswerAsync);
+        var fakeS3TlsServer = new FakeS3TlsServer(webApplication, authorityCertificate.ExportCertificatePem());
         await webApplication.StartAsync();
-        return new FakeS3TlsServer(webApplication, authorityCertificate.ExportCertificatePem());
+        return fakeS3TlsServer;
     }
 
     /// <inheritdoc />
@@ -61,8 +65,25 @@ internal sealed class FakeS3TlsServer : IAsyncDisposable
         return _webApplication.DisposeAsync();
     }
 
-    private static Task AnswerAsync(HttpContext httpContext)
+    private Task AnswerAsync(HttpContext httpContext)
     {
-        return httpContext.Response.WriteAsync("<ListBucketResult/>");
+        if (httpContext.Request.Method != HttpMethods.Post)
+        {
+            Authorization = httpContext.Request.Headers.Authorization;
+            return httpContext.Response.WriteAsync("<ListBucketResult/>");
+        }
+
+        return httpContext.Response.WriteAsync($"""
+            <AssumeRoleWithWebIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">
+              <AssumeRoleWithWebIdentityResult>
+                <Credentials>
+                  <AccessKeyId>role-key</AccessKeyId>
+                  <SecretAccessKey>role-secret</SecretAccessKey>
+                  <SessionToken>role-session</SessionToken>
+                  <Expiration>{DateTime.UtcNow.AddHours(1):yyyy-MM-ddTHH:mm:ssZ}</Expiration>
+                </Credentials>
+              </AssumeRoleWithWebIdentityResult>
+            </AssumeRoleWithWebIdentityResponse>
+            """);
     }
 }
