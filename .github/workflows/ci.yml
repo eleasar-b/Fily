@@ -104,7 +104,9 @@ jobs:
       # Services cannot take arguments, so the S3-compatible server starts here
       - name: Start SeaweedFS (S3)
         run: |
-          docker run -d --name seaweedfs -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=fily -e AWS_SECRET_ACCESS_KEY="$GITHUB_RUN_ID" \
+          secret=$(openssl rand -hex 16)
+          echo "S3_SECRET=$secret" >> "$GITHUB_ENV"
+          docker run -d --name seaweedfs -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=fily -e AWS_SECRET_ACCESS_KEY="$secret" \
             chrislusf/seaweedfs:4.57 mini -dir=/data -bucket=fily
           for attempt in $(seq 1 30); do curl -s -o /dev/null http://localhost:8333 && break; sleep 2; done
 
@@ -112,7 +114,7 @@ jobs:
         run: dotnet test -c Release --collect:"XPlat Code Coverage" --results-directory coverage
         env:
           FILY_TEST_POSTGRES: Host=localhost;Username=fily;Password=fily;Database=fily
-          FILY_TEST_S3: http://fily:${{ github.run_id }}@localhost:8333/fily
+          FILY_TEST_S3: http://fily:${{ env.S3_SECRET }}@localhost:8333/fily
 
       # Coverage of the host and the contracts (plug-ins load from artifacts/plugins and are not
       # instrumented), shown on the run's summary page
