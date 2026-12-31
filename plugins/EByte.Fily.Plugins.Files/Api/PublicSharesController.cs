@@ -103,7 +103,7 @@ public sealed class PublicSharesController : ControllerBase
     /// <returns>The thumbnail, or 404 if no generator can make one.</returns>
     [HttpGet("files/{fileId:guid}/thumbnail")]
     [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
-    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.LinkNotFound), nameof(FilesProblems.PasswordRequired), nameof(FilesProblems.NoThumbnail))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.LinkNotFound), nameof(FilesProblems.PasswordRequired), nameof(FilesProblems.NoThumbnail), nameof(FilesProblems.ThumbnailBusy))]
     public async Task<IActionResult> GetThumbnail(string token, Guid fileId, CancellationToken cancellationToken)
     {
         var file = await _publicShareService.GetFileAsync(token, fileId, UnlockTicket, cancellationToken);

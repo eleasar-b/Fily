@@ -1,5 +1,6 @@
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Previews;
+using EByte.Fily.Contracts.Problems;
 using EByte.Fily.Contracts.Storage;
 using EByte.Splicer;
 using Microsoft.Extensions.Logging;
@@ -27,6 +28,9 @@ public sealed class ThumbnailService : IDisposable
     private readonly IExtensions<IThumbnailGenerator> _thumbnailGenerators;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ThumbnailService> _logger;
+    // A request waits at most this long for a free slot, so thumbnails cannot take up all of a browser's connections.
+    private static readonly TimeSpan _requestWait = TimeSpan.FromSeconds(5);
+
     // Generating takes CPU and memory: at most two per pod at a time.
     private readonly SemaphoreSlim _semaphore = new(2);
     private readonly CancellationTokenSource _stopping = new();
@@ -67,7 +71,7 @@ public sealed class ThumbnailService : IDisposable
     {
         try
         {
-            await GetOrCreateAsync(file, _stopping.Token);
+            await GetOrCreateAsync(file, Timeout.InfiniteTimeSpan, _stopping.Token);
         }
         catch (Exception ex) when (!_stopping.IsCancellationRequested)
         {
@@ -79,9 +83,10 @@ public sealed class ThumbnailService : IDisposable
     /// <param name="file">The file.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The thumbnail and its content type, or null if the file has none; the caller disposes the stream.</returns>
+    /// <exception cref="ProblemException">Too many thumbnails are being made on this pod to make this one now.</exception>
     public async Task<(Stream Content, string ContentType)?> OpenAsync(Node file, CancellationToken cancellationToken)
     {
-        var blobThumbnail = await GetOrCreateAsync(file, cancellationToken);
+        var blobThumbnail = await GetOrCreateAsync(file, _requestWait, cancellationToken);
         return blobThumbnail is { ThumbnailBlobId: { } thumbnailBlobId, ContentType: { } contentType }
             ? (await _blobStore.OpenReadAsync(thumbnailBlobId, cancellationToken), contentType)
             : null;
@@ -94,15 +99,14 @@ public sealed class ThumbnailService : IDisposable
         _stopping.Dispose();
     }
 
-    private async Task<BlobThumbnail?> GetOrCreateAsync(Node file, CancellationToken cancellationToken)
+    private async Task<BlobThumbnail?> GetOrCreateAsync(Node file, TimeSpan wait, CancellationToken cancellationToken)
     {
         if (file.Kind != NodeKind.File || file.BlobId is not { } blobId)
         {
             return null;
         }
 
-        var metadata = _metadataStore;
-        var existing = await metadata.GetThumbnailAsync(blobId, cancellationToken);
+        var existing = await _metadataStore.GetThumbnailAsync(blobId, cancellationToken);
         var thumbnailGenerators = _thumbnailGenerators.GetAll()
             .Select(g => (ThumbnailGenerator: g, Priority: g.GetPriority(file.Name, file.Size)))
             .Where(p => p.Priority is not null)
@@ -116,20 +120,30 @@ public sealed class ThumbnailService : IDisposable
             return existing;
         }
 
-        await _semaphore.WaitAsync(cancellationToken);
+        if (!await _semaphore.WaitAsync(wait, cancellationToken))
+        {
+            throw new ProblemException(FilesProblems.ThumbnailBusy);
+        }
+
         try
         {
             // Another request may have made it while this one waited.
-            existing = await metadata.GetThumbnailAsync(blobId, cancellationToken);
+            existing = await _metadataStore.GetThumbnailAsync(blobId, cancellationToken);
             if (existing?.Generators == generators)
             {
                 return existing;
             }
 
-            var generatedThumbnail = await GenerateAsync(thumbnailGenerators, file, blobId, cancellationToken);
+            var (generatedThumbnail, answered) = await GenerateAsync(thumbnailGenerators, file, blobId, cancellationToken);
+            if (!answered)
+            {
+                // Every generator threw, perhaps only because reading the blob failed: try again next time.
+                return null;
+            }
+
             var thumbnailBlobId = generatedThumbnail is null ? null : await StoreAsync(generatedThumbnail.Content, cancellationToken);
             var blobThumbnail = new BlobThumbnail(blobId, thumbnailBlobId, generatedThumbnail?.ContentType, generators);
-            if (await metadata.SetThumbnailAsync(blobThumbnail, _timeProvider.GetUtcNow(), cancellationToken))
+            if (await _metadataStore.SetThumbnailAsync(blobThumbnail, _timeProvider.GetUtcNow(), cancellationToken))
             {
                 return blobThumbnail;
             }
@@ -149,19 +163,23 @@ public sealed class ThumbnailService : IDisposable
     }
 
     /// <summary>Asks the generators in turn until one makes a usable thumbnail.</summary>
-    private async Task<GeneratedThumbnail?> GenerateAsync(List<IThumbnailGenerator> thumbnailGenerators, Node file, string blobId, CancellationToken cancellationToken)
+    /// <returns>The thumbnail, if any, and whether at least one generator answered without throwing.</returns>
+    private async Task<(GeneratedThumbnail? Thumbnail, bool Answered)> GenerateAsync(List<IThumbnailGenerator> thumbnailGenerators, Node file, string blobId, CancellationToken cancellationToken)
     {
+        // No generator left is an answer too: the old thumbnail is dropped.
+        var answered = thumbnailGenerators.Count == 0;
         foreach (var thumbnailGenerator in thumbnailGenerators)
         {
             try
             {
                 await using var content = await _blobStore.OpenReadAsync(blobId, cancellationToken);
                 var generatedThumbnail = await thumbnailGenerator.GenerateAsync(content, file.Name, Size, cancellationToken);
+                answered = true;
                 if (generatedThumbnail is not null
                     && _contentTypes.Contains(generatedThumbnail.ContentType)
                     && generatedThumbnail.Content.Length is > 0 and <= MaxThumbnailBytes)
                 {
-                    return generatedThumbnail;
+                    return (generatedThumbnail, true);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -170,14 +188,13 @@ public sealed class ThumbnailService : IDisposable
             }
         }
 
-        return null;
+        return (null, answered);
     }
 
     private async Task<string> StoreAsync(byte[] content, CancellationToken cancellationToken)
     {
-        var blobs = _blobStore;
-        var uploadId = await blobs.StartUploadAsync(cancellationToken);
-        await blobs.AppendAsync(uploadId, new MemoryStream(content), content.Length, cancellationToken);
-        return await blobs.CompleteUploadAsync(uploadId, cancellationToken);
+        var uploadId = await _blobStore.StartUploadAsync(cancellationToken);
+        await _blobStore.AppendAsync(uploadId, new MemoryStream(content), content.Length, cancellationToken);
+        return await _blobStore.CompleteUploadAsync(uploadId, cancellationToken);
     }
 }

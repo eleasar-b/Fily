@@ -467,9 +467,12 @@ setting.
   request if that pod stopped first. It belongs to the content's blob: copies share it, a replace makes a
   new one, and the cleanup deletes it after its blob. It records which generators could make it, so a
   generator plug-in that is added or removed later leads to a new thumbnail (or none) at the next request.
+  If every generator fails with an error, nothing is recorded and the next request tries again. At most
+  two thumbnails are made per pod at a time; a request that finds no free slot within 5 seconds answers
+  503 `files.thumbnail-busy` and the UI shows the type icon.
   The built-in Thumbnails plug-in makes WebP thumbnails of at most 256 px, without metadata such as the
   GPS position: of JPEG, PNG, GIF, WebP, TIFF, AVIF and SVG files up to 256 MiB (libvips), the first page
-  of PDF files up to 100 MiB (PDFium), the first lines of text and source files (bundled JetBrains Mono
+  of PDF files up to 100 MiB (PDFium, reading only the blocks it needs from a temporary copy), the first lines of text and source files (bundled JetBrains Mono
   font), the cover picture of audio files (ATL) and the preview stored in OpenDocument files. Its native
   libraries ship for linux-x64 and linux-arm64; elsewhere it makes none. Files without a thumbnail show
   an icon of their type.

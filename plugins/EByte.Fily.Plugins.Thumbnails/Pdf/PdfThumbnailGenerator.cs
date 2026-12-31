@@ -8,7 +8,7 @@ namespace EByte.Fily.Plugins.Thumbnails.Pdf;
 /// <summary>Makes WebP thumbnails of a PDF's first page with PDFium.</summary>
 internal sealed class PdfThumbnailGenerator : IThumbnailGenerator
 {
-    /// <summary>Larger files get no thumbnail: PDFium needs the whole file in memory.</summary>
+    /// <summary>Larger files get no thumbnail: each is copied to temporary disk space first.</summary>
     public const long MaxFileSize = 100L * 1024 * 1024;
 
     private readonly ILogger<PdfThumbnailGenerator> _logger;
@@ -51,9 +51,9 @@ internal sealed class PdfThumbnailGenerator : IThumbnailGenerator
     /// <inheritdoc />
     public async Task<GeneratedThumbnail?> GenerateAsync(Stream content, string fileName, int maxSize, CancellationToken cancellationToken)
     {
-        using var memoryStream = new MemoryStream();
-        await content.CopyToAsync(memoryStream, cancellationToken);
-        var pixels = Render(memoryStream.GetBuffer(), (int)memoryStream.Length, maxSize, out var width, out var height);
+        // PDFium reads only the blocks it needs, but in any order: from a copy that can seek, not from memory.
+        await using var copy = await SeekableCopy.CreateAsync(content, cancellationToken);
+        var pixels = Render(copy, maxSize, out var width, out var height);
         if (pixels is null)
         {
             ThumbnailsLog.NotRendered(_logger, fileName);
@@ -65,16 +65,23 @@ internal sealed class PdfThumbnailGenerator : IThumbnailGenerator
         return ThumbnailEncoder.Encode(rgb);
     }
 
-    private static byte[]? Render(byte[] file, int length, int maxSize, out int width, out int height)
+    private static unsafe byte[]? Render(FileStream file, int maxSize, out int width, out int height)
     {
         width = 0;
         height = 0;
-        var fileHandle = GCHandle.Alloc(file, GCHandleType.Pinned);
+        var fileHandle = GCHandle.Alloc(file);
         try
         {
+            // On the stack: it stays where it is until the document is closed below.
+            var fileAccess = new PdfiumFileAccess
+            {
+                FileLength = (nuint)file.Length,
+                GetBlock = &GetBlock,
+                Parameter = GCHandle.ToIntPtr(fileHandle),
+            };
             lock (PdfiumNative.Lock)
             {
-                var document = PdfiumNative.LoadMemDocument(fileHandle.AddrOfPinnedObject(), length, IntPtr.Zero);
+                var document = PdfiumNative.LoadCustomDocument(&fileAccess, IntPtr.Zero);
                 if (document == IntPtr.Zero)
                 {
                     return null;
@@ -116,6 +123,23 @@ internal sealed class PdfThumbnailGenerator : IThumbnailGenerator
         finally
         {
             fileHandle.Free();
+        }
+    }
+
+    /// <summary>Reads a block for PDFium; an exception must not reach native code, so failures answer 0.</summary>
+    [UnmanagedCallersOnly]
+    private static unsafe int GetBlock(IntPtr parameter, nuint position, byte* buffer, nuint size)
+    {
+        try
+        {
+            var file = (FileStream)GCHandle.FromIntPtr(parameter).Target!;
+            file.Position = checked((long)position);
+            file.ReadExactly(new Span<byte>(buffer, checked((int)size)));
+            return 1;
+        }
+        catch (Exception)
+        {
+            return 0;
         }
     }
 

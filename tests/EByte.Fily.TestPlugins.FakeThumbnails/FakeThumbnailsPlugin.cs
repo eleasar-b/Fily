@@ -8,8 +8,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace EByte.Fily.TestPlugins.FakeThumbnails;
 
 /// <summary>
-/// Three generators for <c>.fake</c> files: a specialist (priority 100) that always throws, a general one
-/// (priority 0) that answers its name as a "PNG", and for <c>.evil</c> files one that answers HTML.
+/// Generators for tests: for <c>.fake</c> files a specialist (priority 100) that always throws and a general
+/// one (priority 0) that answers its name as a "PNG"; for <c>.evil</c> files one that answers HTML; for
+/// <c>.flaky</c> files one that throws only the first time; and for <c>.slow</c> files one that takes a minute.
 /// </summary>
 public sealed class FakeThumbnailsPlugin : IPlugin
 {
@@ -19,5 +20,7 @@ public sealed class FakeThumbnailsPlugin : IPlugin
         services.AddSingleton<IThumbnailGenerator>(new FakeThumbnailGenerator("Test.Failing", ".fake", 100, null));
         services.AddSingleton<IThumbnailGenerator>(new FakeThumbnailGenerator("Test.General", ".fake", 0, "image/png"));
         services.AddSingleton<IThumbnailGenerator>(new FakeThumbnailGenerator("Test.Evil", ".evil", 0, "text/html"));
+        services.AddSingleton<IThumbnailGenerator, FlakyThumbnailGenerator>();
+        services.AddSingleton<IThumbnailGenerator, SlowThumbnailGenerator>();
     }
 }

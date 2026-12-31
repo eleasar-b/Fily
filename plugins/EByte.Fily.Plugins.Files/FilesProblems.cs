@@ -76,4 +76,7 @@ internal static class FilesProblems
 
     /// <summary>No thumbnail generator can make one of the file, or making it failed.</summary>
     public static readonly ProblemType NoThumbnail = new ProblemType("files.no-thumbnail", 404, "This file has no thumbnail.");
+
+    /// <summary>Too many thumbnails are being made right now to make this one; the file's type icon fits meanwhile.</summary>
+    public static readonly ProblemType ThumbnailBusy = new ProblemType("files.thumbnail-busy", 503, "The thumbnail is not ready yet. Try again in a moment.");
 }

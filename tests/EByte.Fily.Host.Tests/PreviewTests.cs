@@ -124,6 +124,50 @@ public sealed class PreviewTests
     }
 
     /// <summary>
+    /// When every generator throws, as when reading the blob fails for a moment, nothing is recorded, so a
+    /// later request tries again instead of answering "no thumbnail" for good.
+    /// </summary>
+    [Fact]
+    public async Task TriesAgainAfterEveryGeneratorFailed()
+    {
+        await using var filyTestServer = FilyTestServer.WithPlugins(TestPlugins.FakeThumbnails);
+        using var httpClient = filyTestServer.CreateClient();
+        var flaky = await FileOperationTests.UploadAsync(httpClient, null, "a.flaky", "a"u8.ToArray());
+
+        // The first attempt, in the background after the upload or by the first request, fails.
+        var statusCodes = new List<HttpStatusCode>();
+        for (var attempt = 0; attempt < 50 && !statusCodes.Contains(HttpStatusCode.OK); attempt++)
+        {
+            using var response = await httpClient.GetAsync($"/api/ebyte.fily.files/{flaky.Id}/thumbnail");
+            statusCodes.Add(response.StatusCode);
+            await Task.Delay(100);
+        }
+
+        Assert.Contains(HttpStatusCode.OK, statusCodes);
+        Assert.NotNull((await WaitForThumbnailAsync(filyTestServer, flaky.Id)).ThumbnailBlobId);
+    }
+
+    /// <summary>
+    /// While thumbnails of other files take every slot, a request does not wait for one longer than a few
+    /// seconds: it answers 503, so the browser's connections stay free for the rest of the page.
+    /// </summary>
+    [Fact]
+    public async Task AnswersBusyInsteadOfWaitingLong()
+    {
+        await using var filyTestServer = FilyTestServer.WithPlugins(TestPlugins.FakeThumbnails);
+        using var httpClient = filyTestServer.CreateClient();
+        // Two uploads take both slots in the background.
+        await FileOperationTests.UploadAsync(httpClient, null, "a.slow", "a"u8.ToArray());
+        await FileOperationTests.UploadAsync(httpClient, null, "b.slow", "b"u8.ToArray());
+        var waiting = await FileOperationTests.UploadAsync(httpClient, null, "c.slow", "c"u8.ToArray());
+
+        using var response = await httpClient.GetAsync($"/api/ebyte.fily.files/{waiting.Id}/thumbnail");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("files.thumbnail-busy", await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>
     /// Without a generator a file has no thumbnail. Once the thumbnails plug-in is unloaded, after each of
     /// its generators ran, it is gone completely and the thumbnail it made is dropped at the next request,
     /// its blob orphaned.

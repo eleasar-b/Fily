@@ -17,13 +17,12 @@ internal static class PdfiumNative
     [DllImport(Library, EntryPoint = "FPDF_InitLibrary")]
     public static extern void InitLibrary();
 
-    /// <summary>Opens a document from memory that must stay alive until it is closed.</summary>
-    /// <param name="data">The file's bytes.</param>
-    /// <param name="size">How many bytes.</param>
+    /// <summary>Opens a document that PDFium reads through a callback, block by block, as it needs them.</summary>
+    /// <param name="fileAccess">How to read the file; it must stay valid until the document is closed.</param>
     /// <param name="password">Zero: password-protected files are not opened.</param>
     /// <returns>The document, or zero.</returns>
-    [DllImport(Library, EntryPoint = "FPDF_LoadMemDocument")]
-    public static extern IntPtr LoadMemDocument(IntPtr data, int size, IntPtr password);
+    [DllImport(Library, EntryPoint = "FPDF_LoadCustomDocument")]
+    public static extern unsafe IntPtr LoadCustomDocument(PdfiumFileAccess* fileAccess, IntPtr password);
 
     /// <summary>Closes a document.</summary>
     /// <param name="document">The document.</param>

@@ -132,7 +132,7 @@ public sealed class FilesController : ControllerBase
     /// <returns>The thumbnail, or 404 if no generator can make one.</returns>
     [HttpGet("{fileId:guid}/thumbnail")]
     [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.NotFound))]
-    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.NoThumbnail))]
+    [ProducesProblems(typeof(FilesProblems), nameof(FilesProblems.NoThumbnail), nameof(FilesProblems.ThumbnailBusy))]
     public async Task<IActionResult> GetThumbnail(Guid fileId, CancellationToken cancellationToken)
     {
         var file = await _fileService.GetFileAsync(fileId, UserAccount, cancellationToken);
