@@ -467,7 +467,7 @@ setting.
   request if that pod stopped first. It belongs to the content's blob: copies share it, a replace makes a
   new one, and the cleanup deletes it after its blob. It records which generators could make it, so a
   generator plug-in that is added or removed later leads to a new thumbnail (or none) at the next request.
-  If every generator fails with an error, nothing is recorded and the next request tries again. At most
+  If every generator fails with an error, nothing is recorded and the pod tries again after 10 minutes. At most
   two thumbnails are made per pod at a time; a request that finds no free slot within 5 seconds answers
   503 `files.thumbnail-busy` and the UI shows the type icon.
   The built-in Thumbnails plug-in makes WebP thumbnails of at most 256 px, without metadata such as the

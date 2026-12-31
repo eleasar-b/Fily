@@ -124,27 +124,31 @@ public sealed class PreviewTests
     }
 
     /// <summary>
-    /// When every generator throws, as when reading the blob fails for a moment, nothing is recorded, so a
-    /// later request tries again instead of answering "no thumbnail" for good.
+    /// When every generator throws, as when reading the blob fails for a moment, nothing is recorded: the
+    /// pod leaves the file alone for 10 minutes and then tries again, instead of answering "no thumbnail"
+    /// for good or retrying at every request.
     /// </summary>
     [Fact]
-    public async Task TriesAgainAfterEveryGeneratorFailed()
+    public async Task TriesAgainLaterAfterEveryGeneratorFailed()
     {
+        var manualTimeProvider = new ManualTimeProvider();
         await using var filyTestServer = FilyTestServer.WithPlugins(TestPlugins.FakeThumbnails);
+        filyTestServer.TimeProvider = manualTimeProvider;
         using var httpClient = filyTestServer.CreateClient();
         var flaky = await FileOperationTests.UploadAsync(httpClient, null, "a.flaky", "a"u8.ToArray());
+        var url = $"/api/ebyte.fily.files/{flaky.Id}/thumbnail";
 
-        // The first attempt, in the background after the upload or by the first request, fails.
-        var statusCodes = new List<HttpStatusCode>();
-        for (var attempt = 0; attempt < 50 && !statusCodes.Contains(HttpStatusCode.OK); attempt++)
-        {
-            using var response = await httpClient.GetAsync($"/api/ebyte.fily.files/{flaky.Id}/thumbnail");
-            statusCodes.Add(response.StatusCode);
-            await Task.Delay(100);
-        }
+        // The first attempt, in the background after the upload or by this request, fails.
+        using var firstResponse = await httpClient.GetAsync(url);
+        await Task.Delay(200);
+        using var soonResponse = await httpClient.GetAsync(url);
+        manualTimeProvider.Advance(TimeSpan.FromMinutes(11));
+        using var laterResponse = await httpClient.GetAsync(url);
 
-        Assert.Contains(HttpStatusCode.OK, statusCodes);
-        Assert.NotNull((await WaitForThumbnailAsync(filyTestServer, flaky.Id)).ThumbnailBlobId);
+        Assert.Equal(HttpStatusCode.NotFound, firstResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, soonResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, laterResponse.StatusCode);
+        Assert.Equal("Test.Flaky", await laterResponse.Content.ReadAsStringAsync());
     }
 
     /// <summary>

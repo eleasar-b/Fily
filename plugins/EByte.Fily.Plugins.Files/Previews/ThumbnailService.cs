@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using EByte.Fily.Contracts.Metadata;
 using EByte.Fily.Contracts.Previews;
 using EByte.Fily.Contracts.Problems;
@@ -31,9 +32,17 @@ public sealed class ThumbnailService : IDisposable
     // A request waits at most this long for a free slot, so thumbnails cannot take up all of a browser's connections.
     private static readonly TimeSpan _requestWait = TimeSpan.FromSeconds(5);
 
+    // After every generator threw, a file is not tried again on this pod for this long.
+    private static readonly TimeSpan _failureBackoff = TimeSpan.FromMinutes(10);
+
+    // The most failures a pod remembers; beyond that, the oldest go first.
+    private const int MaxFailures = 10_000;
+
     // Generating takes CPU and memory: at most two per pod at a time.
     private readonly SemaphoreSlim _semaphore = new(2);
     private readonly CancellationTokenSource _stopping = new();
+    // Content blob and generators of files whose generators all threw, with when to try again. Only strings: unload-safe.
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _failures = new();
 
     /// <summary>Initializes a new instance of the <see cref="ThumbnailService"/> class.</summary>
     /// <param name="metadataStore">The metadata store, which records the thumbnails.</param>
@@ -120,6 +129,12 @@ public sealed class ThumbnailService : IDisposable
             return existing;
         }
 
+        var failureKey = $"{blobId}/{generators}";
+        if (HasFailedRecently(failureKey))
+        {
+            return null;
+        }
+
         if (!await _semaphore.WaitAsync(wait, cancellationToken))
         {
             throw new ProblemException(FilesProblems.ThumbnailBusy);
@@ -134,10 +149,16 @@ public sealed class ThumbnailService : IDisposable
                 return existing;
             }
 
+            if (HasFailedRecently(failureKey))
+            {
+                return null;
+            }
+
             var (generatedThumbnail, answered) = await GenerateAsync(thumbnailGenerators, file, blobId, cancellationToken);
             if (!answered)
             {
-                // Every generator threw, perhaps only because reading the blob failed: try again next time.
+                // Every generator threw, perhaps only because reading the blob failed: try again later.
+                RememberFailure(failureKey);
                 return null;
             }
 
@@ -160,6 +181,25 @@ public sealed class ThumbnailService : IDisposable
         {
             _semaphore.Release();
         }
+    }
+
+    private bool HasFailedRecently(string failureKey)
+    {
+        return _failures.TryGetValue(failureKey, out var retryAt) && retryAt > _timeProvider.GetUtcNow();
+    }
+
+    private void RememberFailure(string failureKey)
+    {
+        var now = _timeProvider.GetUtcNow();
+        if (_failures.Count >= MaxFailures)
+        {
+            foreach (var failure in _failures.OrderBy(f => f.Value).Take((MaxFailures / 10) + 1).ToList())
+            {
+                _failures.TryRemove(failure.Key, out _);
+            }
+        }
+
+        _failures[failureKey] = now + _failureBackoff;
     }
 
     /// <summary>Asks the generators in turn until one makes a usable thumbnail.</summary>
