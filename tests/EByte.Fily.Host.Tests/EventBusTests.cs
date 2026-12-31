@@ -13,7 +13,7 @@ namespace EByte.Fily.Host.Tests;
 /// </summary>
 public sealed class EventBusTests : IDisposable
 {
-    private const string EventEchoPluginKey = "Fily.TestEventEcho";
+    private const string EventEchoPluginKey = "EByte.Fily.Tests.EventEcho";
     private const string EchoTopic = "test.echo";
     private const string EchoReplyTopic = "test.echo.reply";
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);

@@ -21,7 +21,7 @@ public sealed class SettingsTests : IDisposable
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
 
     // The settings plug-in keeps every saved value in one item of this collection.
-    private static readonly DataCollectionSchema _settingsCollection = new("Settings", "settings", []);
+    private static readonly DataCollectionSchema _settingsCollection = new("EByte.Fily.Settings", "settings", []);
 
     private readonly string _workDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
 
@@ -121,7 +121,7 @@ public sealed class SettingsTests : IDisposable
         await AssertRefusedAsync(admin, new() { ["Fily:SettingsProbe:Limit"] = "8", ["Fily:SettingsProbe:MaxLimit"] = "6" }, "must not be larger than the largest limit");
 
         // Each problem names the settings it is about, so the page shows it under those fields.
-        using (var response = await admin.PutAsJsonAsync("/api/settings/" + Section, new { values = new Dictionary<string, string?> { ["Fily:SettingsProbe:Limit"] = "8", ["Fily:SettingsProbe:MaxLimit"] = "6" } }))
+        using (var response = await admin.PutAsJsonAsync("/api/ebyte.fily.settings/" + Section, new { values = new Dictionary<string, string?> { ["Fily:SettingsProbe:Limit"] = "8", ["Fily:SettingsProbe:MaxLimit"] = "6" } }))
         {
             var fieldProblems = (await ProblemTests.AssertProblemAsync(response, 400, "fily.invalid-input")).GetProperty("errors").EnumerateArray();
             Assert.Equal(["Fily:SettingsProbe:Limit", "Fily:SettingsProbe:MaxLimit"], fieldProblems.Select(p => p.GetProperty("field").GetString()));
@@ -130,7 +130,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Empty(await LoadStoredAsync(filyTestServer));
         // The required API key is hidden while it is not used, so it does not block other values.
         await SaveAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = "Howdy" });
-        using var notFound = await admin.PutAsJsonAsync("/api/settings/Fily:Nothing", new { values = new Dictionary<string, string?> { ["Fily:Nothing:A"] = "x" } });
+        using var notFound = await admin.PutAsJsonAsync("/api/ebyte.fily.settings/Fily:Nothing", new { values = new Dictionary<string, string?> { ["Fily:Nothing:A"] = "x" } });
         await ProblemTests.AssertProblemAsync(notFound, 404, "fily.not-found");
     }
 
@@ -141,8 +141,8 @@ public sealed class SettingsTests : IDisposable
         await using var filyTestServer = Pod();
         using var user = TestUsers.CreateClient(filyTestServer, "someone");
 
-        using var getResponse = await user.GetAsync("/api/settings");
-        using var putResponse = await user.PutAsJsonAsync("/api/settings/" + Section, new { values = new Dictionary<string, string?> { ["Fily:SettingsProbe:Greeting"] = "x" } });
+        using var getResponse = await user.GetAsync("/api/ebyte.fily.settings");
+        using var putResponse = await user.PutAsJsonAsync("/api/ebyte.fily.settings/" + Section, new { values = new Dictionary<string, string?> { ["Fily:SettingsProbe:Greeting"] = "x" } });
 
         Assert.Equal(HttpStatusCode.Forbidden, getResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, putResponse.StatusCode);
@@ -164,7 +164,7 @@ public sealed class SettingsTests : IDisposable
         do
         {
             await Task.Delay(50);
-            using var response = await admin.GetAsync("/api/settingsprobe");
+            using var response = await admin.GetAsync("/api/ebyte.fily.tests.settingsprobe");
             startGreeting = response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("startGreeting").GetString() : null;
         }
         while (startGreeting != "Yo" && DateTime.UtcNow < deadline);
@@ -179,16 +179,16 @@ public sealed class SettingsTests : IDisposable
         await using var filyTestServer = Pod();
         using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
         await SaveAsync(admin, new() { ["Fily:SettingsProbe:Greeting"] = "Howdy" });
-        using (var probeResponse = await admin.GetAsync("/api/settingsprobe"))
+        using (var probeResponse = await admin.GetAsync("/api/ebyte.fily.tests.settingsprobe"))
         {
             Assert.Equal(HttpStatusCode.OK, probeResponse.StatusCode);
         }
 
         await Task.Yield();
-        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("SettingsProbe");
+        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("EByte.Fily.Tests.SettingsProbe");
 
         Assert.True(unloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
-        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
+        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/ebyte.fily.settings");
         Assert.DoesNotContain(sections.EnumerateArray(), s => s.GetProperty("section").GetString() == Section);
     }
 
@@ -203,7 +203,7 @@ public sealed class SettingsTests : IDisposable
         };
         using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
 
-        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
+        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/ebyte.fily.settings");
         var section = sections.EnumerateArray().Single(s => s.GetProperty("section").GetString() == "Fily:FileSystemBlobs");
         var rootPath = Assert.Single(section.GetProperty("settings").EnumerateArray());
         Assert.Equal("Infrastructure", section.GetProperty("stage").GetString());
@@ -211,7 +211,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal("Fily__FileSystemBlobs__RootPath", rootPath.GetProperty("environmentVariable").GetString());
 
         var apps = await admin.GetFromJsonAsync<JsonElement>("/api/shell/apps");
-        var entry = apps.EnumerateArray().Single(a => a.GetProperty("key").GetString() == "Settings").GetProperty("entry").GetString();
+        var entry = apps.EnumerateArray().Single(a => a.GetProperty("key").GetString() == "EByte.Fily.Settings").GetProperty("entry").GetString();
         using var script = await admin.GetAsync(entry);
         Assert.Equal(HttpStatusCode.OK, script.StatusCode);
         Assert.Contains("fily-settings", await script.Content.ReadAsStringAsync(), StringComparison.Ordinal);
@@ -224,11 +224,11 @@ public sealed class SettingsTests : IDisposable
         await using var filyTestServer = Pod();
         using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
 
-        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
-        using var saved = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuota"] = "2.5Gi" } });
+        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/ebyte.fily.settings");
+        using var saved = await admin.PutAsJsonAsync("/api/ebyte.fily.settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuota"] = "2.5Gi" } });
         var summary = await admin.GetFromJsonAsync<AdminUserSummaryResponse>("/api/admin/users/summary");
-        using var negative = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuota"] = "50 GB" } });
-        using var adminGroup = await admin.PutAsJsonAsync("/api/settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:AdminGroup"] = "everyone" } });
+        using var negative = await admin.PutAsJsonAsync("/api/ebyte.fily.settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:DefaultQuota"] = "50 GB" } });
+        using var adminGroup = await admin.PutAsJsonAsync("/api/ebyte.fily.settings/Fily:Users", new { values = new Dictionary<string, string?> { ["Fily:Users:AdminGroup"] = "everyone" } });
 
         var users = sections.EnumerateArray().First();
         Assert.Equal(("Fily", "Fily:Users"), (users.GetProperty("pluginKey").GetString(), users.GetProperty("section").GetString()));
@@ -246,20 +246,20 @@ public sealed class SettingsTests : IDisposable
 
     private static async Task SaveAsync(HttpClient admin, Dictionary<string, string?> values)
     {
-        using var response = await admin.PutAsJsonAsync("/api/settings/" + Section, new { values });
+        using var response = await admin.PutAsJsonAsync("/api/ebyte.fily.settings/" + Section, new { values });
         Assert.True(response.StatusCode == HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
     }
 
     private static async Task AssertRefusedAsync(HttpClient admin, Dictionary<string, string?> values, string message)
     {
-        using var response = await admin.PutAsJsonAsync("/api/settings/" + Section, new { values });
+        using var response = await admin.PutAsJsonAsync("/api/ebyte.fily.settings/" + Section, new { values });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(message, await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     private static async Task<Dictionary<string, JsonElement>> GetFieldsAsync(HttpClient admin)
     {
-        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/settings");
+        var sections = await admin.GetFromJsonAsync<JsonElement>("/api/ebyte.fily.settings");
         var section = sections.EnumerateArray().Single(s => s.GetProperty("section").GetString() == Section);
         return section.GetProperty("settings").EnumerateArray().ToDictionary(f => f.GetProperty("key").GetString()!.Split(':')[^1]);
     }
@@ -272,7 +272,7 @@ public sealed class SettingsTests : IDisposable
 
     private static async Task<JsonElement> GetProbeAsync(HttpClient httpClient)
     {
-        return await httpClient.GetFromJsonAsync<JsonElement>("/api/settingsprobe");
+        return await httpClient.GetFromJsonAsync<JsonElement>("/api/ebyte.fily.tests.settingsprobe");
     }
 
     private FilyTestServer Pod(FilyTestServer? sharedWith = null, IReadOnlyDictionary<string, string>? extraSettings = null)

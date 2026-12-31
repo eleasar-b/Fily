@@ -40,8 +40,8 @@ public sealed class PluginDataMigrationTests : IDisposable
             }
 
             await ExecuteAsync(npgsqlConnection, $"""
-                drop table fily_data_files__links;
-                drop table fily_data_settings__settings;
+                drop table fily_data_ebyte_fily_files__links;
+                drop table fily_data_ebyte_fily_settings__settings;
                 delete from "__EFMigrationsHistory" where "MigrationId" = '{MigrationId}';
                 create table fily_share_links (node_id uuid primary key references fily_nodes (id) on delete cascade, token text not null unique,
                     created_by uuid not null, created timestamptz not null, expires timestamptz, password_hash text);
@@ -58,16 +58,16 @@ public sealed class PluginDataMigrationTests : IDisposable
         visitor.DefaultRequestHeaders.Add(Fakes.TestAuthenticationHandler.AnonymousHeader, "1");
         using var owner = secondPod.CreateClient();
 
-        var share = await visitor.GetFromJsonAsync<JsonElement>("/api/files/public/old-token");
+        var share = await visitor.GetFromJsonAsync<JsonElement>("/api/ebyte.fily.files/public/old-token");
         Assert.Equal("Shared", share.GetProperty("node").GetProperty("name").GetString());
-        var link = await owner.GetFromJsonAsync<JsonElement>($"/api/files/{folderId}/link");
+        var link = await owner.GetFromJsonAsync<JsonElement>($"/api/ebyte.fily.files/{folderId}/link");
         Assert.Equal("/s/old-token", link.GetProperty("path").GetString());
         Assert.Equal(new DateTimeOffset(2026, 12, 14, 20, 0, 0, TimeSpan.Zero), link.GetProperty("created").GetDateTimeOffset());
 
         await using (var npgsqlConnection = new NpgsqlConnection(connectionString))
         {
             await npgsqlConnection.OpenAsync();
-            await using var npgsqlCommand = new NpgsqlCommand("select version, body::text from fily_data_settings__settings where key = 'current'", npgsqlConnection);
+            await using var npgsqlCommand = new NpgsqlCommand("select version, body::text from fily_data_ebyte_fily_settings__settings where key = 'current'", npgsqlConnection);
             await using var npgsqlDataReader = await npgsqlCommand.ExecuteReaderAsync();
             Assert.True(await npgsqlDataReader.ReadAsync());
             Assert.Equal(7, npgsqlDataReader.GetInt64(0));
@@ -76,7 +76,7 @@ public sealed class PluginDataMigrationTests : IDisposable
             Assert.Equal("root", value.GetProperty("updatedBy").GetString());
         }
 
-        using var missing = await visitor.GetAsync("/api/files/public/no-such-token");
+        using var missing = await visitor.GetAsync("/api/ebyte.fily.files/public/no-such-token");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 

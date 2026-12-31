@@ -3,7 +3,7 @@ using EByte.Fily.TestPlugins.SignInProbe;
 using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
 
-[assembly: SplicerPlugin("9b2f4c71-6e38-4d05-a1c9-3f7e8d2b5a64", "Fily.TestSignInProbe", DisplayName = "Sign-in probe, for tests")]
+[assembly: SplicerPlugin("9b2f4c71-6e38-4d05-a1c9-3f7e8d2b5a64", "EByte.Fily.Tests.SignInProbe", DisplayName = "Sign-in probe, for tests")]
 
 namespace EByte.Fily.TestPlugins.SignInProbe;
 

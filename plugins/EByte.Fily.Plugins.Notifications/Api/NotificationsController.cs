@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace EByte.Fily.Plugins.Notifications.Api;
 
-/// <summary>The signed-in person's notifications, below <c>/api/notifications</c>.</summary>
+/// <summary>The signed-in person's notifications, below <c>/api/ebyte.fily.notifications</c>.</summary>
 [ApiController]
 [Route("")]
 public sealed class NotificationsController : ControllerBase

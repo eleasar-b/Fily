@@ -107,8 +107,9 @@ with the deployment.
 
 - Infrastructure plug-ins cannot be unloaded or reloaded (409).
 - `Fily:Plugins:Disabled` (chart: `plugins.disabled`) switches plug-ins off by key, such as
-  `Fily.WebDav,Other.Plugin`; administrators cannot load them (409). This also works for
-  infrastructure plug-ins Fily does not use, such as `Fily.S3Blobs` with the file system blob store;
+  `EByte.Fily.WebDav,Other.Plugin`; administrators cannot load them (409). This also works for
+  infrastructure plug-ins Fily does not use, such as `EByte.Fily.BlobStore.S3` with the file system
+  blob store;
   switching off one that Fily needs (the database, the chosen blob store) stops the start.
 - The last plug-in that signs people in cannot be unloaded (409), so someone can still sign in.
 - A feature plug-in that fails, at start or while Fily runs, is shown as failed and Fily runs
@@ -154,7 +155,7 @@ public sealed class MailOptions
 - `[VisibleWhen(nameof(RequiresSignIn), true)]`: shown only while another setting of the class has
   that value, such as user name and password only when the SMTP server needs sign-in. A hidden
   setting keeps its saved value; the plug-in decides with the switch whether to use it.
-- `[SettingsAction("Send test mail", "/api/smtp/mail/test")]` on the class: a button in the section that posts to
+- `[SettingsAction("Send test mail", "/api/ebyte.fily.mail.smtp/mail/test")]` on the class: a button in the section that posts to
   one of the plug-in's own actions and shows the text of its `SettingsActionResponse`, or the error. It works with the
   saved values.
 - Data annotations (`[Range]`, `[Required]`, ...) are checked before anything is saved, and so are
@@ -213,7 +214,8 @@ for every pull request.
 ### Blob stores
 
 The image holds both blob store plug-ins; `Fily:Roles:Fily:BlobStore` (the chart sets it from
-`blobs.store`) names the one in use, `Fily.FileSystemBlobs` (the default) or `Fily.S3Blobs`.
+`blobs.store`) names the one in use, `EByte.Fily.BlobStore.FileSystem` (the default) or
+`EByte.Fily.BlobStore.S3`.
 
 The S3 plug-in (`Fily:S3Blobs:*`, chart `blobs.s3.*`) needs an existing bucket. Without
 `AccessKey` and `SecretKey` it uses the AWS SDK's default credentials, such as IAM roles for
@@ -407,7 +409,7 @@ setting.
 ## Accounts, access and quotas
 
 - **Accounts.** The first request of a new person creates their account, keyed by the sign-in
-  plug-in (such as `Fily.Oidc`) and that plug-in's id for the person (its external id; OpenID
+  plug-in (such as `EByte.Fily.SignIn.Oidc`) and that plug-in's id for the person (its external id; OpenID
   Connect: `sub`). Later requests keep name, email and groups (the `groups` claim) in step with the
   session. Each session (one session cookie) is recorded with when it started, when it was last
   used (at most every 5 minutes) and the client's User-Agent; the account's last activity is the
@@ -453,7 +455,7 @@ setting.
   growth needs room in the owner's quota. The old content is gone at once (no versions yet): its blob
   goes to the hourly cleanup. When upload names are taken, the web UI asks per file (or for all at once)
   whether to replace it or keep both; keep both is the default.
-- **ZIP download.** `GET /api/files/zip?ids=…` (and `/api/files/public/{token}/zip?ids=…` for share
+- **ZIP download.** `GET /api/ebyte.fily.files/zip?ids=…` (and `/api/ebyte.fily.files/public/{token}/zip?ids=…` for share
   links) streams folders and files as one ZIP archive: no temporary file, no compression, ZIP64 where
   an entry or the archive passes 4 GiB. It holds what the person could open one by one, never the
   trash, and at most 50,000 folders and files.
@@ -515,7 +517,7 @@ A plug-in gets a frontend like the Files plug-in does:
 
 ```js
 try {
-  await fily.request(`/api/files/${id}`, { method: "PATCH", body: { name } });
+  await fily.request(`/api/ebyte.fily.files/${id}`, { method: "PATCH", body: { name } });
 } catch (error) {
   problem.textContent = error.message;
 }
@@ -538,9 +540,9 @@ their results one after the other; each provider decides itself what the person 
 **Notifications.** A plug-in tells people about something that happened while they did something else with
 `INotifier.NotifyAsync` (`EByte.Fily.Contracts.Notifications`), such as "Ada shared “Budget” with you" to a person or a
 group. The host finds the people (never the one who caused it) and hands the notification to every plug-in with an
-`INotificationChannel`. The Notifications plug-in keeps them for 90 days: `GET /api/notifications`,
-`GET /api/notifications/unread-count`, `POST /api/notifications/read` with `{"ids": [...]}`, or `{}` for all, and
-`DELETE /api/notifications/{id}`, or `DELETE /api/notifications` for all. When a person's notifications change, their
+`INotificationChannel`. The Notifications plug-in keeps them for 90 days: `GET /api/ebyte.fily.notifications`,
+`GET /api/ebyte.fily.notifications/unread-count`, `POST /api/ebyte.fily.notifications/read` with `{"ids": [...]}`, or `{}` for all, and
+`DELETE /api/ebyte.fily.notifications/{id}`, or `DELETE /api/ebyte.fily.notifications` for all. When a person's notifications change, their
 tabs get the event `fily:notifications-changed`. Like errors, a notification has a `code` to translate, its values in
 `params` and an English `detail`. The host itself notifies people when their storage reaches 90 % of their quota
 (`fily.storage-almost-full`) and when it is full (`fily.storage-full`).
@@ -564,9 +566,9 @@ The other extension points (file actions, New menu, file viewers) come later.
 
 ## HTTP API
 
-Every call needs a session (see [Sign-in](#sign-in)), except those below `/api/files/public`.
+Every call needs a session (see [Sign-in](#sign-in)), except those below `/api/ebyte.fily.files/public`.
 Administrators find the API of the running installation, with the plug-ins loaded now, on the API
-page (API documentation plug-in): `GET /api/apidocs/openapi.json` returns it as an OpenAPI 3.1
+page (API documentation plug-in): `GET /api/ebyte.fily.apidocs/openapi.json` returns it as an OpenAPI 3.1
 document, built anew for each request, so plug-ins loaded or unloaded since then show up or go away.
 It leaves out the tus endpoint below.
 
@@ -607,31 +609,31 @@ uploads answer like this too; only errors of the tus protocol itself, such as a 
 | `GET /api/directory?query=` | People and groups whose name (or email) contains the query, to give access to |
 | `GET /api/admin/users` | Administrators: every account with groups, quota and used bytes, and the default quota |
 | `PUT /api/admin/users/{id}` `{"quotaBytes": null, "isDisabled": false}` | Administrators: sets an account's own quota (`null`: the default) and disables or enables it |
-| `POST /api/smtp/mail/test` | Administrators: sends a test mail to their own address with the saved settings; 502 with the reason if the mail server does not take it |
-| `GET /api/files/folders/root` | The signed-in person's home folder |
-| `GET /api/files/folders/{id}` | A folder; every folder and file comes with `ownerId` and the caller's `access` |
-| `GET /api/files/folders/{id}/path` | The folder and the folders above it that the caller may read, for breadcrumbs |
-| `GET /api/files/folders/{id}/children` | A folder's folders and files |
-| `POST /api/files/folders/{id}/children` `{"name": "..."}` | Creates a folder (`Write`) |
+| `POST /api/ebyte.fily.mail.smtp/mail/test` | Administrators: sends a test mail to their own address with the saved settings; 502 with the reason if the mail server does not take it |
+| `GET /api/ebyte.fily.files/folders/root` | The signed-in person's home folder |
+| `GET /api/ebyte.fily.files/folders/{id}` | A folder; every folder and file comes with `ownerId` and the caller's `access` |
+| `GET /api/ebyte.fily.files/folders/{id}/path` | The folder and the folders above it that the caller may read, for breadcrumbs |
+| `GET /api/ebyte.fily.files/folders/{id}/children` | A folder's folders and files |
+| `POST /api/ebyte.fily.files/folders/{id}/children` `{"name": "..."}` | Creates a folder (`Write`) |
 | `GET /api/search?q=` | What every plug-in's search provider finds for the caller (up to 50 each): `type`, `id`, `title`, `detail`, `icon`, `url`, `downloadName`. Files finds folders and files by name, own and shared; for admins the host also finds installed plug-ins (`type` `plugin`) |
-| `GET /api/files/shared` | The folders and files others have given the caller access to |
-| `GET /api/files/{id}/content` | Downloads a file |
-| `GET /api/files/{id}/access` | Owner and grants of a folder or file, inherited ones with the folder they come from (`Manage`) |
-| `PUT /api/files/{id}/access` `{"principalKind": "User", "principalId": "...", "accessLevel": "Read"}` | Adds or changes a grant (`Manage`); `principalKind` `Group` takes a group name |
-| `DELETE /api/files/{id}/access?principalKind=&principalId=` | Removes a grant (`Manage`) |
-| `GET /api/files/{id}/link` | The share link of a folder or file: `path`, `expires`, `hasPassword` (`Share`); 204 if none |
-| `PUT /api/files/{id}/link` `{"expires": null, "passwordRequired": true, "password": "..."}` | Creates the link or changes its settings, keeping its URL (`Share`); `password` `null` keeps the current one |
-| `DELETE /api/files/{id}/link` | Removes the link (`Share`) |
-| `GET /api/files/public/{token}` | Without sign-in: the shared node, who shared it, expiry, and whether the password is still needed |
-| `POST /api/files/public/{token}/unlock` `{"password": "..."}` | Without sign-in: checks the password and sets the link's cookie (204, 403, 429) |
-| `GET /api/files/public/{token}/folders/{id}` | Without sign-in: a folder in the link, with `path` from the shared folder and `children` |
-| `GET /api/files/public/{token}/files/{id}/content` | Without sign-in: downloads a file in the link |
+| `GET /api/ebyte.fily.files/shared` | The folders and files others have given the caller access to |
+| `GET /api/ebyte.fily.files/{id}/content` | Downloads a file |
+| `GET /api/ebyte.fily.files/{id}/access` | Owner and grants of a folder or file, inherited ones with the folder they come from (`Manage`) |
+| `PUT /api/ebyte.fily.files/{id}/access` `{"principalKind": "User", "principalId": "...", "accessLevel": "Read"}` | Adds or changes a grant (`Manage`); `principalKind` `Group` takes a group name |
+| `DELETE /api/ebyte.fily.files/{id}/access?principalKind=&principalId=` | Removes a grant (`Manage`) |
+| `GET /api/ebyte.fily.files/{id}/link` | The share link of a folder or file: `path`, `expires`, `hasPassword` (`Share`); 204 if none |
+| `PUT /api/ebyte.fily.files/{id}/link` `{"expires": null, "passwordRequired": true, "password": "..."}` | Creates the link or changes its settings, keeping its URL (`Share`); `password` `null` keeps the current one |
+| `DELETE /api/ebyte.fily.files/{id}/link` | Removes the link (`Share`) |
+| `GET /api/ebyte.fily.files/public/{token}` | Without sign-in: the shared node, who shared it, expiry, and whether the password is still needed |
+| `POST /api/ebyte.fily.files/public/{token}/unlock` `{"password": "..."}` | Without sign-in: checks the password and sets the link's cookie (204, 403, 429) |
+| `GET /api/ebyte.fily.files/public/{token}/folders/{id}` | Without sign-in: a folder in the link, with `path` from the shared folder and `children` |
+| `GET /api/ebyte.fily.files/public/{token}/files/{id}/content` | Without sign-in: downloads a file in the link |
 | `GET /api/admin/plugins` | Administrators: every installed plug-in with `key`, `name`, `version`, `authors`, `description`, `stage`, whether it should be `loaded`, `lockedBy`, `unloadBlockedReason`, the `dependents` that go with it, the switched-off plug-ins it is `blockedBy`, its `settingsSection`, and its state on each pod (`instances`: `Loaded`, `Unloaded`, `Failed` with `error`, `Leaked`) |
 | `POST /api/admin/plugins/{id}/unload` | Administrators: unloads a feature plug-in and its dependents on every pod (202; 409 when not allowed) |
 | `POST /api/admin/plugins/{id}/load` | Administrators: loads a feature plug-in on every pod, or tries again after it failed (202; 409 when it needs a switched-off plug-in) |
 | `POST /api/admin/plugins/{id}/reload` | Administrators: reloads a feature plug-in and its dependents on every pod from the same files (202) |
-| `GET /api/settings` | Administrators: every setting the loaded plug-ins declare by section, with `value` (never for secrets), `source` (`Default`, `File`, `Ui`, `Deployment`), `lockedBy` and `environmentVariable` |
-| `PUT /api/settings/{section}` `{"values": {"Fily:Mail:Port": "2525"}}` | Administrators: saves values of one section, all or none (204, or 400 with the settings' keys as `field` in `errors`); `null` resets one |
+| `GET /api/ebyte.fily.settings` | Administrators: every setting the loaded plug-ins declare by section, with `value` (never for secrets), `source` (`Default`, `File`, `Ui`, `Deployment`), `lockedBy` and `environmentVariable` |
+| `PUT /api/ebyte.fily.settings/{section}` `{"values": {"Fily:Mail:Port": "2525"}}` | Administrators: saves values of one section, all or none (204, or 400 with the settings' keys as `field` in `errors`); `null` resets one |
 | `GET /api/shell/apps` | The plug-in frontends for the web UI |
 | `/api/uploads` | [tus 1.0](https://tus.io/protocols/resumable-upload) endpoint of the host. The files plug-in checks and completes uploads: metadata `filename` (required), `parentId` (default: the uploader's home folder; needs `Write`). A taken name gets a number: `report (2).pdf`. |
 

@@ -1,6 +1,6 @@
 namespace EByte.Fily.Host.Tests;
 
-/// <summary>A person or group with access, as <c>/api/files/{id}/access</c> returns it.</summary>
+/// <summary>A person or group with access, as <c>/api/ebyte.fily.files/{id}/access</c> returns it.</summary>
 /// <param name="PrincipalKind">User or Group.</param>
 /// <param name="PrincipalId">The account id or group name.</param>
 /// <param name="Name">The name to show.</param>

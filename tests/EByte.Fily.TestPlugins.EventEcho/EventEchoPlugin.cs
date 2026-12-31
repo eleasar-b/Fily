@@ -2,7 +2,7 @@ using EByte.Fily.TestPlugins.EventEcho;
 using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
 
-[assembly: SplicerPlugin("7c3e9a51-2d84-4f6b-a0e7-5b19c8d2f463", "Fily.TestEventEcho", DisplayName = "Event echo, for tests")]
+[assembly: SplicerPlugin("7c3e9a51-2d84-4f6b-a0e7-5b19c8d2f463", "EByte.Fily.Tests.EventEcho", DisplayName = "Event echo, for tests")]
 
 namespace EByte.Fily.TestPlugins.EventEcho;
 

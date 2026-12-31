@@ -5,7 +5,7 @@ namespace EByte.Fily.Contracts.Identity;
 /// and keeps its name, email, groups and admin flag in step with what the sign-in plug-in reports.
 /// </summary>
 /// <param name="Id">Fily's id of the person; it owns their files and appears in grants.</param>
-/// <param name="SignInPluginKey">Key of the sign-in plug-in that signs the person in, such as <c>Fily.Oidc</c>.</param>
+/// <param name="SignInPluginKey">Key of the sign-in plug-in that signs the person in, such as <c>EByte.Fily.SignIn.Oidc</c>.</param>
 /// <param name="ExternalId">The sign-in plug-in's id of the person, unique per <paramref name="SignInPluginKey"/>.</param>
 /// <param name="Name">The name to show.</param>
 /// <param name="Email">The email address, if the identity provider gives one.</param>

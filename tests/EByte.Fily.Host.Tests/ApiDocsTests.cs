@@ -14,7 +14,7 @@ namespace EByte.Fily.Host.Tests;
 /// </summary>
 public sealed class ApiDocsTests : IDisposable
 {
-    private const string DocumentPath = "/api/apidocs/openapi.json";
+    private const string DocumentPath = "/api/ebyte.fily.apidocs/openapi.json";
 
     private readonly string _pluginDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
 
@@ -29,7 +29,7 @@ public sealed class ApiDocsTests : IDisposable
 
         Assert.Contains("/api/me", paths);
         Assert.Contains("/api/admin/plugins", paths);
-        Assert.Contains("/api/files/folders/root", paths);
+        Assert.Contains("/api/ebyte.fily.files/folders/root", paths);
         Assert.DoesNotContain(DocumentPath, paths);
         Assert.DoesNotContain(paths, p => p.StartsWith("/apps/", StringComparison.Ordinal));
     }
@@ -46,7 +46,7 @@ public sealed class ApiDocsTests : IDisposable
 
         Assert.Equal(["Fily"], TagsOf(paths, "/api/me"));
         Assert.Equal(["Fily"], TagsOf(paths, "/api/admin/plugins"));
-        Assert.DoesNotContain("Fily", TagsOf(paths, "/api/files/folders/root"));
+        Assert.DoesNotContain("Fily", TagsOf(paths, "/api/ebyte.fily.files/folders/root"));
     }
 
     /// <summary>An operation lists the codes its action declares and those every action may answer with, and no others.</summary>
@@ -59,10 +59,10 @@ public sealed class ApiDocsTests : IDisposable
         using var jsonDocument = JsonDocument.Parse(await httpResponseMessage.Content.ReadAsStringAsync());
         var paths = jsonDocument.RootElement.GetProperty("paths");
 
-        var createFolder = FailureOf(paths, "/api/files/folders/{folderId}/children", "post");
+        var createFolder = FailureOf(paths, "/api/ebyte.fily.files/folders/{folderId}/children", "post");
         var createFolderCodes = createFolder.GetProperty("description").GetString();
-        var childrenCodes = FailureOf(paths, "/api/files/folders/{folderId}/children", "get").GetProperty("description").GetString();
-        var publicShareCodes = FailureOf(paths, "/api/files/public/{token}", "get").GetProperty("description").GetString();
+        var childrenCodes = FailureOf(paths, "/api/ebyte.fily.files/folders/{folderId}/children", "get").GetProperty("description").GetString();
+        var publicShareCodes = FailureOf(paths, "/api/ebyte.fily.files/public/{token}", "get").GetProperty("description").GetString();
         var groupsCodes = FailureOf(paths, "/api/admin/groups", "get").GetProperty("description").GetString();
 
         Assert.Contains("| 409 | `files.name-taken` | This name is already taken. Choose another one. |", createFolderCodes, StringComparison.Ordinal);
@@ -131,19 +131,19 @@ public sealed class ApiDocsTests : IDisposable
         await using var filyTestServer = Server();
         using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
         var pluginHost = filyTestServer.Services.GetRequiredService<PluginHost>();
-        Assert.Contains("/api/files/folders/root", await GetPathsAsync(admin));
+        Assert.Contains("/api/ebyte.fily.files/folders/root", await GetPathsAsync(admin));
 
         // The test server finishes a request on this thread; its stack frames would keep the plug-in alive.
         await Task.Yield();
-        var filesUnloadResult = pluginHost.Unload("Files");
+        var filesUnloadResult = pluginHost.Unload("EByte.Fily.Files");
 
         Assert.True(filesUnloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, filesUnloadResult.DiagnoseLeaks()));
         var paths = await GetPathsAsync(admin);
-        Assert.DoesNotContain(paths, p => p.StartsWith("/api/files", StringComparison.Ordinal));
+        Assert.DoesNotContain(paths, p => p.StartsWith("/api/ebyte.fily.files", StringComparison.Ordinal));
         Assert.Contains("/api/me", paths);
 
         await Task.Yield();
-        var apiDocsUnloadResult = pluginHost.Unload("ApiDocs");
+        var apiDocsUnloadResult = pluginHost.Unload("EByte.Fily.ApiDocs");
 
         Assert.True(apiDocsUnloadResult.WaitForCollection(TimeSpan.FromSeconds(10)), string.Join(Environment.NewLine, apiDocsUnloadResult.DiagnoseLeaks()));
         using var httpResponseMessage = await admin.GetAsync(DocumentPath);

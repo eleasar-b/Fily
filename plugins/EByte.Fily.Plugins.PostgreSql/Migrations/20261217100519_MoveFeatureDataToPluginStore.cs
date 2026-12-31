@@ -15,9 +15,9 @@ public partial class _20261217100519_MoveFeatureDataToPluginStore : Migration
 {
     // Must match ShareLinkData in the files plug-in and SettingsData in the settings plug-in.
     private static readonly PluginDataTable _shareLinks = new(new DataCollectionSchema(
-        "Files", "links", [new DataIndexSchema("nodeId", DataFieldType.Uuid, true), new DataIndexSchema("createdBy", DataFieldType.Uuid, false)]));
+        "EByte.Fily.Files", "links", [new DataIndexSchema("nodeId", DataFieldType.Uuid, true), new DataIndexSchema("createdBy", DataFieldType.Uuid, false)]));
 
-    private static readonly PluginDataTable _settings = new(new DataCollectionSchema("Settings", "settings", []));
+    private static readonly PluginDataTable _settings = new(new DataCollectionSchema("EByte.Fily.Settings", "settings", []));
 
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

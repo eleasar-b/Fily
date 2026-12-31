@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace EByte.Fily.Plugins.Smtp.Api;
 
-/// <summary>The HTTP API of the SMTP plug-in, below <c>/api/smtp</c>; administrators only.</summary>
+/// <summary>The HTTP API of the SMTP plug-in, below <c>/api/ebyte.fily.mail.smtp</c>; administrators only.</summary>
 [ApiController]
 [Route("mail")]
 public sealed class MailController : ControllerBase

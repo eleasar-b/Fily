@@ -6,7 +6,7 @@ namespace EByte.Fily.Plugins.Smtp;
 
 /// <summary>The plug-in's settings, below <c>Fily:Smtp</c>. Every mail reads them anew, so a change needs no reload.</summary>
 [Settings(Section, Title = "Mail")]
-[SettingsAction("Send test mail", "/api/smtp/mail/test")]
+[SettingsAction("Send test mail", "/api/ebyte.fily.mail.smtp/mail/test")]
 public sealed class SmtpOptions : IValidatableObject
 {
     /// <summary>The configuration section of the plug-in.</summary>

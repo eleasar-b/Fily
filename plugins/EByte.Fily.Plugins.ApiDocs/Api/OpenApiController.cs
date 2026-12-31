@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace EByte.Fily.Plugins.ApiDocs.Api;
 
-/// <summary>Serves the OpenAPI document below <c>/api/apidocs</c>; administrators only.</summary>
+/// <summary>Serves the OpenAPI document below <c>/api/ebyte.fily.apidocs</c>; administrators only.</summary>
 [ApiController]
 [Route("")]
 [ApiExplorerSettings(IgnoreApi = true)]

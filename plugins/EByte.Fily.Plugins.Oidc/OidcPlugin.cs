@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-[assembly: SplicerPlugin("5c1d8e2a-7f4b-4a93-8e60-2b9d4f1a7c35", "Fily.Oidc", DisplayName = "OpenID Connect sign-in")]
+[assembly: SplicerPlugin("5c1d8e2a-7f4b-4a93-8e60-2b9d4f1a7c35", "EByte.Fily.SignIn.Oidc", DisplayName = "OpenID Connect sign-in")]
 
 namespace EByte.Fily.Plugins.Oidc;
 

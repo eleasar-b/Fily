@@ -1,8 +1,8 @@
-// Calls to the public API of share links below /api/files/public/{token}, without sign-in.
+// Calls to the public API of share links below /api/ebyte.fily.files/public/{token}, without sign-in.
 
 /** The API of one share link. */
 export function publicApi(token) {
-  const base = `/api/files/public/${encodeURIComponent(token)}`;
+  const base = `/api/ebyte.fily.files/public/${encodeURIComponent(token)}`;
   return {
     /** The shared node and whether the password is needed: { node, sharedBy, expires, locked }. */
     getShare() {

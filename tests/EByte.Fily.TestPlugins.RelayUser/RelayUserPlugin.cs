@@ -2,7 +2,7 @@ using EByte.Fily.TestPlugins.RelayUser;
 using EByte.Splicer;
 using Microsoft.Extensions.DependencyInjection;
 
-[assembly: SplicerPlugin("e2a95c17-6d40-4f8b-93c1-0b7e4d2a8f36", "Fily.TestRelayUser", DisplayName = "Relay user, for tests")]
+[assembly: SplicerPlugin("e2a95c17-6d40-4f8b-93c1-0b7e4d2a8f36", "EByte.Fily.Tests.RelayUser", DisplayName = "Relay user, for tests")]
 
 namespace EByte.Fily.TestPlugins.RelayUser;
 

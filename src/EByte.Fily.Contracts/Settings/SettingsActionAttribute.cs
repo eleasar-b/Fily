@@ -6,7 +6,7 @@ namespace EByte.Fily.Contracts.Settings;
 /// </summary>
 /// <param name="title">The button's text, such as <c>Send test mail</c>.</param>
 /// <param name="path">
-/// The API path the button sends a <c>POST</c> without a body to, such as <c>/api/smtp/mail/test</c>. The action
+/// The API path the button sends a <c>POST</c> without a body to, such as <c>/api/ebyte.fily.mail.smtp/mail/test</c>. The action
 /// checks itself that the person is an administrator and returns a <see cref="SettingsActionResponse"/>; the page
 /// shows its message, or the error.
 /// </param>

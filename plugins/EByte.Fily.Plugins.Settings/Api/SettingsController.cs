@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace EByte.Fily.Plugins.Settings.Api;
 
-/// <summary>The HTTP API of the settings page, below <c>/api/settings</c>; administrators only.</summary>
+/// <summary>The HTTP API of the settings page, below <c>/api/ebyte.fily.settings</c>; administrators only.</summary>
 [ApiController]
 [Route("")]
 [ProducesProblems(typeof(FilyProblems), nameof(FilyProblems.Forbidden))]

@@ -20,8 +20,8 @@ namespace EByte.Fily.Host.Tests;
 /// <summary>Every failed API request answers with Problem Details and a code, whoever fails: the host, a plug-in or ASP.NET Core.</summary>
 public sealed class ProblemTests : IDisposable
 {
-    private const string ProbeKey = "SettingsProbe";
-    private const string ProbePath = "/api/settingsprobe";
+    private const string ProbeKey = "EByte.Fily.Tests.SettingsProbe";
+    private const string ProbePath = "/api/ebyte.fily.tests.settingsprobe";
 
     private readonly string _pluginDirectory = Directory.CreateTempSubdirectory("fily-tests-").FullName;
 
@@ -43,8 +43,8 @@ public sealed class ProblemTests : IDisposable
         using var unknown = await httpClient.GetAsync("/api/nothing-here");
         using var notAnAdministrator = await httpClient.GetAsync("/api/admin/users");
         using var noSession = await signedOut.GetAsync("/api/me");
-        using var notJson = await httpClient.PutAsync($"/api/files/{Guid.NewGuid()}/link", new StringContent("x"));
-        using var noFile = await httpClient.GetAsync("/apps/files/nothing.js");
+        using var notJson = await httpClient.PutAsync($"/api/ebyte.fily.files/{Guid.NewGuid()}/link", new StringContent("x"));
+        using var noFile = await httpClient.GetAsync("/apps/ebyte.fily.files/nothing.js");
 
         await AssertProblemAsync(unknown, 404, "fily.not-found");
         await AssertProblemAsync(notAnAdministrator, 403, "fily.forbidden");
@@ -144,7 +144,7 @@ public sealed class ProblemTests : IDisposable
         using var admin = TestUsers.CreateClient(filyTestServer, "root", TestUsers.AdminGroup);
         using var stringContent = new StringContent("""{"values":{"Fily:Trash:RetentionDays":7}}""", Encoding.UTF8, "application/json");
 
-        using var numberInsteadOfText = await admin.PutAsync("/api/settings/Fily:Trash", stringContent);
+        using var numberInsteadOfText = await admin.PutAsync("/api/ebyte.fily.settings/Fily:Trash", stringContent);
 
         Assert.Equal(["values.Fily:Trash:RetentionDays"], await ReadFieldsAsync(numberInsteadOfText));
     }

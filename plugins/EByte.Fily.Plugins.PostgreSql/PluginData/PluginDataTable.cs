@@ -20,7 +20,7 @@ internal sealed class PluginDataTable
     /// <summary>Gets the collection.</summary>
     public DataCollectionSchema Schema { get; }
 
-    /// <summary>Gets the table's name, such as <c>fily_data_fily_files__links</c>.</summary>
+    /// <summary>Gets the table's name, such as <c>fily_data_ebyte_fily_files__links</c>.</summary>
     public string Name { get; }
 
     /// <summary>Gets the text that tells two versions of the collection's indexes apart.</summary>

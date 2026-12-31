@@ -5,7 +5,7 @@ using EByte.Splicer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-[assembly: SplicerPlugin("9e4b7a1c-3d2f-4f8e-b6a5-1c7d0e9f2a48", "Fily.S3Blobs", DisplayName = "S3 blob store")]
+[assembly: SplicerPlugin("9e4b7a1c-3d2f-4f8e-b6a5-1c7d0e9f2a48", "EByte.Fily.BlobStore.S3", DisplayName = "S3 storage")]
 [assembly: FilyPlugin(Stage = PluginStage.Infrastructure)]
 
 namespace EByte.Fily.Plugins.S3Blobs;

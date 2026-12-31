@@ -24,7 +24,7 @@ public sealed class UploadTests
 
         var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
         Assert.Equal(("report.pdf", "File", content.Length), (file.Name, file.Kind, file.Size));
-        Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+        Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/ebyte.fily.files/{file.Id}/content"));
     }
 
     /// <summary>
@@ -47,7 +47,7 @@ public sealed class UploadTests
         Assert.Empty(await TusTestClient.GetRootChildrenAsync(httpClient));
         Assert.Equal(3, await TusTestClient.HeadOffsetAsync(httpClient, location));
         var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
-        Assert.Equal("abc"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+        Assert.Equal("abc"u8.ToArray(), await httpClient.GetByteArrayAsync($"/api/ebyte.fily.files/{file.Id}/content"));
     }
 
     /// <summary>A second upload with a taken name gets a number instead of failing.</summary>
@@ -104,7 +104,7 @@ public sealed class UploadTests
         Assert.InRange(offset, 1, content.Length - 1);
         await TusTestClient.PatchAsync(httpClient, location, offset, content[(int)offset..]);
         var file = Assert.Single(await TusTestClient.GetRootChildrenAsync(httpClient));
-        Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/files/{file.Id}/content"));
+        Assert.Equal(content, await httpClient.GetByteArrayAsync($"/api/ebyte.fily.files/{file.Id}/content"));
     }
 
     /// <summary>tusdotnet itself refuses more bytes than the upload announced, before the store sees them.</summary>

@@ -88,7 +88,7 @@ public sealed class ClientEventTests
         Assert.Equal(IClientEvents.StorageChanged, await NextAsync(events));
 
         await FileOperationTests.DeleteAsync(httpClient, file.Id);
-        using (var emptied = await httpClient.DeleteAsync("/api/files/trash"))
+        using (var emptied = await httpClient.DeleteAsync("/api/ebyte.fily.files/trash"))
         {
             emptied.EnsureSuccessStatusCode();
         }
@@ -96,7 +96,7 @@ public sealed class ClientEventTests
         Assert.Equal(IClientEvents.StorageChanged, await NextAsync(events));
 
         await Task.Yield();
-        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("Files");
+        var unloadResult = filyTestServer.Services.GetRequiredService<PluginHost>().Unload("EByte.Fily.Files");
 
         Assert.True(unloadResult.WaitForCollection(_timeout), string.Join(Environment.NewLine, unloadResult.DiagnoseLeaks()));
         await filyTestServer.EventBus.RaiseConnectedAsync();
