@@ -230,8 +230,8 @@ aborts incomplete multipart uploads after some days, for uploads nobody finishes
 
 ### Revoked certificates
 
-Fily refuses the identity provider, the S3 service, PostgreSQL and the mail server if their TLS
-certificate is revoked. It also refuses them if it cannot find out: the certificate names no
+Fily refuses the identity provider, the S3 service and the mail server if their TLS certificate is
+revoked. It also refuses them if it cannot find out: the certificate names no
 revocation list (CRL or OCSP), or its address cannot be reached from the pods. If your certificate
 authority publishes none, turn the check off for that connection. The chart takes the variables in
 `extraEnv`:
@@ -240,11 +240,10 @@ authority publishes none, turn the check off for that connection. The chart take
 | --- | --- |
 | OpenID Connect | `Fily__Oidc__CheckCertificateRevocation=false` |
 | S3 | `Fily__S3Blobs__CheckCertificateRevocation=false` |
-| PostgreSQL | `Check Certificate Revocation=false` in the connection string |
 | Mail server | the setting on the Settings page, or `Fily__Smtp__CheckCertificateRevocation=false` |
 
-PostgreSQL connections check the server's certificate at all only with `SSL Mode=VerifyFull` (or
-`VerifyCA`) in the connection string. The default, `Prefer`, accepts every certificate, also a revoked one.
+For PostgreSQL the connection string decides: `SSL Mode=VerifyFull;Check Certificate Revocation=true`
+turns the check on. Without them, Npgsql accepts every certificate, also a revoked one.
 
 ### Event bus
 

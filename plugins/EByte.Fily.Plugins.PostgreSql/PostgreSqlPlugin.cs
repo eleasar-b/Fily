@@ -89,6 +89,6 @@ public sealed class PostgreSqlPlugin : IPlugin
         var connectionString = configuration.GetSection(PostgreSqlOptions.Section).Get<PostgreSqlOptions>()?.ConnectionString;
         return string.IsNullOrWhiteSpace(connectionString)
             ? throw new InvalidOperationException($"Set {PostgreSqlOptions.Section}:ConnectionString to the PostgreSQL connection string.")
-            : "Check Certificate Revocation=true;" + connectionString; // On by default; the last value wins, so the deployment can turn it off.
+            : connectionString;
     }
 }
