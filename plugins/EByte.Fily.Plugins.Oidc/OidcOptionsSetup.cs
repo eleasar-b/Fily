@@ -20,6 +20,7 @@ internal static class OidcOptionsSetup
         openIdConnectOptions.ClientId = oidcOptions.ClientId;
         openIdConnectOptions.ClientSecret = oidcOptions.ClientSecret;
         openIdConnectOptions.RequireHttpsMetadata = oidcOptions.RequireHttpsMetadata;
+        openIdConnectOptions.BackchannelHttpHandler = new HttpClientHandler { CheckCertificateRevocationList = oidcOptions.CheckCertificateRevocation };
         openIdConnectOptions.SignInScheme = ISignInProvider.SessionScheme;
         openIdConnectOptions.SignOutScheme = ISignInProvider.SessionScheme;
         openIdConnectOptions.ResponseType = "code";

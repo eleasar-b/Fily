@@ -33,6 +33,11 @@ public sealed class OidcOptions
     [Bootstrap]
     public bool RequireHttpsMetadata { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether an identity provider with a revoked certificate is refused.</summary>
+    [Setting("Check for revoked certificates", Description = "Refuses the identity provider if its certificate is revoked, or if the certificate authority cannot be asked. Turn off only if your certificate authority publishes no revocation list.")]
+    [Bootstrap]
+    public bool CheckCertificateRevocation { get; set; } = true;
+
     /// <summary>Gets or sets the identity provider's page where people change their profile; empty for none.</summary>
     [Setting("Account page URL", Description = "Page where people change their name, email or password, such as https://login.example.com/realms/main/account. My account links to it. Empty for no link.")]
     public string? AccountPageUrl { get; set; }

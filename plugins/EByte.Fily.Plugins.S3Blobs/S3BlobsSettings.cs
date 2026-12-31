@@ -55,6 +55,11 @@ internal sealed class S3BlobsSettings
             RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
             ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
         };
+        if (s3BlobsOptions.CheckCertificateRevocation)
+        {
+            amazonS3Config.HttpClientFactory = new RevocationCheckingHttpClientFactory();
+        }
+
         if (!string.IsNullOrWhiteSpace(serviceUrl))
         {
             amazonS3Config.ServiceURL = serviceUrl;

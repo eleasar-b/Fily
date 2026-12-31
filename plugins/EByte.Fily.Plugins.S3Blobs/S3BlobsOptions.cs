@@ -51,4 +51,9 @@ public sealed class S3BlobsOptions
     [Setting("Path-style addressing", Description = "Bucket in the path, not the host name. On by default with a service URL.")]
     [Bootstrap]
     public bool? ForcePathStyle { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a storage service with a revoked certificate is refused.</summary>
+    [Setting("Check for revoked certificates", Description = "Refuses the storage service if its certificate is revoked, or if the certificate authority cannot be asked. Turn off only if your certificate authority publishes no revocation list.")]
+    [Bootstrap]
+    public bool CheckCertificateRevocation { get; set; } = true;
 }
