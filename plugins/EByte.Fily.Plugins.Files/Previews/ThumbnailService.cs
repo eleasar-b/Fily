@@ -59,7 +59,7 @@ public sealed class ThumbnailService : IDisposable
     {
         if (CreateCheck().HasThumbnail(file))
         {
-            _ = Task.Run(() => MakeInBackgroundAsync(file));
+            _ = Task.Run(() => MakeInBackgroundAsync(file), _stopping.Token);
         }
     }
 

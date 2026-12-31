@@ -9,7 +9,7 @@ internal static class SeekableCopy
     /// <returns>The copy, positioned at its start.</returns>
     public static async Task<FileStream> CreateAsync(Stream content, CancellationToken cancellationToken)
     {
-        var fileStream = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        var fileStream = new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
         try
         {
             await content.CopyToAsync(fileStream, cancellationToken);
